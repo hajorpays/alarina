@@ -1,0 +1,13 @@
+# ADR 0008 — External providers and hosting
+
+**Status:** Accepted — _provider accounts and legal sign-off pending_ · **Date:** 2026-11-09
+
+| Capability            | Primary                                                                                 | Fallback / alternative                          | Notes                                                                                                                                 |
+| --------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| SMS / OTP             | Termii                                                                                  | Africa's Talking                                | Use the transactional/DND route so OTPs reach DND-registered numbers.                                                                 |
+| Identity verification | Smile ID (NIN + selfie liveness)                                                        | Dojah, Prembly                                  | **NIN, not BVN** (BVN is banking data — unnecessary sensitivity). Store the result and provider reference only.                       |
+| Email                 | Resend                                                                                  | AWS SES                                         |                                                                                                                                       |
+| WhatsApp              | `wa.me` share links (user-initiated)                                                    | WhatsApp Business API later                     | No private WhatsApp API assumed.                                                                                                      |
+| Hosting               | AWS (RDS Postgres, ElastiCache Redis, S3) in `af-south-1` or `eu-west-1`, containerised | Lagos data centres (Rack Centre, MainOne) later | NDPA permits cross-border transfer with documented safeguards — **requires legal sign-off and a transfer-impact note before launch.** |
+
+Every capability sits behind a provider interface with a clearly labelled **development mock**, selected by environment variable (e.g. `SMS_PROVIDER=mock`). The mock never claims real delivery: it holds messages in an in-memory outbox readable only via the dev-only endpoint `GET /api/v1/dev/sms-outbox` (registered only in development/test with the mock active). OTPs are never written to logs, even in development. **The API refuses to start in production with any mock provider configured.**

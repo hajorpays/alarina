@@ -1,0 +1,46 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import { Logger } from 'nestjs-pino';
+import { CLIENT_HEADER } from '@alarina/shared';
+import type { AppConfig } from './config/env';
+
+/** Applies security middleware and global pipes. Shared by main.ts and integration tests. */
+export function configureApp(app: NestExpressApplication, config: AppConfig): INestApplication {
+  app.useLogger(app.get(Logger));
+  app.set('trust proxy', config.trustProxy ? 1 : false);
+  app.disable('x-powered-by');
+  app.use(helmet());
+  app.use(cookieParser());
+  app.enableCors({
+    origin: config.webOrigins,
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    allowedHeaders: ['Content-Type', CLIENT_HEADER, 'X-Request-Id'],
+  });
+  app.setGlobalPrefix('api/v1');
+  app.useBodyParser('json', { limit: '100kb' });
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      // Do not echo submitted values back in validation errors.
+      validationError: { target: false, value: false },
+    }),
+  );
+  app.enableShutdownHooks();
+
+  if (!config.isProduction) {
+    const doc = new DocumentBuilder()
+      .setTitle('Alárinà API')
+      .setDescription('Private, friend-powered matchmaking — v1')
+      .setVersion('1.0')
+      .addCookieAuth('alarina_session')
+      .build();
+    SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, doc));
+  }
+  return app;
+}

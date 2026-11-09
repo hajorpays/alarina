@@ -1,0 +1,44 @@
+@import 'tailwindcss';
+
+/*
+ * Alárinà design tokens — warm, mature, discreet. No romantic gradients or hearts (CLAUDE.md §12).
+ * All text/background pairs below meet WCAG AA contrast.
+ */
+@theme {
+  --color-ink: #1d1a22;
+  --color-ink-soft: #4a4552;
+  --color-ivory: #faf7f2;
+  --color-sand: #f1ebe1;
+  --color-line: #e2d9cb;
+  --color-clay: #9a4a2e;
+  --color-clay-deep: #7d3a23;
+  --color-sage: #52604f;
+  --color-danger: #a12a2a;
+
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  background: var(--color-ivory);
+  color: var(--color-ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--color-ivory);
+  min-height: 100dvh;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-clay);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

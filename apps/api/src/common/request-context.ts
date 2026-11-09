@@ -1,0 +1,19 @@
+import type { Request } from 'express';
+import type { Role } from '@alarina/shared';
+
+/** Identity derived from the verified session — the only source of truth for "who is acting". */
+export interface AuthContext {
+  userId: string;
+  sessionId: string;
+  roles: Role[];
+}
+
+/** `id` is attached by pino-http (see AppModule genReqId). */
+export interface AppRequest extends Request {
+  auth?: AuthContext;
+}
+
+export function requestIdOf(req: AppRequest): string | undefined {
+  const id: unknown = (req as { id?: unknown }).id;
+  return typeof id === 'string' ? id : undefined;
+}

@@ -1,0 +1,194 @@
+// Alárinà — Phase 1 foundation schema.
+// Domain tables (nominations, invitations, participant profiles, introductions,
+// referrals, messaging …) are added with their vertical slices; their planned shape
+// is documented in docs/architecture/data-model.md. All timestamps are UTC.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Identity & access ──────────────────────────────────────────────────────
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_DELETION
+  DELETED
+}
+
+enum Role {
+  MATCHMAKER
+  PARTICIPANT
+  SUPER_ADMIN
+  OPERATIONS_ADMIN
+  VERIFICATION_REVIEWER
+  SAFETY_REVIEWER
+  SUPPORT_AGENT
+  ANALYST
+}
+
+/// An account. Holds no matchmaking data: participant profiles, preferences and
+/// verification records live in separate tables (CLAUDE.md §8 invariants 1–3).
+model User {
+  id             String     @id @default(uuid()) @db.Uuid
+  /// HMAC-SHA256 of the normalised E.164 phone (keyed lookup; never reversible).
+  phoneHash      String     @unique @map("phone_hash")
+  /// AES-256-GCM ciphertext of the E.164 phone number.
+  phoneEncrypted String     @map("phone_encrypted")
+  phoneVerifiedAt DateTime? @map("phone_verified_at") @db.Timestamptz(3)
+  preferredName  String?    @map("preferred_name") @db.VarChar(60)
+  status         UserStatus @default(ACTIVE)
+  /// Self-declared 18+ confirmation at registration (ADR 0007).
+  ageConfirmedAt DateTime?  @map("age_confirmed_at") @db.Timestamptz(3)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  roles    UserRole[]      @relation("UserRoles")
+  granted  UserRole[]      @relation("RoleGrants")
+  sessions Session[]
+  consents ConsentRecord[]
+
+  @@map("users")
+}
+
+model UserRole {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  role        Role
+  grantedById String?  @map("granted_by_id") @db.Uuid
+  grantedAt   DateTime @default(now()) @map("granted_at") @db.Timestamptz(3)
+
+  user      User  @relation("UserRoles", fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy User? @relation("RoleGrants", fields: [grantedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, role])
+  @@map("user_roles")
+}
+
+enum OtpPurpose {
+  SIGN_IN
+}
+
+/// One-time-code challenge. The code is stored only as an HMAC (ADR 0011).
+/// Not linked to a user so that requesting a code reveals nothing about account existence.
+model OtpChallenge {
+  id          String     @id @default(uuid()) @db.Uuid
+  phoneHash   String     @map("phone_hash")
+  purpose     OtpPurpose
+  codeHash    String     @map("code_hash")
+  attempts    Int        @default(0)
+  expiresAt   DateTime   @map("expires_at") @db.Timestamptz(3)
+  consumedAt  DateTime?  @map("consumed_at") @db.Timestamptz(3)
+  /// Set when superseded by a newer challenge or locked after too many attempts.
+  invalidatedAt DateTime? @map("invalidated_at") @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([phoneHash, createdAt])
+  @@index([expiresAt])
+  @@map("otp_challenges")
+}
+
+model Session {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  /// SHA-256 of the opaque session token; the token itself is only ever in the cookie.
+  tokenHash     String    @unique @map("token_hash")
+  deviceLabel   String?   @map("device_label") @db.VarChar(120)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt    DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokedReason String?   @map("revoked_reason") @db.VarChar(40)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+// ─── Consent ────────────────────────────────────────────────────────────────
+
+enum ConsentType {
+  ACCOUNT_REGISTRATION
+  MATCHMAKING_PARTICIPATION
+  PLATFORM_DISCOVERY
+  PREFERENCE_PROCESSING
+  SENSITIVE_DATA_FAITH
+  IDENTITY_VERIFICATION
+  PROFILE_PHOTO_DISCLOSURE
+  RECOMMENDATION_DISCLOSURE
+  INTRODUCTION_DISCLOSURE
+  MESSAGING
+  MARKETING_COMMUNICATIONS
+}
+
+enum ConsentStatus {
+  GRANTED
+  WITHDRAWN
+}
+
+enum ConsentSource {
+  WEB_SIGN_IN
+  WEB_ONBOARDING
+  WEB_SETTINGS
+  INVITATION_ACCEPTANCE
+}
+
+/// Granular, versioned consent ledger (CLAUDE.md §6.3). A new row is written for every
+/// grant; withdrawal sets `withdrawnAt`. Rows are never deleted while the account exists.
+model ConsentRecord {
+  id            String        @id @default(uuid()) @db.Uuid
+  userId        String        @map("user_id") @db.Uuid
+  type          ConsentType
+  status        ConsentStatus
+  policyVersion String        @map("policy_version") @db.VarChar(80)
+  source        ConsentSource
+  grantedAt     DateTime      @default(now()) @map("granted_at") @db.Timestamptz(3)
+  withdrawnAt   DateTime?     @map("withdrawn_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("consent_records")
+}
+
+// ─── Operations ─────────────────────────────────────────────────────────────
+
+enum AuditActorType {
+  USER
+  ADMIN
+  SYSTEM
+}
+
+/// Append-only audit trail. UPDATE/DELETE are rejected by a database trigger
+/// (see migration). Metadata must never contain OTPs, tokens, phone numbers or message content.
+model AuditLog {
+  id          BigInt         @id @default(autoincrement())
+  actorType   AuditActorType @map("actor_type")
+  actorUserId String?        @map("actor_user_id") @db.Uuid
+  action      String         @db.VarChar(80)
+  targetType  String?        @map("target_type") @db.VarChar(60)
+  targetId    String?        @map("target_id") @db.VarChar(64)
+  metadata    Json?
+  requestId   String?        @map("request_id") @db.VarChar(64)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([actorUserId, createdAt])
+  @@index([targetType, targetId])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+model FeatureFlag {
+  key         String   @id @db.VarChar(80)
+  enabled     Boolean  @default(false)
+  description String?  @db.VarChar(280)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("feature_flags")
+}
