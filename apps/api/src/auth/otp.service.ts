@@ -3,14 +3,20 @@ import type { OtpPurpose } from '@prisma/client';
 import { APP_CONFIG, type AppConfig } from '../config/env';
 import { CryptoService } from '../crypto/crypto.service';
 import { PrismaService, type Db } from '../prisma/prisma.service';
+import { SMS_UNAVAILABLE } from '../sms/sms-availability';
 import { SMS_PROVIDER, type SmsProvider } from '../sms/sms-provider';
+import { EMAIL_PROVIDER, type EmailProvider } from '../email/email-provider';
+import { signInCodeEmail } from '@alarina/shared';
+import type { SignInContact } from './contact';
 import { AppError } from '../common/app-error';
+import { lockKey } from '../common/db-lock';
 
 export type OtpCheck = 'VALID' | 'INVALID';
 
 /**
- * Phone OTP challenges (ADR 0011). Codes are HMAC-hashed and bound to their challenge;
- * plaintext codes exist only in memory long enough to hand to the SMS provider.
+ * One-time sign-in codes by email or SMS (ADRs 0011, 0023). Codes are HMAC-hashed and bound
+ * to their challenge; plaintext codes exist only in memory long enough to hand to the provider.
+ * Limits apply per contact (address or number).
  */
 @Injectable()
 export class OtpService {
@@ -21,22 +27,24 @@ export class OtpService {
     private readonly crypto: CryptoService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(SMS_PROVIDER) private readonly sms: SmsProvider,
+    @Inject(EMAIL_PROVIDER) private readonly email: EmailProvider,
   ) {}
 
-  /** Serialises all OTP operations for one phone to make limits race-free. */
-  private async lock(db: Db, phoneHash: string): Promise<void> {
-    await db.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${phoneHash}))) AS l`;
+  /** Serialises all OTP operations for one contact to make limits race-free. */
+  private async lock(db: Db, contactHash: string): Promise<void> {
+    await lockKey(db, `otp:${contactHash}`);
   }
 
-  async issue(phoneE164: string, purpose: OtpPurpose): Promise<void> {
-    const phoneHash = this.crypto.lookupHash(phoneE164);
+  async issue(contact: SignInContact, purpose: OtpPurpose): Promise<void> {
+    if (contact.kind === 'PHONE' && !this.config.sms.enabled) throw SMS_UNAVAILABLE();
+    const contactHash = this.crypto.lookupHash(contact.value);
     const { ttlSeconds, resendSeconds, maxPerHour } = this.config.otp;
 
     const issued = await this.prisma.$transaction(async (tx) => {
-      await this.lock(tx, phoneHash);
+      await this.lock(tx, contactHash);
       const now = Date.now();
       const recent = await tx.otpChallenge.findMany({
-        where: { phoneHash, purpose, createdAt: { gt: new Date(now - 3_600_000) } },
+        where: { contactHash, purpose, createdAt: { gt: new Date(now - 3_600_000) } },
         orderBy: { createdAt: 'desc' },
         select: { createdAt: true },
       });
@@ -51,14 +59,14 @@ export class OtpService {
 
       // Only the newest challenge is ever valid.
       await tx.otpChallenge.updateMany({
-        where: { phoneHash, purpose, consumedAt: null, invalidatedAt: null },
+        where: { contactHash, purpose, consumedAt: null, invalidatedAt: null },
         data: { invalidatedAt: new Date() },
       });
 
       const code = this.crypto.generateOtp();
       const challenge = await tx.otpChallenge.create({
         data: {
-          phoneHash,
+          contactHash,
           purpose,
           codeHash: 'pending',
           expiresAt: new Date(now + ttlSeconds * 1000),
@@ -82,16 +90,35 @@ export class OtpService {
     }
 
     try {
-      await this.sms.send({
-        to: phoneE164,
-        // Discreet wording: no mention of dating, matches or relationships (CLAUDE.md §6.12).
-        body: `Your Alárinà code is ${issued.code}. It expires in ${Math.round(ttlSeconds / 60)} minutes. Never share this code.`,
-      });
+      const minutes = Math.round(ttlSeconds / 60);
+      // Discreet wording: no mention of dating, matches or relationships (CLAUDE.md §6.12).
+      if (contact.kind === 'EMAIL') {
+        await this.email.send({
+          to: contact.value,
+          tag: 'sign-in-code',
+          ...signInCodeEmail(
+            issued.code,
+            minutes,
+            purpose === 'GUEST_ACTION' ? 'Your confirmation code' : 'Your sign-in code',
+          ),
+        });
+      } else {
+        await this.sms.send({
+          to: contact.value,
+          body: `Your Alárinà code is ${issued.code}. It expires in ${minutes} minutes. Never share this code.`,
+        });
+      }
     } catch {
       // Never pretend delivery succeeded. Remove the undeliverable challenge so the failure
       // does not count against the user's resend/hourly limits, and report the failure.
       await this.prisma.otpChallenge.delete({ where: { id: issued.challengeId } });
-      this.logger.warn({ provider: this.sms.name }, 'OTP SMS delivery failed');
+      this.logger.warn(
+        {
+          channel: contact.kind,
+          provider: contact.kind === 'EMAIL' ? this.email.name : this.sms.name,
+        },
+        'OTP delivery failed',
+      );
       throw new AppError(
         HttpStatus.SERVICE_UNAVAILABLE,
         'OTP_DELIVERY_FAILED',
@@ -107,16 +134,16 @@ export class OtpService {
    */
   async check(
     tx: Db,
-    phoneE164: string,
+    contact: SignInContact,
     purpose: OtpPurpose,
     code: string,
   ): Promise<{ result: OtpCheck; challengeId?: string }> {
-    const phoneHash = this.crypto.lookupHash(phoneE164);
-    await this.lock(tx, phoneHash);
+    const contactHash = this.crypto.lookupHash(contact.value);
+    await this.lock(tx, contactHash);
 
     const challenge = await tx.otpChallenge.findFirst({
       where: {
-        phoneHash,
+        contactHash,
         purpose,
         consumedAt: null,
         invalidatedAt: null,

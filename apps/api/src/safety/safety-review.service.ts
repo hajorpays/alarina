@@ -1,0 +1,348 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import type { Prisma, Report, SafetyActionType } from '@prisma/client';
+import {
+  SUBJECT_REF_LENGTH,
+  type AccessPurpose,
+  type SafetyAction,
+  type SafetyCaseView,
+  type SafetyEvidenceMessage,
+  type SafetyQueueItem,
+  type SafetyReasonCode,
+} from '@alarina/shared';
+import { AuditService } from '../audit/audit.service';
+import { CryptoService } from '../crypto/crypto.service';
+import { AppError } from '../common/app-error';
+import { lockKey } from '../common/db-lock';
+import { ConversationsService } from '../conversations/conversations.service';
+import { MatchingService } from '../matching/matching.service';
+import { PrismaService, type Db } from '../prisma/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
+
+const notFound = () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', "We couldn't find that.");
+
+/**
+ * The safety console (CLAUDE.md §5.4, §6.13; ADRs 0010, 0016). SAFETY_REVIEWER and SUPER_ADMIN
+ * only. The queue is pseudonymous; the only message content a reviewer can ever see is what a
+ * reporter shared with their report, and opening it requires a coded purpose and is audited.
+ * Decisions are reason-coded and recorded as safety incidents.
+ */
+@Injectable()
+export class SafetyReviewService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly crypto: CryptoService,
+    private readonly audit: AuditService,
+    private readonly conversations: ConversationsService,
+    private readonly matching: MatchingService,
+    private readonly realtime: RealtimeService,
+  ) {}
+
+  subjectRef(userId: string): string {
+    return this.crypto.sha256(`subject:${userId}`).slice(0, SUBJECT_REF_LENGTH);
+  }
+
+  private async log(
+    db: Db,
+    reviewerId: string,
+    action: string,
+    targetType: string,
+    targetId: string | undefined,
+    metadata?: Prisma.InputJsonObject,
+    requestId?: string,
+  ) {
+    await this.audit.record(
+      {
+        actorType: 'ADMIN',
+        actorUserId: reviewerId,
+        action,
+        targetType,
+        targetId,
+        metadata,
+        requestId,
+      },
+      db,
+    );
+  }
+
+  async queue(
+    reviewerId: string,
+    status: 'OPEN' | 'RESOLVED' = 'OPEN',
+    requestId?: string,
+  ): Promise<SafetyQueueItem[]> {
+    const rows = await this.prisma.report.findMany({
+      where: status === 'OPEN' ? { status: { in: ['OPEN', 'IN_REVIEW'] } } : { status: 'RESOLVED' },
+      orderBy: { createdAt: status === 'OPEN' ? 'asc' : 'desc' },
+      take: 100,
+    });
+    const counts = await this.prisma.report.groupBy({
+      by: ['reportedUserId'],
+      where: { reportedUserId: { in: rows.map((r) => r.reportedUserId) } },
+      _count: { _all: true },
+    });
+    const byUser = new Map(counts.map((c) => [c.reportedUserId, c._count._all]));
+    await this.log(
+      this.prisma,
+      reviewerId,
+      'safety.queue_viewed',
+      'report',
+      undefined,
+      {
+        status,
+        count: rows.length,
+      },
+      requestId,
+    );
+    return rows.map((r) => this.toItem(r, byUser.get(r.reportedUserId) ?? 1));
+  }
+
+  private toItem(r: Report, reportsAgainstSubject: number): SafetyQueueItem {
+    return {
+      id: r.id,
+      category: r.category,
+      status: r.status,
+      createdAt: r.createdAt.toISOString(),
+      subjectRef: this.subjectRef(r.reportedUserId),
+      reportsAgainstSubject,
+      hasDetails: Boolean(r.detailsEncrypted),
+      evidenceMessages: r.evidenceCount,
+      legalHold: r.legalHold,
+    };
+  }
+
+  private async ownReport(db: Db, reviewerId: string, id: string) {
+    const r = await db.report.findUnique({ where: { id }, include: { incident: true } });
+    if (!r) throw notFound();
+    // Nobody reviews a case they are part of.
+    if (r.reporterId === reviewerId || r.reportedUserId === reviewerId) {
+      throw new AppError(
+        HttpStatus.FORBIDDEN,
+        'SELF_REVIEW',
+        'You cannot review a case you are part of.',
+      );
+    }
+    return r;
+  }
+
+  /** Opens a case, including any content the reporter shared. Requires a coded purpose. */
+  async open(
+    reviewerId: string,
+    id: string,
+    purpose: AccessPurpose,
+    requestId?: string,
+  ): Promise<SafetyCaseView> {
+    return this.prisma.$transaction(async (tx) => {
+      const r = await this.ownReport(tx, reviewerId, id);
+      if (r.status === 'OPEN') {
+        await tx.report.update({ where: { id }, data: { status: 'IN_REVIEW' } });
+        r.status = 'IN_REVIEW';
+      }
+      await this.log(
+        tx,
+        reviewerId,
+        'safety.case_opened',
+        'report',
+        id,
+        {
+          purpose,
+          evidence: r.evidenceCount,
+        },
+        requestId,
+      );
+      return this.caseView(tx, r);
+    });
+  }
+
+  private async caseView(
+    db: Db,
+    r: Report & {
+      incident: { action: SafetyActionType; reasonCode: string; createdAt: Date } | null;
+    },
+  ): Promise<SafetyCaseView> {
+    const [subject, against, verified, history] = await Promise.all([
+      db.user.findUniqueOrThrow({
+        where: { id: r.reportedUserId },
+        select: { status: true, matchingRestrictedAt: true, createdAt: true },
+      }),
+      db.report.count({ where: { reportedUserId: r.reportedUserId } }),
+      db.verificationRecord.count({
+        where: { userId: r.reportedUserId, status: 'VERIFIED', expiresAt: { gt: new Date() } },
+      }),
+      db.safetyIncident.findMany({
+        where: { subjectUserId: r.reportedUserId },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+    ]);
+    return {
+      ...this.toItem(r, against),
+      details: r.detailsEncrypted ? this.crypto.decrypt(r.detailsEncrypted) : null,
+      evidence: r.evidenceEncrypted
+        ? (JSON.parse(this.crypto.decrypt(r.evidenceEncrypted)) as SafetyEvidenceMessage[])
+        : [],
+      subject: {
+        accountStatus: subject.status,
+        restrictedFromMatching: Boolean(subject.matchingRestrictedAt),
+        memberSince: subject.createdAt.toISOString(),
+        identityVerified: verified > 0,
+        previousActions: history.map((h) => ({
+          action: h.action,
+          reasonCode: h.reasonCode,
+          createdAt: h.createdAt.toISOString(),
+        })),
+      },
+      resolution: r.incident
+        ? {
+            action: r.incident.action as SafetyAction,
+            reasonCode: r.incident.reasonCode,
+            resolvedAt: (r.resolvedAt ?? r.incident.createdAt).toISOString(),
+          }
+        : null,
+    };
+  }
+
+  /** Decide a case. Restriction and suspension take effect immediately. */
+  async resolve(
+    reviewerId: string,
+    id: string,
+    dto: { action: SafetyAction; reasonCode: SafetyReasonCode; note?: string },
+    requestId?: string,
+  ): Promise<SafetyCaseView> {
+    const view = await this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `report:${id}`);
+      const r = await this.ownReport(tx, reviewerId, id);
+      if (r.status === 'RESOLVED') {
+        throw new AppError(
+          HttpStatus.CONFLICT,
+          'ALREADY_RESOLVED',
+          'This case has already been decided.',
+        );
+      }
+      const now = new Date();
+      const incident = await tx.safetyIncident.create({
+        data: {
+          subjectUserId: r.reportedUserId,
+          action: dto.action,
+          reasonCode: dto.reasonCode,
+          noteEncrypted: dto.note?.trim() ? this.crypto.encrypt(dto.note.trim()) : null,
+          reviewerId,
+        },
+      });
+      await tx.report.update({
+        where: { id },
+        data: { status: 'RESOLVED', resolvedAt: now, incidentId: incident.id },
+      });
+      await this.apply(tx, r.reportedUserId, dto.action, now);
+      await this.log(
+        tx,
+        reviewerId,
+        'safety.case_resolved',
+        'report',
+        id,
+        {
+          action: dto.action,
+          reasonCode: dto.reasonCode,
+          incidentId: incident.id,
+        },
+        requestId,
+      );
+      const fresh = await tx.report.findUniqueOrThrow({
+        where: { id },
+        include: { incident: true },
+      });
+      return { view: await this.caseView(tx, fresh), subjectId: r.reportedUserId };
+    });
+    if (dto.action === 'SUSPENDED') {
+      this.realtime.disconnectUser(view.subjectId);
+      await this.realtime.userConversationsChanged(view.subjectId);
+    } else if (dto.action === 'MATCHING_RESTRICTED') {
+      await this.realtime.userConversationsChanged(view.subjectId);
+    }
+    return view.view;
+  }
+
+  private async apply(tx: Db, userId: string, action: SafetyAction, now: Date) {
+    if (action === 'NO_ACTION') return;
+    if (action === 'MATCHING_RESTRICTED') {
+      await tx.user.update({ where: { id: userId }, data: { matchingRestrictedAt: now } });
+      // No new introductions; pending ones close. Existing conversations stay (they consented).
+      await this.matching.closeOpenFor(tx, userId, undefined, ['QUEUED', 'AWAITING_RESPONSES']);
+      return;
+    }
+    // SUSPENDED: signed out everywhere, nothing pending, and conversations become unavailable.
+    await tx.user.update({ where: { id: userId }, data: { status: 'SUSPENDED' } });
+    await tx.session.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: now, revokedReason: 'suspended' },
+    });
+    await this.matching.closeOpenFor(tx, userId);
+    await this.conversations.closeForUser(tx, userId, 'SAFETY_ACTION');
+    await this.matching.revokeReferralsAbout(tx, userId);
+  }
+
+  /** Lift a restriction or suspension. Closed introductions and conversations stay closed. */
+  async reinstate(
+    reviewerId: string,
+    subjectRef: string,
+    reasonCode: SafetyReasonCode,
+    requestId?: string,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const candidates = await tx.safetyIncident.findMany({
+        where: { action: { in: ['MATCHING_RESTRICTED', 'SUSPENDED'] } },
+        select: { subjectUserId: true },
+        distinct: ['subjectUserId'],
+      });
+      const userId = candidates
+        .map((c) => c.subjectUserId)
+        .find((u) => this.subjectRef(u) === subjectRef);
+      if (!userId) throw notFound();
+      if (userId === reviewerId) {
+        throw new AppError(
+          HttpStatus.FORBIDDEN,
+          'SELF_REVIEW',
+          'You cannot review a case you are part of.',
+        );
+      }
+      const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+      if (user.status !== 'SUSPENDED' && !user.matchingRestrictedAt) return;
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          matchingRestrictedAt: null,
+          ...(user.status === 'SUSPENDED' ? { status: 'ACTIVE' as const } : {}),
+        },
+      });
+      const incident = await tx.safetyIncident.create({
+        data: { subjectUserId: userId, action: 'REINSTATED', reasonCode, reviewerId },
+      });
+      await this.log(
+        tx,
+        reviewerId,
+        'safety.reinstated',
+        'safety_incident',
+        incident.id,
+        {
+          reasonCode,
+        },
+        requestId,
+      );
+    });
+  }
+
+  /** SUPER_ADMIN only: keep a case's content beyond its retention date for a documented legal reason. */
+  async setLegalHold(adminId: string, id: string, hold: boolean, requestId?: string) {
+    await this.prisma.$transaction(async (tx) => {
+      await this.ownReport(tx, adminId, id);
+      await tx.report.update({ where: { id }, data: { legalHold: hold } });
+      await this.log(
+        tx,
+        adminId,
+        hold ? 'safety.legal_hold_set' : 'safety.legal_hold_released',
+        'report',
+        id,
+        undefined,
+        requestId,
+      );
+    });
+  }
+}

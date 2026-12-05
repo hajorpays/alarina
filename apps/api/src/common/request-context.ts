@@ -6,6 +6,8 @@ export interface AuthContext {
   userId: string;
   sessionId: string;
   roles: Role[];
+  /** When this session was created by an OTP sign-in — used for step-up checks. */
+  signedInAt: Date;
 }
 
 /** `id` is attached by pino-http (see AppModule genReqId). */

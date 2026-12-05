@@ -1,4 +1,10 @@
-import { DynamicModule, Module, type Type } from '@nestjs/common';
+import {
+  DynamicModule,
+  Module,
+  type MiddlewareConsumer,
+  type NestModule,
+  type Type,
+} from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
@@ -11,20 +17,57 @@ import { PrismaModule } from './prisma/prisma.module';
 import { AuditModule } from './audit/audit.module';
 import { SmsModule } from './sms/sms.module';
 import { AuthModule } from './auth/auth.module';
-import { SessionAuthGuard, RolesGuard } from './auth/guards';
+import { SessionAuthGuard, RolesGuard, StaffAccountGuard } from './auth/guards';
 import { AdminModule } from './admin/admin.module';
+import { JobsModule } from './jobs/jobs.module';
+import { WorkersModule } from './jobs/workers.module';
+import { NominationsModule } from './nominations/nominations.module';
+import { MaintenanceModule } from './maintenance/maintenance.module';
+import { ConsentModule } from './consent/consent.module';
+import { ParticipantsModule } from './participants/participants.module';
+import { VerificationModule } from './verification/verification.module';
+import { DevVerificationController } from './verification/verification.controller';
+import { RecommendationsModule } from './recommendations/recommendations.module';
+import { MatchingModule } from './matching/matching.module';
+import { IntroductionsModule } from './introductions/introductions.module';
+import { CirclesModule } from './circles/circles.module';
+import { FriendsModule } from './friends/friends.module';
+import { ConversationsModule } from './conversations/conversations.module';
+import { SafetyModule } from './safety/safety.module';
+import { AnalyticsModule } from './analytics/analytics.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { RealtimeGatewayModule, RealtimeModule } from './realtime/realtime.module';
 import { HealthController } from './health/health.controller';
+import { HttpMetricsMiddleware, ObservabilityModule } from './observability/observability.module';
 import { DevController } from './dev/dev.controller';
+import { DevEmailController } from './dev/dev-email.controller';
+import { DevGoogleController } from './dev/dev-google.controller';
+import { EmailModule } from './email/email.module';
+import { PushModule } from './push/push.module';
 import { CsrfGuard } from './common/csrf.guard';
+import { OperationsModule } from './operations/operations.module';
+import { PauseGuard, RecentSignInGuard } from './operations/operations.guards';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 
 @Module({})
-export class AppModule {
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(HttpMetricsMiddleware).forRoutes('*path');
+  }
+
   static forRoot(config: AppConfig): DynamicModule {
     const devToolsEnabled =
       (config.env === 'development' || config.env === 'test') && config.sms.provider === 'mock';
     const controllers: Type[] = [HealthController];
     if (devToolsEnabled) controllers.push(DevController);
+    if ((config.env === 'development' || config.env === 'test') && config.email.provider === 'mock')
+      controllers.push(DevEmailController);
+    const mockVerification =
+      (config.env === 'development' || config.env === 'test') &&
+      config.verification.provider === 'mock';
+    if (mockVerification) controllers.push(DevVerificationController);
+    if ((config.env === 'development' || config.env === 'test') && config.google.mode === 'mock')
+      controllers.push(DevGoogleController);
 
     return {
       module: AppModule,
@@ -68,8 +111,30 @@ export class AppModule {
         CryptoModule,
         AuditModule,
         SmsModule,
+        EmailModule,
+        PushModule,
+        JobsModule,
+        RealtimeModule,
+        ObservabilityModule,
+        NotificationsModule,
         AuthModule,
         AdminModule,
+        ConsentModule,
+        VerificationModule,
+        MatchingModule,
+        ConversationsModule,
+        NominationsModule,
+        ParticipantsModule,
+        RecommendationsModule,
+        IntroductionsModule,
+        CirclesModule,
+        FriendsModule,
+        SafetyModule,
+        OperationsModule,
+        RealtimeGatewayModule,
+        AnalyticsModule,
+        MaintenanceModule,
+        WorkersModule,
       ],
       controllers,
       providers: [
@@ -79,6 +144,9 @@ export class AppModule {
         { provide: APP_GUARD, useClass: CsrfGuard },
         { provide: APP_GUARD, useClass: SessionAuthGuard },
         { provide: APP_GUARD, useClass: RolesGuard },
+        { provide: APP_GUARD, useClass: StaffAccountGuard },
+        { provide: APP_GUARD, useClass: RecentSignInGuard },
+        { provide: APP_GUARD, useClass: PauseGuard },
       ],
     };
   }

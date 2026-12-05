@@ -62,6 +62,15 @@ describe('CryptoService', () => {
     expect(() => crypto.decrypt(parts.join('.'))).toThrow();
   });
 
+  it('rejects truncated authentication tags', () => {
+    const parts = crypto.encrypt('secret').split('.');
+    for (const n of [1, 4, 12]) {
+      const p = [...parts];
+      p[2] = Buffer.from(parts[2]!, 'base64url').subarray(0, n).toString('base64url');
+      expect(() => crypto.decrypt(p.join('.'))).toThrow();
+    }
+  });
+
   it('rejects ciphertext encrypted with another key', () => {
     const other = new CryptoService({
       secrets: { ...config.secrets, fieldEncryption: randomBytes(32) },

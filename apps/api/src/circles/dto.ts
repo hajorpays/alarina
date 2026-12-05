@@ -1,0 +1,258 @@
+import { ApiPropertyOptional, ApiProperty } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import { ArrayMaxSize, Equals, IsArray, ValidateNested, IsBoolean, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { REMOVE_NOTE_MAX, REMOVE_REASONS, type RemoveReason, ENTRY_REQUIREMENTS, type EntryRequirement, CIRCLE_COVER_KEYS, JOIN_INTRO_MAX, JOIN_INTRO_MIN, STATE_KEYS, type CircleCoverKey, type CircleJoinRelation, type JoinApplication, type NigerianState } from '@alarina/shared';
+
+export class UpsertCircleDto {
+  @ApiPropertyOptional({
+    type: () => [AddMemberDto],
+    description: 'Starting a circle: at least two friends, invited straight away (ADR 0036). Ignored when editing.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => AddMemberDto)
+  members?: AddMemberDto[];
+
+  @ApiPropertyOptional({ enum: CIRCLE_COVER_KEYS, nullable: true, description: 'A bundled cover photo (places and things, never people).' })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsIn(CIRCLE_COVER_KEYS)
+  cover?: CircleCoverKey | null;
+
+  @ApiPropertyOptional({ maxLength: 60, nullable: true, description: "Null or empty: your name + 's Singles Circle'." })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== '')
+  @IsString()
+  @MinLength(2)
+  @MaxLength(60)
+  name?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 280, nullable: true })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsString()
+  @MaxLength(280)
+  bio?: string | null;
+
+  @ApiPropertyOptional({ description: 'Show this circle in the recommender directory.' })
+  @IsOptional()
+  @IsBoolean()
+  listed?: boolean;
+
+  @ApiPropertyOptional({ description: 'Members browse the circle without a pass.' })
+  @IsOptional()
+  @IsBoolean()
+  membersBrowse?: boolean;
+
+  @ApiPropertyOptional({ enum: ['PRIVATE', 'FRIENDS', 'PUBLIC'] })
+  @IsOptional()
+  @IsIn(['PRIVATE', 'FRIENDS', 'PUBLIC'])
+  visibility?: 'PRIVATE' | 'FRIENDS' | 'PUBLIC';
+
+  @ApiPropertyOptional({ enum: ['OFF', 'AUTO', 'ASK'] })
+  @IsOptional()
+  @IsIn(['OFF', 'AUTO', 'ASK'])
+  visitorPasses?: 'OFF' | 'AUTO' | 'ASK';
+
+  @ApiPropertyOptional({ enum: ENTRY_REQUIREMENTS, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsIn(ENTRY_REQUIREMENTS, { each: true })
+  requirements?: EntryRequirement[];
+
+  @ApiPropertyOptional({ enum: STATE_KEYS, nullable: true })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsIn(STATE_KEYS)
+  state?: NigerianState | null;
+}
+
+export class DecideRequestDto {
+  @ApiProperty({ enum: ['APPROVE', 'DECLINE'] })
+  @IsIn(['APPROVE', 'DECLINE'])
+  decision!: 'APPROVE' | 'DECLINE';
+
+  @ApiPropertyOptional({ enum: ['KNOWN_PERSONALLY', 'THROUGH_FRIEND'] })
+  @IsOptional()
+  @IsIn(['KNOWN_PERSONALLY', 'THROUGH_FRIEND'])
+  vouch?: 'KNOWN_PERSONALLY' | 'THROUGH_FRIEND';
+}
+
+export class AddMemberDto {
+  @ApiProperty({ description: 'A friend of yours.' })
+  @IsUUID()
+  userId!: string;
+
+  @ApiProperty({ enum: ['KNOWN_PERSONALLY', 'THROUGH_FRIEND'] })
+  @IsIn(['KNOWN_PERSONALLY', 'THROUGH_FRIEND'])
+  vouch!: 'KNOWN_PERSONALLY' | 'THROUGH_FRIEND';
+}
+
+export class BringInDto {
+  @ApiProperty({ description: 'A friend of yours.' })
+  @IsUUID()
+  userId!: string;
+}
+
+export class DecideVisitDto {
+  @ApiProperty()
+  @IsBoolean()
+  approve!: boolean;
+}
+
+export class AcceptInviteDto {
+  @ApiPropertyOptional({ description: 'Show me to members (default yes).' })
+  @IsOptional()
+  @IsBoolean()
+  showInCircle?: boolean;
+
+  @ApiPropertyOptional({ description: 'Join without the "New to the circle" entrance.' })
+  @IsOptional()
+  @IsBoolean()
+  quietEntrance?: boolean;
+}
+
+export class RemoveMemberDto {
+  @ApiProperty({ enum: Object.keys(REMOVE_REASONS) })
+  @IsIn(Object.keys(REMOVE_REASONS))
+  reason!: RemoveReason;
+
+  @ApiPropertyOptional({ description: 'Required for OTHER: the reason in your words. Never shown to them.' })
+  @ValidateIf((o: RemoveMemberDto) => o.reason === 'OTHER' || o.note !== undefined)
+  @IsString()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @MinLength(3)
+  @MaxLength(REMOVE_NOTE_MAX)
+  note?: string;
+}
+
+export class MemberRefDto {
+  @ApiProperty()
+  @IsUUID()
+  memberId!: string;
+}
+
+/** Ask to join a circle (ADR 0033). Asking shares your card with the coordinator. */
+export class RequestJoinDto {
+  @ApiPropertyOptional({ maxLength: JOIN_INTRO_MAX, description: 'A short hello to the coordinator, in your own words.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(JOIN_INTRO_MAX)
+  note?: string | null;
+
+  @ApiProperty({ description: 'Share my card and photos with the coordinator so they can decide.' })
+  @Equals(true)
+  shareProfile!: true;
+
+  @ApiProperty({ description: 'I am single and looking to meet someone. Singles Circles are only for singles.' })
+  @Equals(true)
+  single!: true;
+}
+
+export class CircleQueryDto {
+  @ApiPropertyOptional({ description: 'Which of your circles (your first when left out).' })
+  @IsOptional()
+  @IsUUID()
+  circle?: string;
+}
+
+export class JoinCircleDto implements JoinApplication {
+  @ApiProperty({ enum: ['FRIEND', 'MUTUAL_FRIEND', 'NOT_MET'], description: 'How you know the recommender.' })
+  @IsIn(['FRIEND', 'MUTUAL_FRIEND', 'NOT_MET'])
+  relation!: CircleJoinRelation;
+
+  @ApiPropertyOptional({ maxLength: 40, description: 'Your mutual friend’s first name (MUTUAL_FRIEND only).' })
+  @ValidateIf((o: JoinCircleDto) => o.relation === 'MUTUAL_FRIEND')
+  @IsString()
+  @MinLength(2)
+  @MaxLength(40)
+  mutualFriend?: string;
+
+  @ApiProperty({ minLength: JOIN_INTRO_MIN, maxLength: JOIN_INTRO_MAX, description: 'A short hello, in your own words.' })
+  @IsString()
+  @MinLength(JOIN_INTRO_MIN)
+  @MaxLength(JOIN_INTRO_MAX)
+  note!: string;
+
+  @ApiProperty({ description: 'Share my card and photos with this recommender so they can decide.' })
+  @Equals(true)
+  shareProfile!: true;
+}
+
+export class UpdateMembershipDto {
+  @ApiPropertyOptional({ description: 'Show me to members and pass holders.' })
+  @IsOptional()
+  @IsBoolean()
+  showInCircle?: boolean;
+
+  @ApiPropertyOptional({ description: 'Also show me to visitors on a 24-hour pass.' })
+  @IsOptional()
+  @IsBoolean()
+  showToVisitors?: boolean;
+
+  @ApiPropertyOptional({ description: 'I am happy to receive Spotlights in this circle.' })
+  @IsOptional()
+  @IsBoolean()
+  spotlightOptIn?: boolean;
+}
+
+export class DirectoryQueryDto {
+  @ApiPropertyOptional({ enum: STATE_KEYS })
+  @IsOptional()
+  @IsIn(STATE_KEYS)
+  state?: NigerianState;
+}
+
+export class DiscoverActionDto {
+  /** The circle the card came from; leave out for an open single (ADR 0034). */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  circleId?: string;
+
+  @ApiProperty({ enum: ['INTERESTED', 'NOT_NOW'] })
+  @IsIn(['INTERESTED', 'NOT_NOW'])
+  action!: 'INTERESTED' | 'NOT_NOW';
+}
+
+export class RespondInterestDto {
+  @ApiProperty()
+  @IsBoolean()
+  accept!: boolean;
+}
+
+/** A coordinator invites a friend into their circle by email (ADR 0037). */
+export class CreateCircleEmailInviteDto {
+  @ApiPropertyOptional({ description: 'Which of your circles; your first one when left out' })
+  @IsOptional()
+  @IsUUID()
+  circleId?: string;
+
+  @ApiProperty({ example: 'Tolu' })
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @Matches(/^\p{L}[\p{L}\p{M}' .-]{0,39}$/u, { message: 'Enter a first name (up to 40 letters)' })
+  name: string;
+
+  @ApiProperty({ example: 'tolu@example.com' })
+  @IsString()
+  @MaxLength(254)
+  email: string;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(500)
+  message?: string;
+}
+
+export class ClaimCircleInviteDto {
+  @ApiProperty()
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{43}$/)
+  token: string;
+}

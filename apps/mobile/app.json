@@ -1,0 +1,90 @@
+{
+  "expo": {
+    "name": "Alárinà",
+    "slug": "alarina",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "alarina",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "ng.alarina.app",
+      "supportsTablet": false,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSSupportsLiveActivities": true
+      },
+      "usesAppleSignIn": true,
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.ng.alarina.app"
+        ]
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F2454B",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": true,
+      "package": "ng.alarina.app"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F6F5F8",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 110,
+          "dark": {
+            "backgroundColor": "#0E0E10",
+            "image": "./assets/images/splash-icon.png"
+          }
+        }
+      ],
+      "expo-sharing",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#F2454B",
+          "defaultChannel": "updates"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Alárinà uses the photos you choose for your private profile. Only people in your circles and your matches can see them.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      "expo-video",
+      "@bacons/apple-targets",
+      "expo-apple-authentication",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Alárinà uses Face ID so only you can open the app."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png",
+      "name": "Alárinà",
+      "shortName": "Alárinà",
+      "themeColor": "#F2454B",
+      "backgroundColor": "#0E0E10"
+    }
+  }
+}

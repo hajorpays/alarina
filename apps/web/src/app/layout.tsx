@@ -1,29 +1,65 @@
 import type { Metadata, Viewport } from 'next';
-import { Fraunces, Inter } from 'next/font/google';
+import { Inter_Tight, Plus_Jakarta_Sans } from 'next/font/google';
+import { TabBar } from '@/components/tab-bar';
 import './globals.css';
 
-const fraunces = Fraunces({ subsets: ['latin'], variable: '--font-fraunces', display: 'swap' });
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
+// One crisp geometric sans for headlines and body. Tall x-height and open shapes stay sharp
+// at small sizes on phone screens. The `vietnamese` subset carries the dot-below and tone
+// letters Yoruba needs (Ẹ, ọ, ṣ, à…), so greetings render in the same face.
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ['latin', 'latin-ext', 'vietnamese'],
+  weight: ['400', '500', '600', '700', '800'],
+  style: ['normal', 'italic'],
+  variable: '--font-jakarta',
+  display: 'swap',
+});
+
+// Titles: Inter Tight, a crisp display sans with tight, even punctuation (product owner,
+// 2026-11-17: "more crispier fonts"). Same subsets, so Yoruba titles render in the same face.
+const interTight = Inter_Tight({
+  subsets: ['latin', 'latin-ext', 'vietnamese'],
+  weight: ['600', '700', '800'],
+  variable: '--font-headline',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: { default: 'Alárinà — Love finds you through your people', template: '%s · Alárinà' },
   description:
-    'Private, friend-powered introductions in Lagos. No public profiles, no swiping. Private by default. Trusted by design. Your choice, always.',
+    'Private, friend-powered introductions across Nigeria. No public profiles, no swiping. Private by default. Trusted by design. Your choice, always.',
+  applicationName: 'Alárinà',
   manifest: '/manifest.webmanifest',
+  appleWebApp: { capable: true, title: 'Alárinà', statusBarStyle: 'default' },
+  formatDetection: { telephone: false },
+  openGraph: {
+    title: 'Alárinà',
+    description: 'Love finds you through your people. Private, friend-powered introductions.',
+    siteName: 'Alárinà',
+    type: 'website',
+  },
   // Discretion: keep the product out of search results until launch.
   robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#faf7f2',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f6f7fb' },
+    { media: '(prefers-color-scheme: dark)', color: '#f6f7fb' },
+  ],
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-NG" className={`${fraunces.variable} ${inter.variable}`}>
-      <body className="antialiased">{children}</body>
+    <html lang="en-NG" className={`${jakarta.variable} ${interTight.variable}`}>
+      <body className="antialiased">
+        {/* Soft colour behind every screen, so glass surfaces have something to refract. */}
+        <div aria-hidden="true" className="app-backdrop" />
+        {children}
+        <TabBar />
+      </body>
     </html>
   );
 }

@@ -1,0 +1,502 @@
+/**
+ * Circles (ADR 0031): a recommender's circle of friends. Members choose whether they are shown to
+ * the single friends the recommender lets in (a pass), whether they accept Spotlights, and nothing
+ * about them is ever listed publicly.
+ */
+import type { NigerianState } from './location';
+import type { RelationshipIntention } from './intentions';
+
+/**
+ * - INVITED: the coordinator added you, or a member wants to bring you in; waiting for your yes.
+ * - REQUESTED: you said yes to a member bringing you in (or applied, before ADR 0032); waiting
+ *   for the coordinator.
+ */
+export type CircleMemberStatus = 'INVITED' | 'REQUESTED' | 'ACTIVE' | 'DECLINED' | 'REMOVED' | 'LEFT';
+
+/** A newcomer is shown first, with a "New to the circle" ribbon, for this long (ADR 0032). */
+/** Photos someone can show in Discover, the main one included. */
+export const DISCOVER_PHOTOS = 3;
+
+export const NEWCOMER_DAYS = 3;
+export type CircleVouch = 'KNOWN_PERSONALLY' | 'THROUGH_FRIEND';
+
+export const VOUCH_LABELS: Record<CircleVouch, string> = {
+  KNOWN_PERSONALLY: 'I know them personally',
+  THROUGH_FRIEND: 'I know them through a friend',
+};
+
+/** Short intention labels for cards. */
+export const INTENTION_SHORT: Record<RelationshipIntention, string> = {
+  MARRIAGE_ORIENTED: 'Marriage-minded',
+  SERIOUS_RELATIONSHIP: 'Serious relationship',
+  OPEN_TO_EXPLORING: 'Open to exploring',
+};
+
+/** How a vouch reads on a card, e.g. "Known personally by Ada". */
+export function vouchLine(vouch: CircleVouch | null, ownerName: string): string {
+  if (vouch === 'KNOWN_PERSONALLY') return `Known personally by ${ownerName}`;
+  if (vouch === 'THROUGH_FRIEND') return `Known to ${ownerName} through a friend`;
+  return `In ${ownerName}'s circle`;
+}
+
+/** Circle sizes and introductions are shown as bands, never exact counts (ADR 0031). */
+export function band(n: number): string | null {
+  if (n >= 50) return '50+';
+  if (n >= 25) return '25+';
+  if (n >= 10) return '10+';
+  if (n >= 1) return 'Under 10';
+  return null;
+}
+
+/** A person as a card: only what a pass holder, a recommender or someone they liked may see. */
+/**
+ * Why a coordinator removed someone (required; no approval needed). Kept on the record for staff
+ * and audit only: the person is never told which (CLAUDE.md §3.5).
+ */
+export const REMOVE_REASONS = {
+  NO_LONGER_SINGLE: 'No longer single',
+  ASKED_TO_LEAVE: 'They asked to leave',
+  NOT_A_FIT: 'Not right for this circle',
+  BEHAVIOUR: 'Behaviour or safety concern',
+  INACTIVE: 'No longer active',
+  OTHER: 'Something else',
+} as const;
+export type RemoveReason = keyof typeof REMOVE_REASONS;
+/** "Something else": the coordinator types it (required then). Stored encrypted, staff only. */
+export const REMOVE_NOTE_MAX = 200;
+
+export interface PersonCard {
+  userId: string;
+  firstName: string;
+  age: number | null;
+  location: string | null;
+  intention: string | null;
+  bio: string | null;
+  interests: string[];
+  /** e.g. "Known personally by Ada". */
+  vouch: string;
+  /** Number of photos; fetch each from `/people/:userId/photos/:position`. */
+  photoCount: number;
+  /** Positions to show, main first: the photos they chose for Discover (at most DISCOVER_PHOTOS). */
+  photos: number[];
+  /** The circle the card came from; null when it came from the open pool (ADR 0034). */
+  circleId: string | null;
+  /** Joined this circle in the last few days (and didn't choose a quiet entrance). */
+  newcomer: { welcomedBy: string } | null;
+}
+
+/**
+ * Circle cover photos: places and things, never people (a cover must not suggest who is in a
+ * circle). Bundled with the app; see docs/brand.md for credits.
+ */
+export const CIRCLE_COVERS = {
+  'lagos-skyline': 'Lagos skyline',
+  'lagos-bridge': 'Lekki',
+  'lagos-sunset': 'Lagos sunset',
+  abuja: 'Abuja sunset',
+  'city-fog': 'Abuja from above',
+  books: 'Books',
+  workspace: 'Work',
+  music: 'Music',
+  campus: 'Campus',
+} as const;
+export type CircleCoverKey = keyof typeof CIRCLE_COVERS;
+export const CIRCLE_COVER_KEYS = Object.keys(CIRCLE_COVERS) as CircleCoverKey[];
+
+/** Who can see a circle exists (ADR 0032). */
+export type CircleVisibility = 'PRIVATE' | 'FRIENDS' | 'PUBLIC';
+export const VISIBILITY_LABELS: Record<CircleVisibility, string> = {
+  PRIVATE: 'Private',
+  FRIENDS: 'Friends',
+  PUBLIC: 'Public',
+};
+
+/** How people outside a circle get a 24-hour visitor pass. */
+export type VisitorPassMode = 'OFF' | 'AUTO' | 'ASK';
+export const VISITOR_MODE_LABELS: Record<VisitorPassMode, string> = {
+  OFF: 'Off',
+  AUTO: 'Automatic',
+  ASK: 'Ask me',
+};
+export const VISITOR_PASS_HOURS = 24;
+/**
+ * A circle opens once this many singles are in it. Until then only its coordinator and its members
+ * know it exists: it isn't listed, can't be visited or asked to join, and shows nobody (ADR 0036).
+ */
+export const CIRCLE_OPENS_AT = 2;
+
+/** What Alárinà checks before someone joins or visits; the coordinator only sees ✓ or ✗. */
+export type EntryRequirement = 'EMAIL_VERIFIED' | 'ID_VERIFIED' | 'PROFILE_COMPLETE' | 'INTENTION_SET' | 'SAME_STATE';
+export const ENTRY_REQUIREMENTS: EntryRequirement[] = ['EMAIL_VERIFIED', 'ID_VERIFIED', 'PROFILE_COMPLETE', 'INTENTION_SET', 'SAME_STATE'];
+export const REQUIREMENT_LABELS: Record<EntryRequirement, string> = {
+  EMAIL_VERIFIED: 'Email verified',
+  ID_VERIFIED: 'ID verified',
+  PROFILE_COMPLETE: 'Profile complete, with photos',
+  INTENTION_SET: 'Relationship intention set',
+  SAME_STATE: 'Lives in the circle’s state',
+};
+export interface RequirementCheck {
+  key: EntryRequirement;
+  ok: boolean;
+}
+
+export interface CircleSettings {
+  id: string;
+  /** Your own name for it; null shows as "<your name>'s Singles Circle" to others. */
+  name: string | null;
+  bio: string | null;
+  listed: boolean;
+  state: NigerianState | null;
+  cover: CircleCoverKey | null;
+  /** Members browse the circle in Discover without a pass (default on). */
+  membersBrowse: boolean;
+  visibility: CircleVisibility;
+  visitorPasses: VisitorPassMode;
+  requirements: EntryRequirement[];
+}
+
+export interface OwnerMemberView {
+  memberId: string;
+  userId: string;
+  name: string;
+  vouch: CircleVouch | null;
+  /** Shown to people with a pass (the member's own choice). */
+  shown: boolean;
+  /** Accepts Spotlights (the member's own choice). */
+  spotlightOptIn: boolean;
+  /** Has an active matchmaking profile, so can be matched or given a pass. */
+  ready: boolean;
+  photoCount: number;
+  joinedAt: string;
+  /** This member's active pass, if any. */
+  pass: { id: string; expiresAt: string } | null;
+  /** When this member can next be Spotlighted, if not now. */
+  spotlightAvailableAt: string | null;
+  /** A Spotlight waiting for this member to agree. */
+  spotlightPending: boolean;
+  /** This week's Spotlight from this circle, if any: offered (waiting for their yes) or sent. The coordinator can withdraw it. */
+  spotlight: { id: string; status: 'PROPOSED' | 'SENT' } | null;
+  /** They asked you for a pass and you haven't answered. */
+  passAsked: boolean;
+  /** Their card, shared with you as the coordinator; null while their profile isn't active. */
+  person: PersonCard | null;
+}
+
+/** After asking a recommender for a pass, how long before you can ask again. */
+export const PASS_ASK_WAIT_DAYS = 3;
+
+export type CircleJoinRelation = 'FRIEND' | 'MUTUAL_FRIEND' | 'NOT_MET';
+
+export const JOIN_RELATION_LABELS: Record<CircleJoinRelation, string> = {
+  FRIEND: 'We’re friends',
+  MUTUAL_FRIEND: 'Through a mutual friend',
+  NOT_MET: 'We haven’t met yet',
+};
+
+/** What a join application shares with the recommender (ADR 0031). */
+export const JOIN_INTRO_MIN = 20;
+export const JOIN_INTRO_MAX = 280;
+
+export interface JoinApplication {
+  relation: CircleJoinRelation;
+  /** Required when `relation` is MUTUAL_FRIEND. */
+  mutualFriend?: string;
+  /** A short intro in their own words. */
+  note: string;
+  /** "Share my card with the recommender": required. */
+  shareProfile: true;
+}
+
+export interface JoinRequestView {
+  memberId: string;
+  userId: string;
+  name: string;
+  note: string | null;
+  requestedAt: string;
+  photoCount: number;
+  relation: CircleJoinRelation | null;
+  mutualFriend: string | null;
+  /** The applicant's card (shared with the recommender when they applied). */
+  person: PersonCard | null;
+  /** The member who brought them in (ADR 0032); null for an old self-application. */
+  broughtBy: string | null;
+  /** Your entry requirements, checked by Alárinà. */
+  checks: RequirementCheck[];
+}
+
+/** Someone outside your circle asking for a visitor pass (when visitor passes are "Ask me"). */
+export interface VisitRequestView {
+  id: string;
+  userId: string;
+  name: string;
+  createdAt: string;
+  checks: RequirementCheck[];
+  /** Their card: asking shares it with you. */
+  person: PersonCard | null;
+}
+
+export interface VisitorView {
+  passId: string;
+  userId: string;
+  name: string;
+  expiresAt: string;
+}
+
+/** One of the circles you coordinate (ADR 0033: you can run several). */
+export interface OwnedCircleSummary {
+  id: string;
+  /** The name shown to others (a default follows your name when you haven't named it). */
+  name: string;
+  /** Whether you gave it a name yourself. */
+  custom: boolean;
+  cover: CircleCoverKey | null;
+  visibility: CircleVisibility;
+  members: number;
+  /** At least CIRCLE_OPENS_AT singles are in, so others can find and visit it. */
+  open: boolean;
+  /** Join and visit requests waiting for you. */
+  waiting: number;
+}
+
+export interface MyCircleView {
+  circle: CircleSettings;
+  members: OwnerMemberView[];
+  requests: JoinRequestView[];
+  visitRequests: VisitRequestView[];
+  /** Visitors on a pass right now. */
+  visitors: VisitorView[];
+  /** Matches made through this circle, as a band. */
+  matchesBand: string | null;
+  /** When the recommender can send their next Spotlight, if not now. */
+  nextSpotlightAt: string | null;
+}
+
+export interface MembershipView {
+  circleId: string;
+  circleName: string;
+  ownerName: string;
+  /** The coordinator's id, only while you're friends with them, so you can message them (ADR 0036). */
+  ownerFriendId: string | null;
+  status: CircleMemberStatus;
+  vouch: CircleVouch | null;
+  showInCircle: boolean;
+  /** Also shown to visitors on a 24-hour pass. */
+  showToVisitors: boolean;
+  spotlightOptIn: boolean;
+  /** A pass this circle's recommender gave you, if active. */
+  pass: { id: string; expiresAt: string } | null;
+  /** When you asked for a pass, while that ask still stands (never says if they said "Not now"). */
+  passAskedAt: string | null;
+  /** A Spotlight the recommender proposed for you, waiting for your yes. */
+  spotlightOffer: { id: string; expiresAt: string } | null;
+  /** INVITED only: who is asking you in. `broughtBy` is null when the coordinator added you. */
+  invite: { broughtBy: string | null } | null;
+  /** Members browse this circle in Discover without a pass (ADR 0032). */
+  browse: boolean;
+  /** At least CIRCLE_OPENS_AT singles are in. Before that there's nobody to meet yet. */
+  open: boolean;
+  bio: string | null;
+  state: NigerianState | null;
+  cover: CircleCoverKey | null;
+  membersBand: string | null;
+  /**
+   * While you hold a pass: up to four shown members whose photos you may already see in Discover
+   * (fetch each from `/people/:userId/photos/0`). Empty otherwise.
+   */
+  preview: string[];
+}
+
+export interface DirectoryEntry {
+  circleId: string;
+  name: string;
+  ownerName: string;
+  bio: string | null;
+  state: NigerianState | null;
+  cover: CircleCoverKey | null;
+  membersBand: string | null;
+  matchesBand: string | null;
+  /** Your own relationship to this circle, if any. */
+  yours: 'OWNER' | 'REQUESTED' | 'MEMBER' | null;
+  /**
+   * Friends' circles only: you know the recommender (you're in their circle, or they're in
+   * yours), and how many people you know are shown in it. Never says who.
+   */
+  ownerKnown?: boolean;
+  knownHere?: number;
+}
+
+/**
+ * One of your people (ADR 0031): a recommender whose circle you're in, or a friend in your own
+ * circle. Never anyone else, and never who is in a friend's circle unless you hold their pass.
+ */
+export interface FriendView {
+  userId: string;
+  name: string;
+  /** How you know each other. */
+  how: ('YOUR_RECOMMENDER' | 'IN_YOUR_CIRCLE' | 'SAME_CIRCLE')[];
+  /** When you became friends. */
+  since: string;
+  /** True when you may see their photo (they're in your circle and share photos). */
+  photo: boolean;
+  /** Their photos and basics, when they chose "Friends can see my photos and basics". */
+  profile: FriendProfile | null;
+  /** Their circle, if they run one you're in or that's listed. */
+  circle: {
+    id: string;
+    name: string;
+    bio: string | null;
+    cover: CircleCoverKey | null;
+    state: NigerianState | null;
+    membersBand: string | null;
+    yours: 'MEMBER' | 'REQUESTED' | 'INVITED' | null;
+    pass: { expiresAt: string } | null;
+    /** When you asked them for a pass, while that ask still stands. */
+    passAskedAt: string | null;
+    /** With a pass: people there you haven't answered yet. */
+    left: number | null;
+  } | null;
+}
+
+/** A circle you can browse in Discover: one you're a member of, or one you hold a pass for. */
+export interface DiscoverPass {
+  id: string;
+  kind: 'MEMBER' | 'PASS' | 'VISITOR';
+  circleId: string;
+  circleName: string;
+  ownerName: string;
+  cover: CircleCoverKey | null;
+  /** When a pass ends; null for your own circles. */
+  expiresAt: string | null;
+  /** People in this circle you haven't answered yet. */
+  left: number;
+}
+
+/** How long a "Not now" can be taken back (Second thoughts). */
+export const UNDO_NOT_NOW_HOURS = 24;
+
+export interface DiscoverView {
+  passes: DiscoverPass[];
+  /** The circle the cards are limited to, or null for all your passes. */
+  circleId: string | null;
+  cards: PersonCard[];
+  /** "Interested" left today. */
+  interestsLeft: number;
+  /** You chose to be open (ADR 0034) and can see other open singles; cards with circleId null. */
+  open: boolean;
+}
+
+/**
+ * "Who fits me best here?" for someone holding a pass: the single best fit among the people they
+ * can see in that circle, with plain reasons. Never a score.
+ */
+export interface BestFit {
+  card: PersonCard;
+  reasons: string[];
+  /** How many others there are to browse. */
+  others: number;
+}
+
+export interface IncomingInterest {
+  id: string;
+  person: PersonCard;
+  source: 'PASS' | 'SPOTLIGHT' | 'OPEN';
+  circleName: string;
+  createdAt: string;
+}
+
+export interface InterestResult {
+  /** True when both said yes: a conversation is open. */
+  matched: boolean;
+  proposalId: string | null;
+  conversationId: string | null;
+}
+
+// ─── Friends (ADR 0032) ─────────────────────────────────────────────────────
+
+/** What a friend shares with friends: who they are, never what they're looking for. */
+export interface FriendProfile {
+  age: number | null;
+  location: string | null;
+  bio: string | null;
+  interests: string[];
+  /** Fetch each from `/people/:userId/photos/:position`. */
+  photoCount: number;
+}
+
+export interface FriendSettings {
+  /** Friends can see my photos and basics. */
+  shareWithFriends: boolean;
+}
+
+/** Your private friend code: share it with someone you know so they can add you. */
+export interface FriendCodeView {
+  code: string;
+}
+
+export interface FriendRequestView {
+  id: string;
+  userId: string;
+  name: string;
+  createdAt: string;
+}
+
+/** A friend you could bring into a circle you're in. Never says whether they're single. */
+export interface BringInCandidate {
+  userId: string;
+  name: string;
+  /** Already in, or already asked: nothing more to do. */
+  status: 'MEMBER' | 'ASKED' | null;
+}
+
+/** Visiting a circle you're not in (ADR 0032). */
+export interface VisitView {
+  circleId: string;
+  mode: VisitorPassMode;
+  checks: RequirementCheck[];
+  /** Your visitor pass, while it lasts. */
+  pass: { expiresAt: string } | null;
+  /** You asked the coordinator and they haven't answered (never says if they said "Not now"). */
+  asked: boolean;
+  /** Why you can't visit right now, if you can't. */
+  blocked: 'OFF' | 'NOT_READY' | 'REQUIREMENTS' | 'RECENT' | 'FULL' | null;
+}
+
+// ─── Email invites into a circle (ADR 0037) ─────────────────────────────────
+
+/**
+ * What a coordinator sees of an email invite. Never whether the address had an account, opened
+ * the link or said no: it reads "Invited" until the person joins, then disappears when it expires.
+ */
+export interface CircleEmailInvite {
+  id: string;
+  name: string | null;
+  status: 'INVITED' | 'JOINED';
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface CreateCircleEmailInvite {
+  circleId?: string;
+  name: string;
+  email: string;
+  message?: string;
+}
+
+/** The circle an invite link opened, once the signed-in person holds it. */
+/** Your shareable link for a circle (ADR 0041). The token is shown once; only its hash is kept. */
+export interface CircleLinkView {
+  token: string;
+  expiresAt: string;
+  /** The coordinator's link puts people straight in; a member's sends a request to the coordinator. */
+  coordinator: boolean;
+}
+
+/** What opening a circle link did: you're in, you're waiting for the coordinator, or your profile comes first. */
+export interface CircleLinkClaim {
+  circleId: string;
+  status: 'JOINED' | 'ASKED' | 'INVITED';
+}
+
+export interface CircleInviteClaim {
+  circleId: string;
+}

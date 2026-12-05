@@ -1,7 +1,9 @@
+import { isAdminRole } from '@alarina/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/env';
 import { CryptoService } from '../crypto/crypto.service';
 import { PrismaService, type Db } from '../prisma/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
 import type { AuthContext } from '../common/request-context';
 
 const DAY_MS = 86_400_000;
@@ -14,6 +16,7 @@ export class SessionService {
     private readonly prisma: PrismaService,
     private readonly crypto: CryptoService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly realtime: RealtimeService,
   ) {}
 
   get ttlMs(): number {
@@ -46,11 +49,33 @@ export class SessionService {
       where: { tokenHash: this.crypto.sha256(token) },
       include: { user: { select: { status: true, roles: { select: { role: true } } } } },
     });
+    return this.check(session);
+  }
+
+  /** The same checks, for a session id carried by a real-time ticket (never the raw token). */
+  async resolveId(sessionId: string): Promise<AuthContext | null> {
+    const session = await this.prisma.session.findUnique({
+      where: { id: sessionId },
+      include: { user: { select: { status: true, roles: { select: { role: true } } } } },
+    });
+    return this.check(session);
+  }
+
+  private async check(
+    session:
+      | (Awaited<ReturnType<PrismaService['session']['findUniqueOrThrow']>> & {
+          user: { status: string; roles: { role: AuthContext['roles'][number] }[] };
+        })
+      | null,
+  ): Promise<AuthContext | null> {
     if (!session || session.revokedAt) return null;
 
     const now = Date.now();
-    const idleLimit = this.config.session.idleDays * DAY_MS;
-    if (session.expiresAt.getTime() <= now || now - session.lastSeenAt.getTime() > idleLimit) {
+    // Staff sessions are short-lived: 12 hours at most, and an hour of inactivity ends them.
+    const staff = session.user.roles.some((r) => isAdminRole(r.role));
+    const idleLimit = staff ? this.config.session.staffIdleMinutes * 60_000 : this.config.session.idleDays * DAY_MS;
+    const expires = staff ? Math.min(session.expiresAt.getTime(), session.createdAt.getTime() + this.config.session.staffTtlHours * 3_600_000) : session.expiresAt.getTime();
+    if (expires <= now || now - session.lastSeenAt.getTime() > idleLimit) {
       await this.revoke(session.id, 'expired');
       return null;
     }
@@ -68,6 +93,7 @@ export class SessionService {
       userId: session.userId,
       sessionId: session.id,
       roles: session.user.roles.map((r) => r.role),
+      signedInAt: session.createdAt,
     };
   }
 
@@ -76,6 +102,8 @@ export class SessionService {
       where: { id: sessionId, revokedAt: null },
       data: { revokedAt: new Date(), revokedReason: reason },
     });
+    await this.prisma.pushDevice.deleteMany({ where: { sessionId } });
+    this.realtime.disconnectSession(sessionId);
   }
 
   /** Revokes only if the session belongs to the user — returns false otherwise (object-level check). */
@@ -84,6 +112,7 @@ export class SessionService {
       where: { id: sessionId, userId, revokedAt: null },
       data: { revokedAt: new Date(), revokedReason: 'user_revoked' },
     });
+    if (count > 0) this.realtime.disconnectSession(sessionId);
     return count > 0;
   }
 
@@ -92,6 +121,9 @@ export class SessionService {
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date(), revokedReason: reason },
     });
+    await db.pushDevice.deleteMany({ where: { userId } });
+    // Called inside transactions too; the periodic recheck covers a rollback-free race.
+    this.realtime.disconnectUser(userId);
     return count;
   }
 

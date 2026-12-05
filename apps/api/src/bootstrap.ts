@@ -6,22 +6,33 @@ import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { CLIENT_HEADER } from '@alarina/shared';
 import type { AppConfig } from './config/env';
+import { RealtimeIoAdapter, REALTIME_REDIS } from './realtime/realtime.adapter';
 
 /** Applies security middleware and global pipes. Shared by main.ts and integration tests. */
 export function configureApp(app: NestExpressApplication, config: AppConfig): INestApplication {
   app.useLogger(app.get(Logger));
   app.set('trust proxy', config.trustProxy ? 1 : false);
   app.disable('x-powered-by');
-  app.use(helmet());
+  // `same-site`, not helmet's `same-origin`: the member app on the web (app.<domain>) shows member
+  // photos straight from the API (api.<domain>) with the session cookie. Other sites stay blocked.
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
   app.use(cookieParser());
+  // Nothing the API returns is cached by phones, browsers or proxies: it's all private.
+  app.use((_req: unknown, res: { setHeader: (k: string, v: string) => void }, next: () => void) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
   app.enableCors({
     origin: config.webOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Content-Type', CLIENT_HEADER, 'X-Request-Id'],
+    allowedHeaders: ['Content-Type', 'Authorization', CLIENT_HEADER, 'X-Request-Id'],
   });
   app.setGlobalPrefix('api/v1');
   app.useBodyParser('json', { limit: '100kb' });
+  // Member photo uploads only (ADR 0027): a raw JPEG body, checked and re-validated server-side.
+  app.useBodyParser('raw', { type: 'image/jpeg', limit: '3mb' });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -31,6 +42,7 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): IN
       validationError: { target: false, value: false },
     }),
   );
+  app.useWebSocketAdapter(new RealtimeIoAdapter(app, config, app.get(REALTIME_REDIS)));
   app.enableShutdownHooks();
 
   if (!config.isProduction) {

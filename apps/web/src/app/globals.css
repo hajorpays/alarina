@@ -1,38 +1,302 @@
 @import 'tailwindcss';
 
 /*
- * Alárinà design tokens — warm, mature, discreet. No romantic gradients or hearts (CLAUDE.md §12).
- * All text/background pairs below meet WCAG AA contrast.
+ * Alárinà design tokens — "Soft daylight" (product owner, 2026-11-17: one consistent theme
+ * across the site, after the landing page). Navy ink and buttons, a violet accent, a sky,
+ * lilac and mint wash, white cards and Instrument Serif page titles.
+ *
+ * Token NAMES are kept from earlier themes so every page restyles at once; their VALUES are
+ * the new palette (e.g. `clay` and `coral` are now the violet accent, `indigo` is navy).
+ * Every text/background pair used for text meets WCAG AA.
  */
 @theme {
-  --color-ink: #1d1a22;
-  --color-ink-soft: #4a4552;
-  --color-ivory: #faf7f2;
-  --color-sand: #f1ebe1;
-  --color-line: #e2d9cb;
-  --color-clay: #9a4a2e;
-  --color-clay-deep: #7d3a23;
-  --color-sage: #52604f;
-  --color-danger: #a12a2a;
+  --color-ink: #14213d;
+  --color-ink-soft: #566079;
+  --color-ivory: #f6f7fb;
+  --color-sand: #eef0f7;
+  --color-line: #e2e5ef;
+  --color-clay: #5b4bdb;
+  --color-clay-deep: #4636c2;
+  --color-sage: #237a52;
+  --color-danger: #c42b22;
+  --color-indigo: #14213d;
+  --color-indigo-soft: #26365e;
+  --color-marigold: #e8a33d;
+  --color-peach: #ffe3d6;
+  --color-plum: #3b2f86;
+  /* Accent for buttons-with-colour, badges and links. */
+  --color-coral: #5b4bdb;
+  --color-coral-deep: #4636c2;
+  /* Violet as text/tint; midnight is the deepest navy; blush a pale lilac. */
+  --color-adire: #5b4bdb;
+  --color-midnight: #0e1830;
+  --color-blush: #e9e3ff;
+  --color-snow: #ffffff;
+  --color-night: #14213d;
 
-  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-page-in: page-in 0.42s var(--ease-out-soft) both;
+  --animate-pop: pop 0.55s var(--ease-spring) both;
+
+  /* Opacity only: a transform here would trap the fixed tab bar mid-transition. */
+  @keyframes page-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes pop {
+    0% {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  /*
+   * Apple platforms get the native SF Pro (Apple HIG); its Text/Display optical sizes switch
+   * automatically. SF Pro may not be self-hosted, so other platforms use Plus Jakarta Sans.
+   * Never put generic `system-ui` before Jakarta: on Windows and Android that is not SF.
+   */
+  --font-display:
+    -apple-system, BlinkMacSystemFont, var(--font-jakarta), 'Segoe UI', Roboto, sans-serif;
+  /* Bold & warm brand headlines (2026-11-16). */
+  /* Headline face for titles (2026-11-17: crisp bold sans; serif titles were rejected). */
+  --font-elegant:
+    var(--font-headline), var(--font-jakarta), -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Roboto, sans-serif;
+  --color-gold: #ffc66b;
+  --color-rose: #d2306a;
+  --color-plum-bright: #7a2e9e;
+  --color-ember: #e8441f;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, var(--font-jakarta), 'Segoe UI Variable', 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+
+  /*
+   * Apple HIG text styles (iOS "Large" default size), in rem so the reader's browser text
+   * size is respected — the web's equivalent of Dynamic Type.
+   */
+  --text-large-title: 2.125rem; /* 34 / 41 */
+  --text-large-title--line-height: 1.206;
+  --text-title1: 1.75rem; /* 28 / 34 */
+  --text-title1--line-height: 1.214;
+  --text-title2: 1.375rem; /* 22 / 28 */
+  --text-title2--line-height: 1.273;
+  --text-title3: 1.25rem; /* 20 / 25 */
+  --text-title3--line-height: 1.25;
+  --text-headline: 1.0625rem; /* 17 / 22, semibold */
+  --text-headline--line-height: 1.294;
+  --text-body: 1.0625rem; /* 17 / 22 */
+  --text-body--line-height: 1.294;
+  --text-callout: 1rem; /* 16 / 21 */
+  --text-callout--line-height: 1.3125;
+  --text-subheadline: 0.9375rem; /* 15 / 20 */
+  --text-subheadline--line-height: 1.333;
+  --text-footnote: 0.8125rem; /* 13 / 18 */
+  --text-footnote--line-height: 1.385;
+  --text-caption: 0.75rem; /* 12 / 16 */
+  --text-caption--line-height: 1.333;
+  --text-caption2: 0.6875rem; /* 11 / 13 */
+  --text-caption2--line-height: 1.182;
+
+  --shadow-card: 0 1px 2px rgb(20 33 61 / 0.04), 0 10px 30px -12px rgb(20 33 61 / 0.14);
+  --shadow-float: 0 2px 6px rgb(20 33 61 / 0.06), 0 24px 48px -16px rgb(20 33 61 / 0.28);
+
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-float: float 7s ease-in-out infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0) rotate(var(--tilt, 0deg));
+    }
+    50% {
+      transform: translateY(-8px) rotate(var(--tilt, 0deg));
+    }
+  }
+}
+
+:root {
+  /* Apple-style glass: translucent fill, a bright hairline edge and an inner top highlight. */
+  --glass-fill: rgb(255 255 255 / 0.86);
+  --glass-fill-strong: rgb(255 255 255 / 0.94);
+  --glass-edge: rgb(20 33 61 / 0.06);
+  --glass-shine: rgb(255 255 255 / 0.9);
+  --glass-tint: rgb(20 33 61 / 0.03);
 }
 
 html {
   background: var(--color-ivory);
   color: var(--color-ink);
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
+/* Transparent so the fixed .app-backdrop (z-index -1) shows between html and content. */
 body {
   font-family: var(--font-sans);
-  background: var(--color-ivory);
+  /* HIG Body: 17pt. Longer reading text gets a little more leading than the 22pt UI line. */
+  font-size: var(--text-body);
+  line-height: 1.41;
+  background: transparent;
   min-height: 100dvh;
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  /* Never let one wide child make the whole page scroll sideways. `clip`, unlike `hidden`,
+     keeps sticky headers and panels working. */
+  overflow-x: clip;
+}
+
+/* Skeleton loaders (components/skeleton.tsx): a soft sand block with a slow light sweep. */
+.skeleton {
+  background-color: color-mix(in oklab, var(--color-sand) 85%, white);
+  background-image: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgb(255 255 255 / 0.65) 50%,
+    transparent 70%
+  );
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: skeleton-sweep 1.6s ease-in-out infinite;
+}
+@keyframes skeleton-sweep {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+    background-image: none;
+  }
+}
+
+/* Fieldsets default to `min-width: min-content`, so a horizontal card row inside one would
+   stretch it (and the page) instead of scrolling within itself. */
+fieldset {
+  min-width: 0;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.025em;
+}
+
+@layer base {
+  /* Headlines: the same sans, heavier and tighter, so it stays crisp at every size. */
+  .font-display {
+    font-weight: 700;
+    letter-spacing: -0.028em;
+  }
+  .font-display em {
+    font-style: normal;
+  }
+  /* Titles: bold, tightly tracked sans; the accent word in <em> is violet, upright. */
+  .font-title,
+  .font-elegant {
+    font-family: var(--font-elegant);
+    font-weight: 700;
+    letter-spacing: -0.035em;
+  }
+  .font-title em,
+  .font-elegant em {
+    font-style: normal;
+  }
+  .font-title em {
+    color: var(--color-clay);
+  }
+}
+
+.app-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(48rem 34rem at 0% -10%, #dbe8ff, transparent 62%),
+    radial-gradient(40rem 30rem at 105% 5%, #ece3ff, transparent 60%),
+    radial-gradient(46rem 32rem at 55% 115%, #dff5ea, transparent 62%), var(--color-ivory);
+}
+
+@utility glass {
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--glass-edge);
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-shine),
+    0 0 0 0.5px var(--glass-tint),
+    var(--shadow-card);
+}
+
+@utility glass-strong {
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: blur(30px) saturate(190%);
+  backdrop-filter: blur(30px) saturate(190%);
+  border: 1px solid var(--glass-edge);
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-shine),
+    0 0 0 0.5px var(--glass-tint),
+    var(--shadow-float);
+}
+
+/* Glass over photos and indigo panels: always dark, always snow text. */
+@utility glass-dark {
+  color: var(--color-snow);
+  background: rgb(18 20 51 / 0.36);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.22),
+    0 8px 24px -10px rgb(0 0 0 / 0.45);
+}
+
+/* Bottom tab bar clearance on phones, respecting the home indicator. */
+.pb-tabbar {
+  padding-bottom: calc(7.5rem + env(safe-area-inset-bottom));
+}
+
+/* Desktop: a fixed left sidebar replaces the phone tab bar (see components/tab-bar.tsx). */
+@media (min-width: 1024px) {
+  body:has(#app-sidebar) {
+    padding-left: 17rem;
+  }
+  body:has(#app-sidebar) .pb-tabbar {
+    padding-bottom: 5rem;
+  }
+  body:has(#app-sidebar) .site-brand {
+    visibility: hidden;
+  }
 }
 
 :focus-visible {
   outline: 2px solid var(--color-clay);
+  border-radius: 6px;
   outline-offset: 2px;
 }
 
@@ -41,4 +305,185 @@ body {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Pairs checked for WCAG AA: ink/ink-soft on ivory and white; clay text on ivory. */
+/* Light only (product owner, 2026-11-16: "everything looks too dark"). */
+:root {
+  color-scheme: light;
+}
+
+/* Soft pastel washes for the light landing page. */
+.bg-aura {
+  background:
+    radial-gradient(36rem 28rem at 0% 0%, #ffe6d9, transparent 65%),
+    radial-gradient(32rem 26rem at 100% 10%, #ece5ff, transparent 65%),
+    radial-gradient(30rem 24rem at 50% 100%, #ffe0ec, transparent 70%), #f7f6fa;
+}
+.bg-lavender-wash {
+  background: linear-gradient(160deg, #ece5ff 0%, #ddebff 55%, #f7f6fa 100%);
+}
+.bg-morning-wash {
+  background: linear-gradient(135deg, #fff2cc 0%, #ffe6d9 50%, #ffe0ec 100%);
+}
+
+/* Browsers without backdrop-filter get a solid surface rather than unreadable translucency. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --glass-fill: var(--color-white);
+    --glass-fill-strong: var(--color-white);
+  }
+}
+
+/* Named keyframes used by arbitrary `animate-[…]` utilities (celebration, stories). */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes meet-left {
+  from {
+    opacity: 0;
+    transform: translateX(-120px) rotate(-12deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) rotate(-4deg);
+  }
+}
+@keyframes meet-right {
+  from {
+    opacity: 0;
+    transform: translateX(120px) rotate(12deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) rotate(4deg);
+  }
+}
+@keyframes story-in-next {
+  from {
+    opacity: 0;
+    transform: translateX(28px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes story-in-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-28px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ken-burns {
+  from {
+    transform: scale(1.02);
+  }
+  to {
+    transform: scale(1.12) translate(-1.5%, -1%);
+  }
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+@keyframes danfo {
+  0% {
+    transform: translateX(-14px);
+    opacity: 0;
+  }
+  8%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(160px);
+    opacity: 0;
+  }
+}
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ─── Bold & warm brand fields (landing and heroes) ─────────────────────────── */
+.bg-sunset {
+  background-image: linear-gradient(135deg, #5b4bdb 0%, #3b2f86 55%, #14213d 100%);
+}
+.bg-dusk {
+  background-image: linear-gradient(150deg, #0e1830 0%, #14213d 45%, #3b2f86 100%);
+}
+.bg-ember {
+  background-image: linear-gradient(135deg, #dbe8ff 0%, #ece3ff 55%, #dff5ea 100%);
+}
+.bg-hero-glow {
+  background-image:
+    radial-gradient(60% 50% at 85% 10%, rgb(91 75 219 / 0.45), transparent 70%),
+    linear-gradient(160deg, #0e1830 0%, #14213d 50%, #26365e 100%);
+}
+.btn-glow {
+  background: #14213d;
+  color: #fff;
+  box-shadow: 0 14px 30px -14px rgb(20 33 61 / 0.7);
+}
+.btn-glow:hover {
+  filter: brightness(1.06);
+}
+.sparkle {
+  clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
+}
+
+/* Scroll reveal: blocks rise gently into place as they enter the viewport. CSS scroll-driven
+   animation, so no JavaScript; browsers without it, and people who prefer reduced motion,
+   simply see the content. */
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 25%;
+    }
+  }
+}
+
+/* Hover lift for things you can click: a small rise and a softer, deeper shadow. */
+.lift {
+  transition:
+    transform 0.35s var(--ease-spring),
+    box-shadow 0.35s ease;
+}
+@media (hover: hover) {
+  .lift:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 18px 40px -22px rgb(20 33 61 / 0.35);
+  }
+}
+.lift:active {
+  transform: scale(0.99);
 }

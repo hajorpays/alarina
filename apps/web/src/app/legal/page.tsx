@@ -12,12 +12,12 @@ export default function LegalPage() {
     <>
       <SiteHeader />
       <main className="mx-auto max-w-2xl px-4 pb-16 pt-4">
-        <p className="rounded-xl border border-clay/40 bg-sand p-4 text-sm text-clay-deep">
+        <p className="rounded-xl border border-clay/40 bg-sand p-4 text-subheadline text-clay-deep">
           <strong>Draft for the closed pilot.</strong> This summary is pending review by Nigerian
           legal counsel and will be replaced by the full Terms and Privacy Notice before public
           launch.
         </p>
-        <h1 className="mt-8 font-display text-3xl text-ink">
+        <h1 className="mt-8 font-title text-[2.75rem] leading-[1.02] sm:text-5xl text-ink">
           Terms &amp; privacy, in plain language
         </h1>
         <div className="mt-6 space-y-6 leading-relaxed text-ink-soft">

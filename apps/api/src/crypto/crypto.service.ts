@@ -70,12 +70,16 @@ export class CryptoService {
     if (version !== ENC_VERSION || !iv || !tag || ct === undefined) {
       throw new Error('Unsupported ciphertext format');
     }
-    const decipher = createDecipheriv(
-      'aes-256-gcm',
-      this.config.secrets.fieldEncryption,
-      Buffer.from(iv, 'base64url'),
-    );
-    decipher.setAuthTag(Buffer.from(tag, 'base64url'));
+    const ivBuf = Buffer.from(iv, 'base64url');
+    const tagBuf = Buffer.from(tag, 'base64url');
+    // Only full-length 16-byte tags: truncated GCM tags make forgery far easier.
+    if (ivBuf.length !== 12 || tagBuf.length !== 16) {
+      throw new Error('Unsupported ciphertext format');
+    }
+    const decipher = createDecipheriv('aes-256-gcm', this.config.secrets.fieldEncryption, ivBuf, {
+      authTagLength: 16,
+    });
+    decipher.setAuthTag(tagBuf);
     return Buffer.concat([
       decipher.update(Buffer.from(ct, 'base64url')),
       decipher.final(),

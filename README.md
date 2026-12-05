@@ -9,7 +9,8 @@ Architecture: [docs/architecture](docs/architecture/overview.md) · Plan: [docs/
 
 ```
 apps/api         NestJS API (/api/v1), Prisma schema & migrations
-apps/web         Next.js web app (mobile-first PWA)
+apps/web         Next.js web app (staff/admin + web fallback)
+apps/mobile      Expo native app for iOS and Android (ADR 0025)
 packages/shared  Shared types and rules (roles, phone, intentions)
 docs/            ADRs, architecture, compliance, deployment
 infra/           Local infrastructure helpers
@@ -33,6 +34,11 @@ pnpm dev                                  # API :4000, web :3000
 Development uses a **mock SMS provider** — nothing is sent. Codes are visible at
 http://localhost:3000/api/v1/dev/sms-outbox (development only; never logged). API docs:
 http://localhost:4000/api/docs.
+
+Invitation SMS and the maintenance job (expiry, retention) run on BullMQ workers inside the API
+process (`RUN_WORKERS=true`), so Redis must be running. Try the nomination journey by signing in as
+the fictional matchmaker `08000000002`, opening **Nominate a friend**, and opening the generated
+`/i/<token>` link in a private window.
 
 ## Checks
 

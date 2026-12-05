@@ -15,13 +15,26 @@ const valid = {
 describe('loadConfig', () => {
   it('accepts a valid development environment', () => {
     const c = loadConfig(valid);
-    expect(c.sms.provider).toBe('mock');
+    expect(c.sms.provider).toBe('none');
+    expect(c.sms.enabled).toBe(false);
     expect(c.policy.combined).toBe('terms=v1;privacy=v1');
+  });
+
+  it('allows SMS to be switched off in production (ADR 0024)', () => {
+    expect(() =>
+      loadConfig({ ...valid, NODE_ENV: 'production', SMS_PROVIDER: 'none' }),
+    ).not.toThrow(/SMS/);
   });
 
   it('refuses the mock SMS provider in production', () => {
     expect(() => loadConfig({ ...valid, NODE_ENV: 'production', SMS_PROVIDER: 'mock' })).toThrow(
       /mock SMS provider/,
+    );
+  });
+
+  it('refuses the mock identity-verification provider in staging', () => {
+    expect(() => loadConfig({ ...valid, NODE_ENV: 'staging' })).toThrow(
+      /mock identity-verification provider/,
     );
   });
 

@@ -20,6 +20,7 @@ import { requestIdOf, type AppRequest, type AuthContext } from '../common/reques
 import { CurrentAuth, Roles } from '../auth/decorators';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogQueryDto, GrantRoleDto } from './admin.dto';
+import { RecentSignIn } from '../operations/operations.guards';
 
 /**
  * Phase 1 admin surface: role management and audit-log review, SUPER_ADMIN only.
@@ -35,6 +36,7 @@ export class AdminController {
   ) {}
 
   @Post('users/:userId/roles')
+  @RecentSignIn()
   @HttpCode(HttpStatus.NO_CONTENT)
   async grantRole(
     @CurrentAuth() actor: AuthContext,
@@ -68,6 +70,7 @@ export class AdminController {
   }
 
   @Delete('users/:userId/roles/:role')
+  @RecentSignIn()
   @HttpCode(HttpStatus.NO_CONTENT)
   async revokeRole(
     @CurrentAuth() actor: AuthContext,

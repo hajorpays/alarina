@@ -1,0 +1,36 @@
+export const EMAIL_PROVIDER = Symbol('EMAIL_PROVIDER');
+
+export interface EmailMessage {
+  /** Recipient address (normalised, lower-case). */
+  to: string;
+  /** Must be discreet: inbox previews are as visible as a lock screen. */
+  subject: string;
+  text: string;
+  html: string;
+  /** Provider-side grouping, e.g. "invitation". Never personal data. */
+  tag: string;
+}
+
+export interface EmailSendResult {
+  providerRef: string | null;
+}
+
+/**
+ * Replaceable email provider (ADR 0022). Implementations must throw on failure — callers rely
+ * on that to avoid claiming an email was sent when it was not.
+ */
+export interface EmailProvider {
+  readonly name: string;
+  send(message: EmailMessage): Promise<EmailSendResult>;
+}
+
+export class EmailDeliveryError extends Error {
+  /** `permanent` failures (bad request, bad key) are not worth retrying. */
+  constructor(
+    provider: string,
+    readonly status: number | null,
+  ) {
+    super(`Email delivery failed via ${provider}${status ? ` (HTTP ${status})` : ''}`);
+    this.name = 'EmailDeliveryError';
+  }
+}

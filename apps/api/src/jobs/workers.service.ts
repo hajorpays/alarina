@@ -1,0 +1,129 @@
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Worker, type Job } from 'bullmq';
+import { APP_CONFIG, type AppConfig } from '../config/env';
+import { InvitationDeliveryService } from '../nominations/invitation-delivery.service';
+import { MaintenanceService } from '../maintenance/maintenance.service';
+import { MatchingService } from '../matching/matching.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import {
+  JobQueueService,
+  QUEUE,
+  queuePrefix,
+  redisConnection,
+  type InvitationSmsJob,
+} from './job-queue.service';
+
+const MAINTENANCE_EVERY_MS = 15 * 60_000;
+
+/**
+ * Runs BullMQ workers in-process when RUN_WORKERS=true (ADR 0012). Processors are plain service
+ * methods, so tests call them directly without a worker.
+ */
+@Injectable()
+export class WorkersService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(WorkersService.name);
+  private workers: Worker[] = [];
+
+  constructor(
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly jobs: JobQueueService,
+    private readonly delivery: InvitationDeliveryService,
+    private readonly maintenance: MaintenanceService,
+    private readonly matching: MatchingService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  async onModuleInit(): Promise<void> {
+    if (!this.config.runWorkers) return;
+    const opts = {
+      connection: redisConnection(this.config.redisUrl, false),
+      prefix: queuePrefix(this.config),
+    };
+
+    const notifications = new Worker<InvitationSmsJob>(
+      QUEUE.notifications,
+      async (job) => {
+        if (job.name === 'invitation-sms') return this.delivery.deliverSms(job.data);
+        if (job.name === 'invitation-email') return this.delivery.deliverEmail(job.data);
+        throw new Error(`Unknown notification job ${job.name}`);
+      },
+      { ...opts, concurrency: 5 },
+    );
+    const maintenance = new Worker(QUEUE.maintenance, () => this.maintenance.run(), {
+      ...opts,
+      concurrency: 1,
+    });
+
+    // One run at a time; each run is idempotent (pair locks, history checks).
+    const matching = new Worker(QUEUE.matching, () => this.matching.tick(), {
+      ...opts,
+      concurrency: 1,
+    });
+
+    // Rows carry their own timing and claims, so a sweep is always safe to run (ADR 0019).
+    const outbox = new Worker(QUEUE.outbox, () => this.notifications.sweep(), {
+      ...opts,
+      concurrency: 1,
+    });
+
+    for (const w of [notifications, maintenance, matching, outbox]) {
+      w.on('failed', (job, err) => void this.onFailed(w.name, job, err));
+      w.on('error', (err) =>
+        this.logger.error({ queue: w.name, err: err.message }, 'Worker error'),
+      );
+    }
+    this.workers = [notifications, maintenance, matching, outbox];
+
+    await this.jobs.queue('maintenance').upsertJobScheduler(
+      'maintenance-every-15m',
+      { every: MAINTENANCE_EVERY_MS },
+      {
+        name: 'maintenance',
+        data: {},
+      },
+    );
+    await this.jobs
+      .queue('matching')
+      .upsertJobScheduler(
+        'matching-run',
+        { every: this.config.matching.intervalMinutes * 60_000 },
+        { name: 'matching-run', data: {} },
+      );
+    // Out-of-app nudges (ADR 0019): the outbox is swept every minute; rows carry their own timing.
+    await this.jobs.queue('outbox').upsertJobScheduler(
+      'notify-sweep-every-minute',
+      { every: 60_000 },
+      {
+        name: 'notify-sweep',
+        data: {},
+        opts: { attempts: 1, removeOnComplete: 100, removeOnFail: 100 },
+      },
+    );
+    this.logger.log('Background workers started');
+  }
+
+  private async onFailed(queue: string, job: Job | undefined, err: Error): Promise<void> {
+    if (!job) return;
+    const attempts = job.opts.attempts ?? 1;
+    this.logger.warn(
+      { queue, job: job.name, attempt: job.attemptsMade, of: attempts, err: err.message },
+      'Job attempt failed',
+    );
+    if (job.attemptsMade < attempts) return;
+    const data = job.data as Partial<InvitationSmsJob>;
+    await this.jobs.deadLetter({
+      queue,
+      jobName: job.name,
+      jobId: job.id,
+      attempts: job.attemptsMade,
+      failedReason: err.message.slice(0, 200),
+      refs: data.invitationId
+        ? { invitationId: data.invitationId, sendNumber: data.sendNumber ?? 0 }
+        : {},
+    });
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await Promise.all(this.workers.map((w) => w.close()));
+  }
+}

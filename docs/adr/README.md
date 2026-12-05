@@ -1,17 +1,51 @@
 # Architecture Decision Records
 
-| ADR                                                    | Title                                                     | Status                                             |
-| ------------------------------------------------------ | --------------------------------------------------------- | -------------------------------------------------- |
-| [0001](0001-modular-monolith-and-stack.md)             | Modular monolith, stack and repository layout             | Accepted                                           |
-| [0002](0002-gender-and-introduction-preference.md)     | Gender and introduction-preference fields                 | Accepted (pilot combinations pending legal advice) |
-| [0003](0003-relationship-intention-compatibility.md)   | Relationship-intention compatibility matrix               | Accepted                                           |
-| [0004](0004-faith-and-sensitive-data.md)               | Faith, values and sensitive data                          | Accepted                                           |
-| [0005](0005-staged-disclosure.md)                      | Staged disclosure for introductions                       | Accepted                                           |
-| [0006](0006-referral-data-model.md)                    | Single referral entity and facilitator model              | Accepted                                           |
-| [0007](0007-age-assurance-and-verification-gating.md)  | Age assurance and identity-verification gating            | Accepted                                           |
-| [0008](0008-providers-and-hosting.md)                  | External providers and hosting                            | Accepted (accounts/legal sign-off pending)         |
-| [0009](0009-invitation-delivery-and-contact-limits.md) | Invitation delivery and contact limits                    | Accepted                                           |
-| [0010](0010-conversation-lifecycle-and-retention.md)   | Conversation lifecycle, retention and text-only messaging | Accepted                                           |
-| [0011](0011-authentication-and-sessions.md)            | Authentication and session strategy                       | Accepted                                           |
+| ADR                                                      | Title                                                                 | Status                                             |
+| -------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------- |
+| [0001](0001-modular-monolith-and-stack.md)               | Modular monolith, stack and repository layout                         | Accepted                                           |
+| [0002](0002-gender-and-introduction-preference.md)       | Gender and introduction-preference fields                             | Accepted (pilot combinations pending legal advice) |
+| [0003](0003-relationship-intention-compatibility.md)     | Relationship-intention compatibility matrix                           | Accepted                                           |
+| [0004](0004-faith-and-sensitive-data.md)                 | Faith, values and sensitive data                                      | Accepted                                           |
+| [0005](0005-staged-disclosure.md)                        | Staged disclosure for introductions                                   | Accepted                                           |
+| [0006](0006-referral-data-model.md)                      | Single referral entity and facilitator model                          | Accepted                                           |
+| [0007](0007-age-assurance-and-verification-gating.md)    | Age assurance and identity-verification gating                        | Accepted                                           |
+| [0008](0008-providers-and-hosting.md)                    | External providers and hosting                                        | Accepted (accounts/legal sign-off pending)         |
+| [0009](0009-invitation-delivery-and-contact-limits.md)   | Invitation delivery and contact limits                                | Accepted                                           |
+| [0010](0010-conversation-lifecycle-and-retention.md)     | Conversation lifecycle, retention and text-only messaging             | Accepted                                           |
+| [0011](0011-authentication-and-sessions.md)              | Authentication and session strategy                                   | Accepted                                           |
+| [0012](0012-nomination-and-invitation-design.md)         | Nomination and invitation design                                      | Accepted                                           |
+| [0013](0013-private-participation-and-trusted-circle.md) | Private participation, disclosure and Trusted Circle                  | Accepted                                           |
+| [0014](0014-trust-framework.md)                          | Trust framework: verification, recommendations, indicators            | Accepted (Smile ID adapter pending account)        |
+| [0015](0015-matching-and-introductions.md)               | Matching engine, introductions and network referrals                  | Accepted (engine waits for ADR 0002 pairings)      |
+| [0016](0016-communication-safety-and-privacy-rights.md)  | Messaging, safety review and privacy rights                           | Accepted (retention periods pending counsel)       |
+| [0017](0017-realtime-signals-presence-and-typing.md)     | Real-time signals, presence and typing (WebSockets)                   | Accepted                                           |
+| [0018](0018-analytics-and-operational-monitoring.md)     | Pilot analytics and operational monitoring                            | Accepted                                           |
+| [0019](0019-out-of-app-notifications.md)                 | Out-of-app notifications (discreet SMS nudges)                        | Accepted (sends once Termii is configured)         |
+| [0020](0020-pilot-operations-controls.md)                | Pilot operations controls: pauses, step-up, appeals                   | Accepted                                           |
+| [0021](0021-nationwide-location.md)                      | Nationwide location: state plus optional city                         | Accepted                                           |
+| [0022](0022-email-invitations-brevo.md)                  | Email invitations through Brevo                                       | Accepted (sends once Brevo is configured)          |
+| [0023](0023-email-first-sign-in.md)                      | Email-first sign-in codes and nudges (no SMS charges)                 | Accepted (sends once Brevo is configured)          |
+| [0024](0024-sms-switched-off.md)                         | SMS switched off for the MVP (email only)                             | Accepted                                           |
+| [0025](0025-native-mobile-app.md)                        | Native mobile app (Expo) and Bearer session transport                 | Accepted                                           |
+| [0026](0026-push-notifications.md)                       | Discreet push nudges for the native app                               | Accepted (sends once EAS and Expo push are set up) |
+| [0027](0027-member-photos.md)                            | Member photos, shown only after mutual approval                       | Accepted                                           |
+| [0028](0028-unnamed-matchmakers.md)                      | Matchmakers may stay unnamed to the person they nominate or recommend | Accepted                                           |
+| [0029](0029-password-and-google-sign-in.md)              | Email + password and "Continue with Google" sign-in                   | Accepted                                           |
+| [0030](0030-guest-matchmakers.md)                        | Guest matchmakers (no account) and matchmaker mode                    | Accepted                                           |
+| [0031](0031-circles.md)                                  | Circles, passes, Interested / Not now, Spotlight; mobile redesign     | Accepted                                           |
+| [0032](0032-friends-and-singles-circles.md) | Friends vs Singles Circles; join through a member; members browse freely; newcomers | Accepted |
+| [0033](0033-several-circles-and-join-requests.md) | Several circles per coordinator; join requests with silent "Not now"; coordinator-only visibility | Accepted |
+| [0034](0034-open-singles-and-required-photo.md) | Open singles in Discover (two-way, consented); required photo; how-to-meet setup step; no anonymous introductions | Accepted |
+| [0035](0035-apple-sign-in-widget-tour-reminders.md) | Sign in with Apple; phone-video welcome; discreet iOS widget; local comeback reminders; app tour; never out of the app to verify | Accepted |
+| [0036](0036-open-circles-and-friend-chats.md) | A circle opens at two singles (never an empty circle); mutual friends can chat privately | Accepted |
+| [0037](0037-circle-email-invites.md) | A coordinator invites a friend into their circle by email; they say yes in the app once set up with a photo; the coordinator never learns if the address had an account | Accepted |
+| [0038](0038-genotype-matching-rule.md) | Genotype as a hidden, separately consented matching rule | Accepted |
+| [0039](0039-companion-word-for-the-day-guided-setup.md) | Companion (Obi/Phebe), word for the day, goal-first guided setup | Accepted |
+| [0040](0040-staff-accounts-are-staff-only.md) | Staff accounts are staff-only: no member routes, the app opens on Staff Tools | Accepted |
+| [0041](0041-circle-join-links-and-revocable-spotlights.md) | Circle join links replace email invites; friend code links; Spotlights can be withdrawn; every take-back asks first | Accepted |
+| [0042](0042-pair-rules-best-fit-and-pass-live-activity.md) | Pair rules for matchmakers, best fit on a pass, pass Live Activity | Accepted |
+| [0043](0043-joined-members-only-and-check-ins.md) | Match Two Members uses joined members only; matchmakers can check in on past matches | Accepted |
+| [0044](0044-specific-asks-and-companion-check-ins.md) | Asks are specific (match, pass, invite), up to three people; the companion checks in | Accepted |
+| [0045](0045-invite-links.md) | Invite a friend with a link you share yourself (WhatsApp); email is the fallback | Accepted |
 
 All numeric limits in these ADRs are **initial configurable defaults**, not hard-coded constants.

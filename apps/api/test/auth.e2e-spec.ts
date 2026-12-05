@@ -1,4 +1,13 @@
-import { codeFrom, createTestApp, H, resetDb, signIn, type TestContext } from './helpers';
+import {
+  codeFrom,
+  createTestApp,
+  emailCodeFrom,
+  H,
+  resetDb,
+  signIn,
+  signInByEmail,
+  type TestContext,
+} from './helpers';
 
 // Fictional test numbers only.
 const PHONE = '0803 000 0101';
@@ -247,6 +256,90 @@ describe('Authentication (phone OTP + sessions)', () => {
     });
   });
 
+  describe('email sign-in (ADR 0023)', () => {
+    const EMAIL = 'ada.test@example.com';
+
+    it('emails a discreet code, with the same neutral response for new and existing addresses', async () => {
+      await signInByEmail(ctx, EMAIL);
+      const existing = await ctx
+        .http()
+        .post('/api/v1/auth/otp/request')
+        .set(H)
+        .send({ email: EMAIL });
+      const fresh = await ctx
+        .http()
+        .post('/api/v1/auth/otp/request')
+        .set(H)
+        .send({ email: 'someone.new@example.com' });
+      expect(existing.status).toBe(202);
+      expect(existing.body).toEqual(fresh.body);
+      expect(existing.body.message).toMatch(/email/);
+      const mail = ctx.email.latestFor(EMAIL)!;
+      expect(mail.tag).toBe('sign-in-code');
+      expect(`${mail.subject} ${mail.text}`.toLowerCase()).not.toMatch(/dating|match|love/);
+      // No SMS is sent for an email sign-in.
+      expect(ctx.sms.list()).toHaveLength(0);
+    });
+
+    it('creates an email-only account: no phone, MATCHMAKER only, address stored encrypted', async () => {
+      const cookie = await signInByEmail(ctx, '  Ada.Test@Example.COM ');
+      const me = (await ctx.http().get('/api/v1/auth/me').set('Cookie', cookie).expect(200)).body;
+      expect(me).toMatchObject({
+        phoneMasked: null,
+        emailMasked: 'ad•••@example.com',
+        roles: ['MATCHMAKER'],
+      });
+      const u = await ctx.prisma.user.findFirstOrThrow();
+      expect(u.phoneHash).toBeNull();
+      expect(u.emailVerifiedAt).not.toBeNull();
+      expect(JSON.stringify(u)).not.toContain('example.com');
+    });
+
+    it('signs the same person back in, whatever the case of the address', async () => {
+      await signInByEmail(ctx, EMAIL);
+      await signInByEmail(ctx, 'ADA.TEST@example.com');
+      expect(await ctx.prisma.user.count()).toBe(1);
+    });
+
+    it("rejects invalid addresses and one address's code for another", async () => {
+      const bad = await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ email: 'ada@' });
+      expect(bad.body.code).toBe('INVALID_EMAIL');
+      await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ email: EMAIL }).expect(202);
+      const res = await ctx
+        .http()
+        .post('/api/v1/auth/otp/verify')
+        .set(H)
+        .send({
+          email: 'other@example.com',
+          code: emailCodeFrom(ctx, EMAIL),
+          acceptTerms: true,
+          confirmAdult: true,
+        });
+      expect(res.status).toBe(401);
+    });
+
+    it('enforces the hourly limit per address', async () => {
+      for (let i = 0; i < 5; i++) {
+        await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ email: EMAIL }).expect(202);
+      }
+      const res = await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ email: EMAIL });
+      expect(res.status).toBe(429);
+    });
+
+    it('reports email delivery failure honestly', async () => {
+      ctx.email.simulateFailureOnce();
+      const res = await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ email: EMAIL });
+      expect(res.status).toBe(503);
+      expect(await ctx.prisma.otpChallenge.count()).toBe(0);
+    });
+
+    it('a phone account and an email account are separate', async () => {
+      await signIn(ctx, PHONE, E164);
+      await signInByEmail(ctx, EMAIL);
+      expect(await ctx.prisma.user.count()).toBe(2);
+    });
+  });
+
   describe('sessions', () => {
     it('requires authentication for /auth/me', async () => {
       const res = await ctx.http().get('/api/v1/auth/me');
@@ -267,10 +360,12 @@ describe('Authentication (phone OTP + sessions)', () => {
       const res = await ctx.http().get('/api/v1/auth/me').set('Cookie', cookie).expect(200);
       expect(Object.keys(res.body).sort()).toEqual([
         'createdAt',
+        'emailMasked',
         'id',
         'phoneMasked',
         'preferredName',
         'roles',
+        'signInMethods',
       ]);
       expect(JSON.stringify(res.body)).not.toContain('phoneHash');
     });
@@ -324,6 +419,70 @@ describe('Authentication (phone OTP + sessions)', () => {
         .set('Cookie', mine)
         .expect(404);
       await ctx.http().get('/api/v1/auth/me').set('Cookie', theirs).expect(200);
+    });
+  });
+
+  describe('native app session transport (ADR 0025)', () => {
+    const EMAIL = 'native.tester@example.com';
+    const NATIVE = { 'x-alarina-client': 'native' };
+
+    async function nativeSignIn(): Promise<string> {
+      await ctx.http().post('/api/v1/auth/otp/request').set(NATIVE).send({ email: EMAIL }).expect(202);
+      const res = await ctx
+        .http()
+        .post('/api/v1/auth/otp/verify')
+        .set(NATIVE)
+        .send({ email: EMAIL, code: emailCodeFrom(ctx, EMAIL), acceptTerms: true, confirmAdult: true })
+        .expect(200);
+      expect(res.headers['set-cookie']).toBeUndefined();
+      expect(typeof res.body.sessionToken).toBe('string');
+      return res.body.sessionToken as string;
+    }
+
+    it('returns the token in the body (no cookie) and accepts it as a Bearer token', async () => {
+      const token = await nativeSignIn();
+      const me = await ctx.http().get('/api/v1/auth/me').set('Authorization', `Bearer ${token}`).expect(200);
+      expect(me.body.emailMasked).toBeTruthy();
+      const stored = await ctx.prisma.session.findMany({ select: { tokenHash: true } });
+      expect(JSON.stringify(stored)).not.toContain(token);
+    });
+
+    it('never returns the token to web clients', async () => {
+      await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ email: EMAIL }).expect(202);
+      const res = await ctx
+        .http()
+        .post('/api/v1/auth/otp/verify')
+        .set(H)
+        .send({ email: EMAIL, code: emailCodeFrom(ctx, EMAIL), acceptTerms: true, confirmAdult: true })
+        .expect(200);
+      expect(res.body.sessionToken).toBeUndefined();
+      expect(res.headers['set-cookie']).toBeDefined();
+    });
+
+    it('rejects malformed or forged Bearer tokens, and does not fall back to the cookie', async () => {
+      const cookie = await signInByEmail(ctx, 'web.tester@example.com');
+      await ctx.http().get('/api/v1/auth/me').set('Authorization', 'Bearer forged-token-forged-token').expect(401);
+      await ctx.http().get('/api/v1/auth/me').set('Authorization', 'Basic abc').expect(401);
+      await ctx
+        .http()
+        .get('/api/v1/auth/me')
+        .set('Authorization', 'Bearer not-a-real-session-token-xyz')
+        .set('Cookie', cookie)
+        .expect(401);
+    });
+
+    it('still requires the client header on state-changing requests', async () => {
+      const token = await nativeSignIn();
+      const res = await ctx.http().post('/api/v1/auth/logout').set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('CSRF_HEADER_MISSING');
+    });
+
+    it('logout revokes a Bearer session server-side', async () => {
+      const token = await nativeSignIn();
+      const auth = { Authorization: `Bearer ${token}` };
+      await ctx.http().post('/api/v1/auth/logout').set(NATIVE).set(auth).expect(204);
+      await ctx.http().get('/api/v1/auth/me').set(auth).expect(401);
     });
   });
 });

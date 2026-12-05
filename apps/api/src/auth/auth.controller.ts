@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Inject,
   Param,
+  Patch,
   ParseUUIDPipe,
   Post,
   Req,
@@ -17,17 +18,21 @@ import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import {
   SESSION_COOKIE,
+  type ContactChannels,
   type MeResponse,
   type OtpRequestResponse,
   type SessionSummary,
+  type SignInResponse,
 } from '@alarina/shared';
 import { APP_CONFIG, type AppConfig } from '../config/env';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
 import { requestIdOf, type AppRequest, type AuthContext } from '../common/request-context';
 import { AuthService } from './auth.service';
+import { deliverSession } from './session-transport';
 import { CurrentAuth, Public } from './decorators';
-import { RequestOtpDto, VerifyOtpDto } from './dto';
+import { PasswordSignInDto, ReauthDto, RequestOtpDto, UpdateMeDto, VerifyOtpDto } from './dto';
+import { resolveContact } from './contact';
 import { SessionService } from './session.service';
 
 @ApiTags('auth')
@@ -41,16 +46,32 @@ export class AuthController {
   ) {}
 
   @Public()
+  @Get('channels')
+  @ApiOperation({ summary: 'Which contact channels are on. SMS is off in the MVP (ADR 0024).' })
+  channels(): ContactChannels {
+    return {
+      email: true,
+      sms: this.config.sms.enabled,
+      google: this.config.google.mode !== 'off',
+      apple: this.config.apple.mode !== 'off',
+    };
+  }
+
+  @Public()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('otp/request')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
-    summary: 'Request a sign-in code. Response is identical for new and existing numbers.',
+    summary:
+      'Request a sign-in code by email (default) or SMS. Response is identical for new and existing accounts.',
   })
   async requestOtp(@Body() dto: RequestOtpDto): Promise<OtpRequestResponse> {
-    await this.auth.requestCode(dto.phone);
+    const contact = await this.auth.requestCode(dto);
     return {
-      message: 'If this number can receive messages, a code is on its way.',
+      message:
+        contact.kind === 'EMAIL'
+          ? 'If this address can receive email, a code is on its way.'
+          : 'If this number can receive messages, a code is on its way.',
       resendAfterSeconds: this.config.otp.resendSeconds,
     };
   }
@@ -59,21 +80,71 @@ export class AuthController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('otp/verify')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Verify a sign-in code; sets the session cookie.' })
+  @ApiOperation({
+    summary:
+      'Verify a sign-in code; sets the session cookie (web) or returns a session token (native app, ADR 0025).',
+  })
   async verifyOtp(
     @Body() dto: VerifyOtpDto,
     @Req() req: AppRequest,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<{ user: MeResponse; isNewAccount: boolean }> {
-    const result = await this.auth.verifyAndSignIn(dto, requestIdOf(req));
-    res.cookie(SESSION_COOKIE, result.token, {
-      httpOnly: true,
-      secure: this.config.env !== 'development' && this.config.env !== 'test',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: this.sessions.ttlMs,
-    });
-    return { user: result.me, isNewAccount: result.isNewAccount };
+  ): Promise<SignInResponse> {
+    const contact = resolveContact(dto);
+    // Email and password only: a code by itself never signs anyone in. Checked before the code,
+    // so the answer is the same whether or not the address has an account.
+    if (contact.kind === 'EMAIL' && dto.newPassword === undefined && !this.config.password.codeSignIn) {
+      throw new AppError(
+        HttpStatus.FORBIDDEN,
+        'PASSWORD_REQUIRED',
+        'Sign in with your email and password.',
+      );
+    }
+    const result = await this.auth.verifyAndSignIn(
+      {
+        contact,
+        code: dto.code,
+        acceptTerms: dto.acceptTerms,
+        confirmAdult: dto.confirmAdult,
+        deviceLabel: dto.deviceLabel,
+        newPassword: dto.newPassword,
+      },
+      requestIdOf(req),
+    );
+    const delivered = deliverSession(req, res, result.token, this.config, this.sessions.ttlMs);
+    return { user: result.me, isNewAccount: result.isNewAccount, ...delivered };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('password/sign-in')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Sign in with email and password (ADR 0029). Every failure returns the same INVALID_CREDENTIALS.',
+  })
+  async passwordSignIn(
+    @Body() dto: PasswordSignInDto,
+    @Req() req: AppRequest,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SignInResponse> {
+    const result = await this.auth.signInWithPassword(dto, requestIdOf(req));
+    const delivered = deliverSession(req, res, result.token, this.config, this.sessions.ttlMs);
+    return { user: result.me, isNewAccount: result.isNewAccount, ...delivered };
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('reauth')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Confirm it's you with your password: a fresh session replaces this one (ADR 0020)." })
+  async reauth(
+    @CurrentAuth() auth: AuthContext,
+    @Body() dto: ReauthDto,
+    @Req() req: AppRequest,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SignInResponse> {
+    const result = await this.auth.reauthenticate(auth.userId, auth.sessionId, dto.password, dto.deviceLabel, requestIdOf(req));
+    const delivered = deliverSession(req, res, result.token, this.config, this.sessions.ttlMs);
+    return { user: result.me, isNewAccount: false, ...delivered };
   }
 
   @Post('logout')
@@ -117,6 +188,16 @@ export class AuthController {
   @Get('me')
   async me(@CurrentAuth() auth: AuthContext): Promise<MeResponse> {
     return this.auth.me(auth.userId);
+  }
+
+  @Patch('me')
+  @ApiOperation({ summary: 'Update your preferred name (matchmaker onboarding).' })
+  async updateMe(
+    @CurrentAuth() auth: AuthContext,
+    @Body() dto: UpdateMeDto,
+    @Req() req: AppRequest,
+  ): Promise<MeResponse> {
+    return this.auth.updatePreferredName(auth.userId, dto.preferredName, requestIdOf(req));
   }
 
   @Get('sessions')

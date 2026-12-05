@@ -2,7 +2,7 @@
 
 # APP NAME: Alárinà
 
-> **Accepted product/architecture decisions live in [`docs/adr/`](docs/adr/README.md) and refine this document.** Key ones: gender/introduction-preference fields with pilot combinations pending legal advice (0002), intention compatibility matrix (0003), faith optional & separately consented, no ethnicity/genotype (0004), two-stage disclosure (0005), single referral table (0006), ID verification required before entering the matching pool (0007), Termii/Smile ID (NIN)/Resend/AWS (0008), WhatsApp-shared invitations and contact limits (0009), text-only messaging and retention (0010), phone OTP + server-side sessions (0011).
+> **Accepted product/architecture decisions live in [`docs/adr/`](docs/adr/README.md) and refine this document.** Key ones: gender/introduction-preference fields with pilot combinations pending legal advice (0002), intention compatibility matrix (0003), faith optional & separately consented, no ethnicity/genotype (0004), two-stage disclosure (0005), single referral table (0006), ID verification required before entering the matching pool (0007), Termii/Smile ID (NIN)/Brevo/AWS (0008; email provider is Brevo, not Resend — 0022), WhatsApp-shared invitations and contact limits (0009), text-only messaging and retention (0010), phone OTP + server-side sessions (0011), nomination and invitation design (0012), private participation, disclosure permissions and Trusted Circle (0013), trust framework — verification records, reviewer queue, consent-gated recommendations, credibility indicators (0014), matching engine, introductions and network referrals (0015), messaging, safety review and privacy rights — membership-only conversations, pseudonymous report queue, self-serve export/deletion (0016), WebSocket signals with ticket auth, presence and typing limited to the two people in an open conversation (0017), privacy-safe pilot analytics with small-cell suppression and token-protected operational metrics (0018), discreet out-of-app SMS nudges through a transactional outbox with one generic text, quiet hours and caps (0019), pilot operations controls — pause switches, staff step-up, non-enumerating support sign-out, suspension appeals, text-free feedback (0020), nationwide state + city location (0021), email invitations through Brevo (0022), email-first sign-in codes and nudges to avoid SMS charges in the MVP (0023), SMS switched off for now — phone sign-in and WhatsApp/SMS invitations hidden and refused (0024), native Expo mobile app with Bearer sessions (0025), discreet push nudges (0026), member photos shown only after mutual approval (0027), matchmakers may stay unnamed to the person they nominate or recommend, while Alárinà keeps the record (0028), email + password and "Continue with Google" sign-in, with email codes to prove the address and reset (0029), guest matchmakers who nominate or recommend without an account via a code-confirmed email and a private status link, plus a matchmaker mode for account holders not in matchmaking (0030), **circles (0031): a recommender's gated circle of friends; time-limited passes let a friend browse members who chose to be shown, with "Interested / Not now" (daily cap, a pass is never revealed); consented weekly Spotlight; opt-in recommender directory; up to 6 photos visible within circles and to matches; ID verification optional for now (`REQUIRE_ID_VERIFICATION`); the mobile app is four tabs — Discover, Circles, Chats, You — following system light/dark with glass.** Where 0031 conflicts with §3.1, §6.4 or ADRs 0007/0027, 0031 wins. **Friends and Singles Circles (0032): friends are mutual (invite or friend code); nobody applies to a circle — a member brings a friend in or the coordinator adds them, and the person always says yes first; only singles are members; members browse their own circle without a pass; newcomers are shown first for 3 days. 0032 refines 0031.** **Several circles and join requests (0033): a coordinator can run several circles; anyone who can see a circle may ask to join and a coordinator's "Not now" is never shown; FRIENDS visibility means the coordinator's friends only. 0033 refines 0032.** **Open singles (0034): singles who choose "Be open" see, and are seen by, other open singles who fit in Discover (two-way, separately consented, every hard constraint, never public or searchable); a photo is required to finish setup; setup ends with Be open / Join a circle / Start my circle; the engine orders open singles instead of sending anonymous introductions (`PLATFORM_PROPOSALS` off) and the Introductions screen is gone. Where 0034 conflicts with §3.1, §6.4, §6.8 or §6.10 C, 0034 wins.** **Apple, widget, reminders, tour (0035): Sign in with Apple (above Google, email scope only, server-verified token); every email proof is an in-app code, never a link; the welcome screen plays a recording of the real app in a phone; an iOS widget shows counts only, never names or photos; local comeback reminders at 3 and 7 days with generic text; a one-time spotlight tour, replayable from You.** **Open circles and friend chats (0036): a circle starts with at least two invited friends and closes when nobody is left; it is listed, visitable and browsable only once it has two singles; mutual friends can chat (membership-only, separate MESSAGING consent, ends on unfriend, block unfriends and hides).** **Circle email invites (0037): a coordinator invites a friend by name and email; the link leads to the app, the invite waits for the invited address, the person says yes there once set up with a photo, and the coordinator never learns whether the address had an account or that they said no.** **Genotype (0038): asked of every single with its own consent, encrypted, never displayed to anyone; a hidden two-way rule — two possible carriers (AS, AC, SS, SC, unknown) never see each other, AA meets anyone. Supersedes 0004's genotype line.** **Companion (0039): an opposite-gender companion (Obi for women, Phebe for men) gives a shareable "word for the day" (Alárinà 1:4), one nudge that never identifies a member, and a status line; new members get a goal-first guided setup, one question per screen.** **Staff accounts (0040): an account with any admin role is staff-only — the API refuses every member route (`STAFF_ACCOUNT`) and the app opens on Staff Tools; staff who are single use a separate member account.** **Circle links (0041): coordinators and members share a join link (opening it is your yes; a coordinator's link puts you in once set up, a member's goes to the coordinator); invite-by-email is removed for new invites; friend codes share as a link; a coordinator can withdraw a Spotlight; every take-back asks first.** **Pair rules, best fit, pass Live Activity (0042): Match two friends refuses (and hides) pairs that can never match, never saying why; nominees are never checked; a new pass first asks "Want a suggestion first?" and can reveal the one best fit with plain reasons, never a score; in a pass's final 8 hours an iOS Live Activity shows a countdown and a count only; Ask a recommender picks a friend's (or your member's) circle from a searchable list and sends straight to its coordinator, no links; removing a member needs a reason kept on the record only.** **Joined members only, check-ins (0043): Match Two Members pairs only people who have joined your circle (invited people show greyed out; nominees are refused whatever their status); a matchmaker can ask "Can I check in?" on a past match, which opens a group chat each of the pair joins only by saying yes (asked only if they were introduced; the matchmaker sees the same either way; a "Not now" is never shown); it closes after 24 hours if nobody does.** **Specific asks, companion check-ins (0044): an ask to a circle's coordinator is always one of Find a match / A pass to browse (24-hour visitor pass) / Invite to join (they say yes first), about 1–3 people at once; the companion (Obi/Phebe) occasionally checks in from the bottom of the screen (new in a circle you run or are in, people Interested, how a recent match went as a one-tap rating, setup to finish; no small talk), at most once a day, never blocks, and can be turned off.** **Invite links (0045): Invite a Friend makes a private one-use link you send yourself (WhatsApp or anywhere); no contact is stored, whoever opens it signs up with their own email; email invites remain as the fallback and the only way to stay unnamed.** Pilot status: [`docs/pilot-readiness.md`](docs/pilot-readiness.md).
 
 ## 1. YOUR ROLE
 
@@ -19,6 +19,7 @@ We are building a private, friend-powered matchmaking platform initially targeti
 The platform helps people meet potential romantic partners through trusted social connections without public dating profiles, public browsing, swiping or publicly announcing relationship status.
 
 Core journey:
+
 1. A friend nominates someone or proposes an introduction.
 2. The nominated person receives a discreet invitation.
 3. That person independently accepts or declines.
@@ -38,12 +39,14 @@ The product should feel like a private social introduction and matchmaking servi
 ## 3. NON-NEGOTIABLE PRODUCT PRINCIPLES
 
 ### 3.1 Privacy first
+
 - No public participant directory, public profile browsing, swiping, public likes or follower counts.
 - No publicly visible relationship status or searchable dating profiles.
 - Never expose someone's participation without explicit consent.
 - Collect and retain only information needed for legitimate product purposes.
 
 ### 3.2 Consent is mandatory
+
 A nomination, recommendation, referral or introduction proposal is not registration or matchmaking consent.
 
 The nominated person must independently receive the invitation, accept or decline, consent to applicable terms and privacy notices, verify contact information, decide whether to participate, choose what information to provide and control what may be disclosed.
@@ -51,15 +54,19 @@ The nominated person must independently receive the invitation, accept or declin
 No person may be activated, matched or exposed without the required consent.
 
 ### 3.3 Mutual approval
+
 Both proposed participants must independently approve an introduction. If either declines:
+
 - Close the proposal without revealing who declined or why.
 - Do not disclose additional information.
 - Do not repeatedly send the same proposal without a valid, consented reason.
 
 ### 3.4 Credibility without false guarantees
+
 Identity verification, social recommendations, relationship intentions and compatibility are separate concepts. Identity verification is not proof of good character. A friend's recommendation is not proof that someone is safe, honest or suitable. Compatibility is not a safety guarantee.
 
 ### 3.5 Respect and dignity
+
 Do not shame single people, expose rejection, rank people publicly or encourage harassment. Treat declines and withdrawals respectfully.
 
 ## 4. TARGET MARKET AND ELIGIBILITY
@@ -81,9 +88,11 @@ Do not shame single people, expose rejection, rank people publicly or encourage 
 Implement role-based and resource-level access control.
 
 ### 5.1 Matchmaker
+
 A matchmaker may register, nominate friends, send private invitations, provide personal recommendations, propose introductions, refer a potential participant through another matchmaker, manage a trusted circle, and view only the statuses of actions they initiated where disclosure is permitted.
 
 A matchmaker must never:
+
 - Activate another person's participant profile.
 - Accept or decline an introduction on another person's behalf.
 - View private preferences or conversations without explicit authorisation.
@@ -92,13 +101,17 @@ A matchmaker must never:
 - Override participant consent.
 
 ### 5.2 Private participant
+
 A participant independently consents to matchmaking and may complete onboarding, select intentions and preferences, manage disclosure permissions, receive and respond to introductions, communicate after mutual approval, block/report users, withdraw from matchmaking and request account deletion subject to lawful retention requirements.
 
 ### 5.3 Independent participant
+
 A person may register without being nominated and receives the same privacy protections and capabilities.
 
 ### 5.4 Administrator
+
 Use least-privilege administrative roles:
+
 - SUPER_ADMIN
 - OPERATIONS_ADMIN
 - VERIFICATION_REVIEWER
@@ -111,7 +124,8 @@ Administrators may manage accounts, verification statuses, reports, safety incid
 ## 6. CORE PRODUCT MODULES
 
 ### 6.1 Authentication and account management
-- Phone OTP authentication; email verification where applicable.
+
+- Email + password and "Continue with Google" (ADR 0029); email codes prove the address and reset passwords (ADR 0023); phone OTP remains available.
 - Secure session management, account recovery, suspension and deletion.
 - Device/session management, rate limiting and authentication-attempt monitoring.
 - Use replaceable provider interfaces for authentication and SMS.
@@ -119,7 +133,9 @@ Administrators may manage accounts, verification statuses, reports, safety incid
 - Use secure password/session handling if passwords are supported.
 
 ### 6.2 Nomination and invitation engine
+
 A matchmaker should be able to nominate a friend in less than 60 seconds. Collect only the minimum information required:
+
 - First/preferred name.
 - Phone number or email.
 - Optional personal message.
@@ -129,6 +145,7 @@ A matchmaker should be able to nominate a friend in less than 60 seconds. Collec
 A nomination creates a pending invitation, never an active participant profile.
 
 Workflow:
+
 1. Matchmaker submits nomination.
 2. Validate the request and apply abuse/rate limits.
 3. Generate a cryptographically secure, random, expiring invitation token.
@@ -141,9 +158,11 @@ Workflow:
 Prevent enumeration, duplicate/abusive invitations and repeated unwanted contact. Do not reveal whether a nominated contact already has an account. Never expose nominee information to unrelated matchmakers.
 
 ### 6.3 Consent and privacy management
+
 Build a dedicated, granular, auditable consent module. Record consent type, user, status, timestamp, privacy-policy version, source, disclosure permissions and revocation timestamp.
 
 Consent categories include:
+
 - Account registration.
 - Matchmaking participation.
 - Processing of matchmaking preferences.
@@ -157,7 +176,9 @@ Consent categories include:
 Separate mandatory operational consent from optional marketing consent. Do not bundle unrelated consent. Allow participants to change optional permissions and preview exactly what will be shared before approving an introduction.
 
 ### 6.4 Private participant onboarding
+
 Use short, progressive onboarding:
+
 1. Basic personal details.
 2. Contact verification.
 3. Identity-verification status.
@@ -172,9 +193,11 @@ Use short, progressive onboarding:
 Do not require unnecessary documents or mandatory profile photos without a documented product reason. Collect only data needed for legitimate purposes.
 
 ### 6.5 Trust Framework
+
 Treat the following as four independent dimensions.
 
 **A. Identity authenticity**
+
 - Phone verification.
 - Identity verification through a vetted third party.
 - Optional selfie/liveness verification.
@@ -186,6 +209,7 @@ Statuses: NOT_STARTED, PENDING, VERIFIED, FAILED, EXPIRED, REQUIRES_REVIEW.
 Prefer providers that return a verification result/reference. Do not store raw biometric data or identity-document images unless documented legal and technical necessity exists. Do not automatically suspend users for ambiguous provider responses.
 
 **B. Social credibility**
+
 - Friend recommendations.
 - Relationship between recommender and participant.
 - Duration of acquaintance, where supplied.
@@ -202,12 +226,15 @@ Each participant personally confirms relationship intention, current matchmaking
 Capture voluntary preferences covering values, lifestyle, family/marriage expectations, communication preferences, interests, location, age range and relevant deal-breakers. Do not infer sensitive/protected characteristics or use them for hidden ranking. Explain which answers influence matching.
 
 ### 6.6 Credibility indicators
+
 Do not create one public trust score. Use separate, clearly defined indicators such as Phone verified, Identity verified, Selfie verified, Friend recommended, Multiple recommendations, Relationship intention confirmed and Compatibility reviewed.
 
 Never describe anyone as “100% safe”, “guaranteed genuine” or “perfectly verified”.
 
 ### 6.7 Trusted Circle
+
 Participants may identify trusted matchmakers with permission levels:
+
 - RECOMMENDER: submit a recommendation.
 - MATCHMAKER: suggest potential introductions.
 - TRUSTED_MATCHMAKER: provide explicitly authorised matchmaking assistance.
@@ -215,9 +242,11 @@ Participants may identify trusted matchmakers with permission levels:
 Participants can add/remove trusted matchmakers, change permission levels, review permissions and revoke access immediately. Trusted matchmakers cannot read private conversations or approve introductions on behalf of participants.
 
 ### 6.8 Rules-based matching engine
+
 Use a transparent rules-based engine for the MVP; do not start with machine learning or opaque ranking.
 
 Hard eligibility constraints:
+
 - Both participants are at least 18.
 - Both have active matchmaking consent.
 - Both are eligible and available.
@@ -228,14 +257,15 @@ Hard eligibility constraints:
 - Previously declined introductions are not repeated inappropriately.
 
 Initial configurable compatibility-weight hypotheses:
-| Dimension | Weight |
-|---|---:|
-| Relationship intentions | 25% |
-| Values and long-term expectations | 25% |
-| Lifestyle compatibility | 20% |
-| Age preferences | 15% |
-| Geography | 10% |
-| Shared interests | 5% |
+
+| Dimension                         | Weight |
+| --------------------------------- | -----: |
+| Relationship intentions           |    25% |
+| Values and long-term expectations |    25% |
+| Lifestyle compatibility           |    20% |
+| Age preferences                   |    15% |
+| Geography                         |    10% |
+| Shared interests                  |     5% |
 
 The engine must apply eligibility constraints, identify candidates, calculate compatibility, record explainable reasons, return candidates for review, avoid duplicates and respect disclosure permissions. Do not expose raw scores by default. Explain suggestions in understandable terms. A high score must never override an explicit preference. Authorised manual review/override must be audited and cannot bypass consent.
 
@@ -248,7 +278,9 @@ The engine may generate private candidate suggestions and queue them for partici
 Platform-wide matching must work across independent nomination networks. Example: Matchmaker A nominates B, while an unrelated Matchmaker X nominates D. B and D independently accept, complete onboarding and opt into matchmaking. The platform can identify B and D as a potential match without A and X knowing each other or taking any further action. B and D then independently review and approve or decline the proposed introduction. Only mutual approval and authorised disclosure can lead to contact.
 
 ### 6.9 Introduction engine
+
 Support the introduction lifecycle:
+
 1. Candidate identified.
 2. Proposal prepared.
 3. Each participant invited independently.
@@ -265,9 +297,11 @@ Terminal states include DECLINED, EXPIRED, CANCELLED, BLOCKED and WITHDRAWN. Nev
 The platform must not assume that every matchmaker personally knows both proposed participants. It must support direct friend-to-friend introductions and cross-network referrals involving multiple intermediaries.
 
 #### A. Direct friend-to-friend introduction
+
 Example: Matchmaker A knows B and C and believes they may be compatible.
 
 Workflow:
+
 1. A selects “Suggest two friends for an introduction”.
 2. A selects existing participants or nominates B and C as contacts.
 3. A optionally explains why the introduction may be suitable.
@@ -281,7 +315,9 @@ Workflow:
 A is proposing an introduction, not deciding that B and C should date. Neither person should be told the other's identity or matchmaking participation before the relevant consent and disclosure stage.
 
 #### B. Cross-network referral
+
 Example:
+
 - A knows B.
 - A knows matchmaker C.
 - C knows D.
@@ -289,6 +325,7 @@ Example:
 - C independently considers D a potential candidate.
 
 Workflow:
+
 1. A selects B (or nominates B) and initiates a private network referral to C.
 2. A provides an optional explanation of why B may be a suitable candidate.
 3. C receives a discreet referral notification and independently chooses whether to explore it.
@@ -302,7 +339,9 @@ Workflow:
 C is an intermediary, not an administrator of D's dating life. C cannot activate D's account, expose D's private preferences, consent for D or approve an introduction on D's behalf.
 
 #### C. Platform-driven matching across independent networks — CORE CAPABILITY
+
 Example:
+
 - Matchmaker A nominates B.
 - An unrelated Matchmaker X independently nominates D.
 - A and X do not know each other, have no shared connection and do not initiate a referral.
@@ -310,6 +349,7 @@ Example:
 - The platform's matching engine evaluates eligible participants across the active pool and identifies B and D as a possible match.
 
 Workflow:
+
 1. B and D become active participants only after their own acceptance, onboarding and required consent.
 2. Each independently opts into platform-generated introductions and can later pause or revoke that setting.
 3. The matching engine evaluates the eligible participant pool, including people from unrelated nomination networks.
@@ -319,6 +359,7 @@ Workflow:
 7. Each independently approves or declines. Only mutual approval and authorised disclosure permit the introduction and conversation.
 
 Important rules:
+
 - Neither A nor X needs to know the other, communicate with the other or refer their nominee to the other.
 - Neither nominator is required to identify or select the other participant.
 - The platform must not disclose nomination sources, nominators, referral chains or network membership by default.
@@ -327,10 +368,13 @@ Important rules:
 - Participants can pause matching, update preferences and withdraw at any time. The engine must promptly stop new candidate generation when consent is withdrawn or eligibility changes.
 
 #### D. Multiple facilitators
+
 An introduction may have multiple intermediaries. Record the original initiator, referring matchmakers and authorised facilitators. Allow referral acceptance, rejection and revocation. Preserve provenance without granting facilitators additional access to participant data.
 
 #### E. Proposal types
+
 Support:
+
 - DIRECT_INTRODUCTION: one matchmaker proposes two potential participants.
 - NETWORK_REFERRAL: one matchmaker refers a potential participant through another matchmaker's network.
 - MULTI_PARTY_INTRODUCTION: multiple matchmakers collaborate.
@@ -340,6 +384,7 @@ Support:
 Do not force a PLATFORM_DISCOVERED candidate to have an initiator, shared facilitator or referral record. Record the matching-engine version, eligibility snapshot, explainable matching reasons, timestamps and relevant consent state for auditability, while minimising sensitive data in logs.
 
 #### F. Network and referral privacy rules
+
 - A referral is not matchmaking consent.
 - A recommendation is not permission to disclose private information.
 - A matchmaker cannot see private preferences unless the participant explicitly authorises that disclosure.
@@ -352,7 +397,9 @@ Do not force a PLATFORM_DISCOVERED candidate to have an initiator, shared facili
 - No intermediary or administrator can override mutual approval.
 
 #### G. Introduction provenance
+
 Securely record:
+
 - Original initiator.
 - Referring matchmakers and authorised facilitators.
 - Proposed participants.
@@ -365,7 +412,9 @@ Securely record:
 Provenance is visible only to authorised parties and appropriately privileged administrators. Do not expose a complete referral chain to participants or intermediaries by default if doing so would reveal another person's private network activity.
 
 #### H. Matchmaker UX
+
 Provide clear actions:
+
 - Nominate a friend.
 - Suggest two friends for an introduction.
 - Refer a friend to another matchmaker.
@@ -376,9 +425,11 @@ Provide clear actions:
 Keep the workflow simple and mobile-first. Do not introduce public contact browsing or a social-network feed.
 
 ### 6.11 Messaging
+
 Messaging is available only after mutual introduction approval and disclosure authorisation.
 
 Requirements:
+
 - Private conversations with message ownership and access control.
 - Blocking and reporting.
 - Timestamps, basic text and optional image sharing with safeguards.
@@ -387,17 +438,21 @@ Requirements:
 Matchmakers must never access conversations. Administrators must not routinely read messages. Exceptional access requires a documented lawful purpose, strict authorisation and audit trail. Do not claim end-to-end encryption unless the complete architecture supports it.
 
 ### 6.12 Notifications
+
 Support invitation, invitation-status, verification, introduction, mutual-approval, new-message and security notifications.
 
 Use discreet wording; lock-screen notifications must not reveal dating status, match details or private relationship information. Use provider abstractions for SMS, email and future push notifications. WhatsApp may be used for shareable invitation links and approved notification workflows; do not assume access to private WhatsApp messaging APIs.
 
 ### 6.13 Admin dashboard
+
 Include user management, pending invitations, verification status, recommendations, network referrals, introduction proposals and facilitators, reports/safety incidents, support, analytics, audit logs, account restrictions, consent and privacy requests.
 
 Enforce least privilege. Support agents must not automatically access identity documents or sensitive matchmaking information.
 
 ### 6.14 Analytics and business metrics
+
 For the Lagos pilot, track:
+
 - Matchmakers recruited.
 - Nominations and network referrals submitted.
 - Referral acceptance rate.
@@ -416,6 +471,7 @@ For the Lagos pilot, track:
 - Marketing spend and attributable acquisition cost.
 
 Initial pilot hypotheses, not established benchmarks:
+
 - Invitation acceptance: 35–45%.
 - Onboarding completion after acceptance: 70%+.
 - Participants receiving suitable introductions: 50%+.
@@ -429,6 +485,7 @@ Never fabricate metrics. Distinguish missing analytics from zero activity. Avoid
 Build a modular monolith. Do not introduce microservices during the MVP without a compelling, documented reason.
 
 ### Frontend
+
 - Next.js, React and TypeScript.
 - Tailwind CSS and a consistent component system.
 - Responsive, mobile-first design and PWA support.
@@ -436,6 +493,7 @@ Build a modular monolith. Do not introduce microservices during the MVP without 
 - Separate public marketing, matchmaker, participant and admin experiences.
 
 ### Backend
+
 - Node.js, NestJS and TypeScript.
 - Versioned REST API and OpenAPI/Swagger.
 - Prisma ORM.
@@ -443,6 +501,7 @@ Build a modular monolith. Do not introduce microservices during the MVP without 
 - Modular architecture and dependency injection.
 
 ### Database
+
 - Managed PostgreSQL.
 - Prisma migrations, indexes, constraints and referential integrity.
 - Transactions for sensitive state transitions.
@@ -450,10 +509,13 @@ Build a modular monolith. Do not introduce microservices during the MVP without 
 - Keep business logic out of frontend components and database-specific stored procedures where practical.
 
 ### Background processing
+
 Use Redis and BullMQ for invitation/OTP delivery, email, invitation expiry, matching candidate generation, reminders, analytics aggregation and verification callbacks. Jobs must be idempotent and implement retries, backoff and dead-letter handling. Do not use jobs as a substitute for transactional consistency.
 
 ### File storage
+
 Use private S3-compatible storage such as Cloudflare R2 or AWS S3:
+
 - Private buckets and short-lived signed URLs.
 - File-type validation and size limits.
 - Malware scanning where appropriate.
@@ -462,6 +524,7 @@ Use private S3-compatible storage such as Cloudflare R2 or AWS S3:
 - No public document URLs.
 
 ### External integrations
+
 Use replaceable provider interfaces for authentication, SMS, email, identity verification, payments (when monetisation is introduced) and analytics. Avoid vendor lock-in. Provide mock providers for development and automated tests.
 
 ## 8. DATABASE DESIGN
@@ -469,6 +532,7 @@ Use replaceable provider interfaces for authentication, SMS, email, identity ver
 Use a normalised relational schema with appropriate foreign keys, unique constraints, indexes and status enums.
 
 Expected entities:
+
 - users
 - user_roles
 - participant_profiles
@@ -505,6 +569,7 @@ Expected entities:
 The exact schema may be refined during architecture design. Avoid redundant tables where one well-modelled entity with a type/status field is sufficient. In particular, assess whether `matchmaking_referrals` and `network_referrals` represent distinct domain concepts before implementing both; do not duplicate the same event in two tables without a documented reason.
 
 Important invariants:
+
 1. A nomination is separate from a participant profile.
 2. A participant profile cannot become active without the person's consent.
 3. Verification records are separate from user records.
@@ -528,12 +593,14 @@ Use versioned REST endpoints under `/api/v1`. Refine endpoint structures to matc
 Suggested groups:
 
 **Authentication**
+
 - POST `/auth/otp/request`
 - POST `/auth/otp/verify`
 - POST `/auth/logout`
 - GET `/auth/me`
 
 **Nominations and invitations**
+
 - POST `/nominations`
 - GET `/nominations`
 - GET `/invitations`
@@ -542,6 +609,7 @@ Suggested groups:
 - POST `/invitations/:id/resend`
 
 **Participant profiles and preferences**
+
 - GET/PATCH `/participants/me`
 - POST `/participants/me/activate`
 - POST `/participants/me/withdraw`
@@ -549,6 +617,7 @@ Suggested groups:
 - GET/PUT `/participants/me/preferences`
 
 **Trust and recommendations**
+
 - POST `/verification/start`
 - GET `/verification/status`
 - POST `/recommendations`
@@ -557,16 +626,19 @@ Suggested groups:
 - POST `/recommendations/:id/revoke`
 
 **Trusted Circle**
+
 - GET/POST `/trusted-circle`
 - PATCH/DELETE `/trusted-circle/:id`
 
 **Matching discovery**
+
 - GET `/matching/candidates` (return only candidates the authenticated participant is authorised to review)
 - POST `/matching/preferences` (set/update platform-wide matching opt-in, pause or withdrawal)
 - GET `/matching/preferences`
 - POST `/matching/candidates/:id/respond` (independent participant response; enforce staged disclosure)
 
 **Introduction proposals and network referrals**
+
 - POST `/introduction-proposals`
 - GET `/introduction-proposals`
 - GET `/introduction-proposals/:id`
@@ -580,6 +652,7 @@ Suggested groups:
 - POST `/network-referrals/:id/revoke`
 
 **Introductions**
+
 - GET `/introductions`
 - GET `/introductions/:id`
 - POST `/introductions/:id/approve`
@@ -587,6 +660,7 @@ Suggested groups:
 - POST `/introductions/:id/withdraw`
 
 **Messaging and safety**
+
 - GET `/conversations`
 - GET `/conversations/:id/messages`
 - POST `/conversations/:id/messages`
@@ -595,12 +669,14 @@ Suggested groups:
 - POST `/reports`
 
 **Privacy**
+
 - GET `/privacy/consents`
 - PATCH `/privacy/disclosure-permissions`
 - POST `/privacy/withdraw-consent`
 - POST `/privacy/requests`
 
 **Admin**
+
 - GET `/admin/users`
 - GET `/admin/verifications`
 - GET `/admin/reports`
@@ -636,6 +712,7 @@ Avoid conventional swipe-app patterns, public browsing, excessive hearts/roses, 
 Prioritise mobile-first layouts, short forms, clear consent language, friendly empty states, verification explanations, discreet notifications, accessible contrast, consistent spacing, loading/error states and responsive layouts.
 
 Important experiences:
+
 1. Public landing page.
 2. Matchmaker registration.
 3. Nominate a friend.
@@ -660,6 +737,7 @@ Important experiences:
 Build incrementally; do not implement every future capability before the core product works.
 
 **Phase 1 — Foundation**
+
 - Repository setup and inspection.
 - Frontend/backend structure.
 - Database schema.
@@ -668,6 +746,7 @@ Build incrementally; do not implement every future capability before the core pr
 - CI/CD and basic landing page.
 
 **Phase 2 — Nomination and invitations**
+
 - Matchmaker onboarding.
 - Nomination workflow.
 - Secure invitation links.
@@ -675,6 +754,7 @@ Build incrementally; do not implement every future capability before the core pr
 - Notification integration.
 
 **Phase 3 — Private participation**
+
 - Participant onboarding.
 - Consent and preferences.
 - Relationship intentions.
@@ -682,6 +762,7 @@ Build incrementally; do not implement every future capability before the core pr
 - Trusted Circle.
 
 **Phase 4 — Trust Framework**
+
 - Phone verification.
 - Identity verification integration.
 - Recommendation workflows.
@@ -689,6 +770,7 @@ Build incrementally; do not implement every future capability before the core pr
 - Verification review interface.
 
 **Phase 5 — Matching and all introduction paths**
+
 - Compatibility questionnaire and rules-based matching.
 - Explicit opt-in/pause controls for platform-wide candidate discovery.
 - Platform-driven matching across unrelated nomination networks, without requiring a referral or shared matchmaker.
@@ -700,12 +782,14 @@ Build incrementally; do not implement every future capability before the core pr
 - Approved disclosure.
 
 **Phase 6 — Communication and safety**
+
 - Private messaging.
 - Blocking/reporting.
 - Safety administration.
 - Audit logs and privacy requests.
 
 **Phase 7 — Pilot readiness**
+
 - Analytics.
 - Performance/security testing.
 - Error monitoring and operational dashboards.
@@ -719,6 +803,7 @@ Keep direct introductions and cross-network referrals in the domain model from t
 Write automated tests throughout development.
 
 **Unit tests**
+
 - Matching eligibility and compatibility.
 - Consent validation and revocation.
 - Invitation expiry and token validation.
@@ -730,6 +815,7 @@ Write automated tests throughout development.
 - Access-control rules.
 
 **Integration tests**
+
 - Authentication and database operations.
 - Invitation and nomination workflows.
 - Verification-provider integration.
@@ -744,6 +830,7 @@ Write automated tests throughout development.
 - Referral revocation and expiry.
 
 **End-to-end tests**
+
 1. A matchmaker registers and nominates a friend.
 2. The nominee accepts, completes onboarding and consents.
 3. A direct matchmaker proposes two people; each independently joins/consents and approves.
@@ -774,6 +861,7 @@ Never put real personal information in seed data or commit real environment file
 ## 17. FUTURE SCALABILITY
 
 Keep clean module boundaries and provider interfaces for future:
+
 - Advanced matchmaking recommendations.
 - Human-assisted premium matchmaking.
 - Premium memberships.
@@ -789,18 +877,23 @@ Do not build these prematurely. Do not introduce microservices until traffic, op
 ## 18. HOW YOU MUST WORK AS AN AI CODING AGENT
 
 ### Step 1 — Inspect before building
+
 Inspect the existing repository, framework, conventions, documentation, functionality, incomplete features and environment configuration. Do not overwrite working code without understanding it. If empty, establish the project structure.
 
 ### Step 2 — Establish the architecture
+
 Produce a directory structure, system architecture overview, database relationships, module responsibilities, authentication/authorisation strategy, provider integration strategy and deployment architecture. Document important decisions in ADRs.
 
 Explicitly model direct introductions and cross-network referrals. Identify privacy boundaries and permission checks for every participant, matchmaker, facilitator and administrator role.
 
 ### Step 3 — Create an implementation plan
+
 Break work into small, verifiable tasks. Identify dependencies and prioritise foundations. Do not generate the entire platform in one uncontrolled operation.
 
 ### Step 4 — Implement complete vertical slices
+
 For each feature:
+
 1. Define expected behaviour.
 2. Design the data model.
 3. Implement backend logic.
@@ -813,10 +906,13 @@ For each feature:
 A UI alone does not make a feature complete.
 
 ### Step 5 — Verify
+
 Run linting, type checking, unit/integration/end-to-end tests where available, migration checks and security-sensitive access-path checks. Resolve errors before declaring completion. Never claim unverified functionality is complete.
 
 ### Step 6 — Report progress
+
 At the end of each task report:
+
 - What was implemented.
 - Important files created/modified.
 - Database changes.
@@ -829,11 +925,13 @@ At the end of each task report:
 Make sensible low-risk assumptions and document them. Ask the product owner only when ambiguity materially affects privacy, consent, security, business rules or user experience.
 
 ### Step 7 — Protect product integrity
+
 If an implementation conflicts with privacy, security, consent or product philosophy, explain the conflict and propose a safer implementation. Never silently weaken privacy promises for implementation convenience.
 
 ## 19. DEFINITION OF MVP SUCCESS
 
 The MVP is ready for a controlled Lagos pilot when:
+
 - A matchmaker can register and nominate a friend.
 - A nominee can privately accept or decline.
 - No active participant profile is created without consent.
@@ -862,6 +960,7 @@ Do not optimise for vanity metrics such as downloads at the expense of meaningfu
 Build this platform as if people's privacy, dignity and trust depend on your engineering decisions — because they do.
 
 The competitive advantage is the combination of:
+
 1. Private participation.
 2. Consent-driven friend nominations.
 3. Direct friend-to-friend introductions.

@@ -42,10 +42,17 @@ export async function api<T>(
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
     const body = data as Partial<ApiErrorBody>;
+    // A 5xx without our JSON error body means the request never reached the API (the proxy
+    // could not connect, e.g. during a restart or deploy), not that the action itself failed.
+    const unreachable = res.status >= 500 && typeof body.message !== 'string';
     throw new ApiError(
       res.status,
-      body.code,
-      typeof body.message === 'string' ? body.message : 'Something went wrong. Please try again.',
+      unreachable ? 'UNAVAILABLE' : body.code,
+      unreachable
+        ? 'Alárinà is taking a moment to respond. Please try again in a few seconds.'
+        : typeof body.message === 'string'
+          ? body.message
+          : 'Something went wrong. Please try again.',
       data,
     );
   }

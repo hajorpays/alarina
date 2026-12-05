@@ -1,0 +1,805 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useScreen } from '@/lib/screen';
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { DiscoverPass, DiscoverView, InterestResult, ParticipantView, PersonCard } from '@alarina/shared';
+import { api, errorMessage } from '@/lib/api';
+import { loadLater, markSwipeHintSeen, saveLater, swipeHintSeen, takeFront } from '@/lib/deck';
+import { rememberPeople } from '@/lib/people';
+import { useLoad } from '@/lib/use-load';
+import { radius, space } from '@/theme/tokens';
+import { useColors } from '@/theme/use-theme';
+import { Icon, type IconName } from '@/ui/icon';
+import { Glass, GlassButton, MODELS, PersonPhoto, TabHeader } from '@/ui/kit';
+
+import { Glow } from '@/ui/glow';
+import { toast } from '@/ui/toast-store';
+import { Banner, Button, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
+import { MatchSheet } from '@/features/match-sheet';
+import { TourTarget, useTour } from '@/features/tour';
+import { SetupHero } from '@/features/setup-hero';
+import { CircleCover } from '@/features/circle-ui';
+import { untilDate } from '@/features/circle-cards';
+import { NextCard, SwipeCard, type SwipeDir, type SwipeHandle } from '@/features/swipe-deck';
+import { confirmBeOpen } from '@/features/open-switch';
+import { BestFitSheet, bestFitAsked, markBestFitAsked } from '@/features/best-fit';
+import { syncPassActivity } from '@/lib/pass-activity';
+
+const discoverPath = (circle: string | null) => (circle ? `/discover?circle=${encodeURIComponent(circle)}` : '/discover');
+
+/**
+ * Discover (ADR 0031, 0034): people in the circles you can browse, then open singles who fit if
+ * you chose to be open, one card at a time. Swipe right for Interested, left for Not now, up for Maybe later. A "Not now" is never
+ * shown to anyone and can be taken back for a day (Undo, Second thoughts).
+ */
+export default function Discover() {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useScreen();
+  const deckBox = useRef<ComponentRef<typeof View>>(null);
+  const [deckTop, setDeckTop] = useState(0);
+  const params = useLocalSearchParams<{ circle?: string }>();
+  // A circle opened from the Circles tab, until you pick another one here.
+  const [pick, setPick] = useState<{ id: string | null; from?: string }>();
+  const wanted = pick && pick.from === params.circle ? pick.id : (params.circle ?? null);
+  const { data, setData, error, setError, reload, refreshing, refresh } = useLoad(async () => {
+    const [discover, me] = await Promise.all([api<DiscoverView>(discoverPath(wanted)), api<ParticipantView>('/participants/me')]);
+    const front = takeFront();
+    if (front.length) discover.cards.sort((a, b) => rank(front, b.userId) - rank(front, a.userId));
+    rememberPeople(discover.cards);
+    return { discover, me };
+  });
+  const [match, setMatch] = useState<{ person: PersonCard; conversationId: string | null } | null>(null);
+  const [later, setLater] = useState<string[]>([]);
+  const [snoozed, setSnoozed] = useState<string[]>([]);
+  const [reviewing, setReviewing] = useState(false);
+  const [lastNotNow, setLastNotNow] = useState<PersonCard | null>(null);
+  const [note, setNote] = useState<string>();
+  const deckRef = useRef<SwipeHandle>(null);
+
+  const [hint, setHint] = useState(false);
+  useEffect(() => {
+    void loadLater().then(setLater);
+    void swipeHintSeen().then((seen) => setHint(!seen));
+  }, []);
+  const hintDone = () => {
+    setHint(false);
+    markSwipeHintSeen();
+  };
+
+  // Keep the Dynamic Island countdown in step with what's left (only when viewing every circle).
+  const allPasses = data && !data.discover.circleId ? data.discover.passes : null;
+  useEffect(() => {
+    if (allPasses) syncPassActivity(allPasses);
+  }, [allPasses]);
+
+  // A new pass: before browsing, offer to point out who fits best (once per pass, on this phone).
+  const [best, setBest] = useState<{ circle: { id: string; name: string }; ask: boolean } | null>(null);
+  const freshPass = data?.me.status === 'ACTIVE' ? data.discover.passes.find((p) => p.kind !== 'MEMBER' && p.left > 1) : undefined;
+  const freshId = freshPass?.id;
+  useEffect(() => {
+    if (!freshPass || !freshId) return;
+    let live = true;
+    void bestFitAsked(freshId).then((asked) => {
+      if (!live || asked) return;
+      void markBestFitAsked(freshId);
+      setTimeout(() => live && setBest({ circle: { id: freshPass.circleId, name: freshPass.circleName }, ask: true }), 600);
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per pass
+  }, [freshId]);
+
+  // The app tour, once, the first time there's someone to see (ADR 0035).
+  const tour = useTour();
+  const hasPeople = !!data && data.me.status === 'ACTIVE' && data.me.photos.length > 0 && data.discover.cards.length > 0;
+  useEffect(() => {
+    if (hasPeople) tour.offer();
+  }, [hasPeople, tour]);
+
+  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="discover" />;
+  const { discover, me } = data;
+  const passes = discover.passes;
+  const cards = discover.cards;
+  const savedIds = later.filter((id) => cards.some((x) => x.userId === id));
+  const saved = savedIds.map((id) => cards.find((x) => x.userId === id)!);
+  const main = cards.filter((x) => !later.includes(x.userId));
+  const deck = reviewing ? [...saved.filter((x) => !snoozed.includes(x.userId)), ...main] : main;
+  const card = deck[0];
+  const next = deck[1];
+  const selected = passes.find((p) => p.circleId === discover.circleId) ?? null;
+  const passOf = (p: PersonCard) => passes.find((x) => x.circleId === p.circleId);
+  const canLike = discover.interestsLeft > 0;
+
+  const persistLater = (ids: string[]) => {
+    setLater(ids);
+    saveLater(ids);
+  };
+  /** The clock chip: your "Maybe later" people first, or (tapped again) back to the usual deck. */
+  const review = () => {
+    haptic.tap();
+    setSnoozed([]);
+    setReviewing((on) => !on);
+  };
+
+  async function choose(id: string | null) {
+    if (id === discover.circleId) return;
+    haptic.tap();
+    setPick({ id, from: params.circle });
+    try {
+      const nextView = await api<DiscoverView>(discoverPath(id));
+      rememberPeople(nextView.cards);
+      setData((d) => d && { ...d, discover: nextView });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  /** Put a card back (an Undo, or a request that failed). */
+  const restore = (person: PersonCard, liked: boolean) =>
+    setData((d) =>
+      d && {
+        ...d,
+        discover: {
+          ...d.discover,
+          cards: [person, ...d.discover.cards.filter((x) => x.userId !== person.userId)],
+          passes: d.discover.passes.map((p) => (p.circleId === person.circleId ? { ...p, left: p.left + 1 } : p)),
+          interestsLeft: liked ? d.discover.interestsLeft + 1 : d.discover.interestsLeft,
+        },
+      },
+    );
+
+  /** A card left the deck: send the answer (or keep it for later). */
+  async function decide(person: PersonCard, dir: SwipeDir) {
+    setNote(undefined);
+    if (hint) hintDone();
+    if (dir === 'up') {
+      persistLater([...later.filter((id) => id !== person.userId), person.userId]);
+      setSnoozed((s) => [...s, person.userId]);
+      return;
+    }
+    const liked = dir === 'right';
+    if (later.includes(person.userId)) persistLater(later.filter((id) => id !== person.userId));
+    setLastNotNow(liked ? null : person);
+    setData((d) =>
+      d && {
+        ...d,
+        discover: {
+          ...d.discover,
+          cards: d.discover.cards.filter((x) => x.userId !== person.userId),
+          passes: d.discover.passes.map((p) => (p.circleId === person.circleId ? { ...p, left: Math.max(0, p.left - 1) } : p)),
+          interestsLeft: liked ? Math.max(0, d.discover.interestsLeft - 1) : d.discover.interestsLeft,
+        },
+      },
+    );
+    try {
+      const res = await api<InterestResult>(`/discover/${person.userId}`, {
+        method: 'POST',
+        body: { circleId: person.circleId, action: liked ? 'INTERESTED' : 'NOT_NOW' },
+      });
+      if (res.matched) {
+        haptic.success();
+        setMatch({ person, conversationId: res.conversationId });
+      }
+    } catch (e) {
+      restore(person, liked);
+      if (!liked) setLastNotNow(null);
+      setError(errorMessage(e));
+    }
+  }
+
+  async function undo() {
+    const person = lastNotNow;
+    if (!person) return;
+    setLastNotNow(null);
+    try {
+      await api(`/discover/${person.userId}/undo`, { method: 'POST' });
+      haptic.success();
+      restore(person, false);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  const blocked = () => {
+    haptic.warning();
+    setNote("That's all your Interested for today. More tomorrow.");
+  };
+  const openProfile = (p: PersonCard) => router.push({ pathname: '/person/[id]', params: { id: p.userId, from: 'discover' } });
+
+  const deckWidth = width - space.lg * 2;
+  const top = passes.length > 1 ? 62 : 26;
+  // As tall as the screen allows: the buttons overlap the card's bottom edge, and the tab bar sits below.
+  // Measured, not guessed: from where the deck starts down to the tab bar, minus the buttons' overhang.
+  // On iOS the screen runs under the tab bar and the bottom safe area already includes it.
+  const tabBar = Platform.OS === 'ios' ? insets.bottom : insets.bottom + 80;
+  const cardHeight = deckTop ? Math.max(380, height - deckTop - tabBar - 38 - 6) : Math.max(380, height - insets.top - 88 - top - tabBar - 46);
+
+  const pills = (p: PersonCard) => {
+    const ps = passOf(p);
+    return (
+      <>
+        {ps ? (
+          <View style={{ position: 'absolute', top: space.xl, left: space.lg, maxWidth: '58%' }} pointerEvents="none">
+            <Glass onPhoto style={{ borderRadius: radius.capsule, paddingLeft: 4, paddingRight: 12, height: 30, flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              <CircleCover id={ps.circleId} cover={ps.cover} ringScale={0.15} style={{ width: 22, height: 22, borderRadius: 11 }} />
+              <Text variant="footnote" weight="700" numberOfLines={1} style={{ color: '#FFFFFF', flexShrink: 1 }}>
+                {ps.circleName}
+              </Text>
+            </Glass>
+          </View>
+        ) : null}
+        {p.newcomer ? <NewcomerRibbon welcomedBy={p.newcomer.welcomedBy} /> : null}
+        {p.intention ? (
+          <View style={{ position: 'absolute', top: space.xl, right: space.lg, maxWidth: '40%' }} pointerEvents="none">
+            <Glass onPhoto style={{ borderRadius: radius.capsule, paddingHorizontal: 12, height: 30, justifyContent: 'center' }}>
+              <Text variant="footnote" weight="700" numberOfLines={1} style={{ color: '#FFFFFF' }}>
+                {p.intention}
+              </Text>
+            </Glass>
+          </View>
+        ) : null}
+      </>
+    );
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <TabHeader
+        title="Discover"
+        trailing={
+          me.status === 'ACTIVE' ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+              {savedIds.length ? (
+                <Pressable
+                  onPress={review}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: reviewing }}
+                  accessibilityLabel={reviewing ? `Showing ${savedIds.length} saved for later first. Tap to put them back.` : `${savedIds.length} saved for later. Tap to see them first.`}
+                >
+                  {reviewing ? (
+                    <View style={{ borderRadius: radius.capsule, paddingLeft: 12, paddingRight: 8, height: 36, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: AMBER_DARK }}>
+                      <Icon name="clock" size={13} color="#FFFFFF" />
+                      <Text variant="subheadline" weight="700" style={{ color: '#FFFFFF' }}>
+                        {savedIds.length}
+                      </Text>
+                      <Icon name="close" size={13} color="#FFFFFF" />
+                    </View>
+                  ) : (
+                    <Glass style={{ borderRadius: radius.capsule, paddingHorizontal: 12, height: 36, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Icon name="clock" size={13} color={AMBER_DARK} />
+                      <Text variant="subheadline" weight="700">
+                        {savedIds.length}
+                      </Text>
+                    </Glass>
+                  )}
+                </Pressable>
+              ) : null}
+              {passes.some((p) => p.left > 0) ? (
+                <GlassButton
+                  icon="sparkles"
+                  label="Who fits me best"
+                  size={36}
+                  onPress={() => {
+                    const p = selected ?? passes.find((x) => x.left > 0)!;
+                    setBest({ circle: { id: p.circleId, name: p.circleName }, ask: false });
+                  }}
+                />
+              ) : null}
+              {passes.length || discover.open ? <GlassButton icon="list" label="Second thoughts" size={36} onPress={() => router.push('/discover/not-now')} /> : null}
+            </View>
+          ) : undefined
+        }
+      />
+      {error ? <Banner message={error} /> : null}
+
+      {me.status !== 'ACTIVE' ? (
+        <SetupHero view={me} />
+      ) : !me.photos.length ? (
+        <PhotoGate />
+      ) : !passes.length && !discover.open ? (
+        <GetStarted pool={me.pool} onOpened={() => void reload()} onRefresh={refresh} refreshing={refreshing} />
+      ) : (
+        <>
+          {passes.length > 1 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm }} style={{ flexGrow: 0 }}>
+              <CircleTab title="All circles" subtitle={`${passes.length} passes`} on={!discover.circleId} onPress={() => void choose(null)} />
+              {passes.map((p) => (
+                <CircleTab key={p.id} pass={p} title={p.circleName} subtitle={`${p.kind === 'MEMBER' ? 'Member' : p.kind === 'VISITOR' ? 'Visiting' : `${p.ownerName}'s pass`} · ${p.left ? `${p.left} new` : 'seen all'}`} on={discover.circleId === p.circleId} onPress={() => void choose(p.circleId)} />
+              ))}
+            </ScrollView>
+          ) : null}
+          {!passes.length ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.xl, paddingBottom: space.sm }}>
+              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: c.green }} />
+              <Text variant="footnote" weight="700" color="secondaryLabel">
+                You’re open
+              </Text>
+            </View>
+          ) : (selected ?? (passes.length === 1 ? passes[0] : null)) ? (
+            <Text variant="footnote" color="secondaryLabel" style={{ paddingHorizontal: space.xl, paddingBottom: space.sm }} numberOfLines={1}>
+              {(() => {
+                const p = (selected ?? passes[0])!;
+                if (p.kind === 'MEMBER' || !p.expiresAt) return `You're a member · ${p.circleName}`;
+                if (p.kind === 'VISITOR') return `Visiting ${p.circleName} until ${new Date(p.expiresAt).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' })}`;
+                return `${p.ownerName}'s pass · ${p.circleName} until ${untilDate(p.expiresAt)}`;
+              })()}
+            </Text>
+          ) : null}
+
+          {card ? (
+            <View style={{ flex: 1, paddingHorizontal: space.lg }}>
+              <TourTarget id="discover.deck">
+              <View
+                ref={deckBox}
+                onLayout={() => deckBox.current?.measureInWindow((_x, y) => y > 0 && Math.abs(y - deckTop) > 1 && setDeckTop(y))}
+                style={{ width: deckWidth, height: cardHeight }}
+              >
+                {next ? <NextCard key={`n-${next.userId}`} card={next} width={deckWidth} height={cardHeight} bottomInset={34} /> : null}
+                <SwipeCard
+                  key={card.userId}
+                  ref={deckRef}
+                  card={card}
+                  width={deckWidth}
+                  height={cardHeight}
+                  canLike={canLike}
+                  onSwiped={(dir) => void decide(card, dir)}
+                  onBlocked={blocked}
+                  extra={pills(card)}
+                  hint={hint}
+                  onHintDone={hintDone}
+                  onOpen={() => openProfile(card)}
+                  bottomInset={34}
+                />
+              </View>
+              </TourTarget>
+
+              <View style={{ alignItems: 'center', marginTop: -38, zIndex: 2 }}>
+              <TourTarget id="discover.actions">
+              <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space.lg }}>
+                <RoundButton icon="undo" label="Undo Not now" size={48} color={AMBER_DARK} disabled={!lastNotNow} onPress={() => void undo()} />
+                <RoundButton icon="close" label="Not now" size={64} color={c.label} onPress={() => deckRef.current?.swipe('left')} />
+                <RoundButton icon="heart" label="Interested" size={76} solid color={c.tint} badge={discover.interestsLeft} disabled={!canLike} onPress={() => deckRef.current?.swipe('right')} />
+                <RoundButton icon="clock" label="Maybe later" size={48} color={AMBER_DARK} onPress={() => deckRef.current?.swipe('up')} />
+              </View>
+              </TourTarget>
+              </View>
+              {note ? (
+                <Text variant="footnote" color="secondaryLabel" align="center" style={{ marginTop: space.sm }}>
+                  {note}
+                </Text>
+              ) : null}
+            </View>
+          ) : saved.length ? (
+            <Welcome
+              title={saved.length === 1 ? 'You saved 1 person for later' : `You saved ${saved.length} people for later`}
+              body="You've seen everyone else. Have another look when you're ready."
+              action="Review Them"
+              onPress={review}
+              secondary={lastNotNow ? { label: 'Undo last Not now', onPress: () => void undo() } : undefined}
+            />
+          ) : (
+            <Welcome
+              title={selected ? `You've seen everyone in ${selected.circleName}` : "You're all caught up"}
+              body={discover.open ? 'New people show up as more singles join.' : 'New people appear as friends join the circle.'}
+              action={selected && passes.some((p) => p.left > 0) ? 'See Other Circles' : 'Second Thoughts'}
+              onPress={() => (selected && passes.some((p) => p.left > 0) ? void choose(null) : router.push('/discover/not-now'))}
+              secondary={lastNotNow ? { label: 'Undo last Not now', onPress: () => void undo() } : { label: 'Refresh', onPress: () => void reload() }}
+            />
+          )}
+        </>
+      )}
+
+      <BestFitSheet
+        key={best ? `${best.circle.id}:${best.ask}` : 'none'}
+        circle={best?.circle ?? null}
+        ask={best?.ask ?? false}
+        onClose={() => setBest(null)}
+        onView={(fit) => {
+          setBest(null);
+          // Put them on top of the deck, then open their profile.
+          setData((d) => d && { ...d, discover: { ...d.discover, cards: [fit.card, ...d.discover.cards.filter((x) => x.userId !== fit.card.userId)] } });
+          setTimeout(() => openProfile(fit.card), 320);
+        }}
+      />
+      <MatchSheet match={match} myPhotoVersion={me.photos[0]?.updatedAt ?? null} onClose={() => setMatch(null)} />
+    </View>
+  );
+}
+
+
+
+/**
+ * "New to the circle" (ADR 0032): someone who joined in the last few days, shown first, with a
+ * light sweeping across the ribbon every few seconds.
+ */
+function NewcomerRibbon({ welcomedBy }: { welcomedBy: string }) {
+  const sweep = useSharedValue(-1);
+  useEffect(() => {
+    sweep.set(withRepeat(withDelay(900, withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.quad) })), -1, false));
+  }, [sweep]);
+  const shine = useAnimatedStyle(() => ({ transform: [{ translateX: sweep.get() * 220 }, { rotate: '18deg' }] }));
+  return (
+    <Animated.View entering={FadeIn.delay(150).duration(400)} pointerEvents="none" style={{ position: 'absolute', top: space.xl + 40, left: space.lg, alignItems: 'flex-start', gap: 6 }}>
+      <View style={{ borderRadius: 8, overflow: 'hidden', shadowColor: '#F2454B', shadowOpacity: 0.5, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }}>
+        <LinearGradient colors={['#FF8A6B', '#F2454B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 28 }}>
+          <Icon name="sparkles" size={12} color="#FFFFFF" />
+          <Text variant="caption1" weight="800" style={{ color: '#FFFFFF', letterSpacing: 1.2 }}>
+            NEW TO THE CIRCLE
+          </Text>
+        </LinearGradient>
+        <Animated.View style={[{ position: 'absolute', top: -20, bottom: -20, width: 34, left: 0 }, shine]}>
+          <LinearGradient colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.55)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ flex: 1 }} />
+        </Animated.View>
+      </View>
+      <Glass onPhoto style={{ borderRadius: radius.capsule, paddingHorizontal: 10, height: 24, justifyContent: 'center' }}>
+        <Text variant="caption2" weight="700" style={{ color: '#FFFFFF' }}>
+          Welcomed by {welcomedBy}
+        </Text>
+      </Glass>
+    </Animated.View>
+  );
+}
+const AMBER_DARK = '#E89B1C';
+const rank = (front: string[], id: string) => (front.includes(id) ? front.length - front.indexOf(id) : 0);
+
+
+/** A round action: white (or glass on photos), or solid for Interested. */
+function RoundButton({
+  icon,
+  label,
+  size,
+  color,
+  solid,
+  glass,
+  badge,
+  disabled,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  size: number;
+  color: string;
+  solid?: boolean;
+  glass?: boolean;
+  badge?: number;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => ({ opacity: disabled ? 0.35 : 1, transform: [{ scale: pressed ? 0.9 : 1 }] })}
+    >
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: solid ? color : glass ? 'rgba(255,255,255,0.16)' : c.surface,
+          borderWidth: glass ? StyleSheet.hairlineWidth : 0,
+          borderColor: 'rgba(255,255,255,0.35)',
+          shadowColor: solid ? color : '#000',
+          shadowOpacity: solid ? 0.35 : glass ? 0 : 0.08,
+          shadowRadius: solid ? 14 : 10,
+          shadowOffset: { width: 0, height: 5 },
+          elevation: glass ? 0 : 3,
+        }}
+      >
+        <Icon name={icon} size={size * 0.4} color={solid ? '#FFFFFF' : color} />
+      </View>
+      {badge !== undefined ? (
+        <View style={{ position: 'absolute', top: -2, right: -2, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface, borderWidth: 2, borderColor: color }}>
+          <Text variant="caption2" weight="800" style={{ color }}>
+            {badge}
+          </Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** One circle you hold a pass for (or "All circles"). */
+function CircleTab({ pass, title, subtitle, on, onPress }: { pass?: DiscoverPass; title: string; subtitle: string; on: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      accessibilityLabel={`${title}, ${subtitle}`}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        height: 54,
+        paddingLeft: 7,
+        paddingRight: 16,
+        maxWidth: 230,
+        borderRadius: 27,
+        borderCurve: 'continuous',
+        backgroundColor: on ? c.ink : c.surface,
+        borderWidth: on ? 0 : StyleSheet.hairlineWidth,
+        borderColor: c.separator,
+      }}
+    >
+      {pass ? (
+        <CircleCover id={pass.circleId} cover={pass.cover} ringScale={0.3} style={{ width: 40, height: 40, borderRadius: 20 }} />
+      ) : (
+        <Icon name="people" size={23} color={on ? c.onInk : c.label} />
+      )}
+      <View style={{ flexShrink: 1 }}>
+        <Text variant="subheadline" weight="700" numberOfLines={1} style={{ color: on ? c.onInk : c.label }}>
+          {title}
+        </Text>
+        <Text variant="caption1" numberOfLines={1} style={{ color: on ? c.onInk : c.secondaryLabel, opacity: on ? 0.75 : 1 }}>
+          {subtitle}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/** Empty state with a soft collage of model photos (never members). */
+function Welcome({
+  title,
+  body,
+  action,
+  onPress,
+  secondary,
+}: {
+  title: string;
+  body: string;
+  action: string;
+  onPress: () => void;
+  secondary?: { label: string; onPress: () => void };
+}) {
+  const tiles = [MODELS[0], MODELS[1], MODELS[2], MODELS[3], MODELS[4], MODELS[5]];
+  return (
+    <Animated.View entering={FadeIn} style={{ flex: 1, paddingHorizontal: space.lg }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'center', marginTop: space.md }}>
+        {tiles.map((t, i) => (
+          <PersonPhoto
+            key={i}
+            local={t}
+            style={{ width: '31%', aspectRatio: 0.78, borderRadius: radius.lg, transform: [{ translateY: i % 3 === 1 ? 18 : 0 }] }}
+          />
+        ))}
+      </View>
+      <View style={{ marginTop: space.xxxl + space.md, gap: space.sm, paddingHorizontal: space.md }}>
+        <Text variant="title1" weight="800" align="center">
+          {title}
+        </Text>
+        <Text variant="body" color="secondaryLabel" align="center">
+          {body}
+        </Text>
+      </View>
+      <View style={{ marginTop: space.xl, gap: space.sm, paddingHorizontal: space.xl }}>
+        <Button title={action} onPress={onPress} />
+        {secondary ? <Button kind="plain" title={secondary.label} onPress={secondary.onPress} /> : null}
+      </View>
+    </Animated.View>
+  );
+}
+
+/**
+ * Discover before you can see anyone: three clear ways in. Being open first, because it needs
+ * nobody else (ADR 0034); then circles; then friends.
+ */
+function GetStarted({ pool, onOpened, onRefresh, refreshing }: { pool: ParticipantView['pool']; onOpened: () => void; onRefresh: () => void; refreshing: boolean }) {
+  const c = useColors();
+  const t = useSharedValue(0);
+  useEffect(() => {
+    t.set(withRepeat(withTiming(1, { duration: 6000, easing: Easing.linear }), -1, false));
+  }, [t]);
+  const [busy, setBusy] = useState(false);
+  const blocked = pool.status === 'OPTED_IN' && !pool.considered;
+  const line = pool.status === 'PAUSED' ? 'On a break' : blocked ? (pool.blockers[0] ?? 'Almost there') : 'See singles who fit';
+  async function open() {
+    setBusy(true);
+    try {
+      await api('/matching/preferences', { method: 'POST', body: { action: pool.status === 'PAUSED' ? 'RESUME' : 'OPT_IN' } });
+      haptic.success();
+      onOpened();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const ask = () =>
+    pool.status === 'PAUSED'
+      ? void open()
+      : confirmBeOpen(() => void open());
+  return (
+    <ScrollView contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 140, gap: space.md }} showsVerticalScrollIndicator={false}>
+      {/* Fanned photos on a warm glow (model photos, never members). */}
+      <Animated.View entering={FadeIn.duration(500)} style={{ height: 220, alignItems: 'center', justifyContent: 'center' }}>
+        <Glow size={360} style={{ position: 'absolute' }} />
+        <FanCard source={MODELS[0]} x={-78} y={16} rotate={-12} t={t} phase={0.5} />
+        <FanCard source={MODELS[2]} x={78} y={16} rotate={12} t={t} phase={0.25} />
+        <FanCard source={MODELS[1]} x={0} y={-4} rotate={0} t={t} phase={0} big />
+        <FloatBadge icon="check" color="#30C46C" t={t} phase={0.1} style={{ left: 40, top: 34 }} />
+        <FloatBadge icon="heart" color="#F2454B" t={t} phase={0.6} style={{ right: 38, top: 20 }} />
+        <Glass style={{ position: 'absolute', bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 14, borderRadius: 17 }}>
+          <Icon name="lock" size={12} color={c.tint} />
+          <Text variant="footnote" weight="800">
+            Private by default
+          </Text>
+        </Glass>
+      </Animated.View>
+      <View style={{ gap: 4, alignItems: 'center', marginBottom: space.sm }}>
+        <Text weight="800" align="center" style={{ fontSize: 30, lineHeight: 35, letterSpacing: -0.7 }}>
+          Ways to meet someone
+        </Text>
+        <Text variant="body" color="secondaryLabel" align="center">
+          Pick one, or all three.
+        </Text>
+      </View>
+
+      {/* Introductions: the one that needs nobody else. */}
+      <Pressable
+        onPress={() => {
+          haptic.tap();
+          if (!blocked) ask();
+        }}
+        disabled={busy}
+        accessibilityRole="button"
+        accessibilityLabel={`Be open. ${line}`}
+        style={({ pressed }) => ({ borderRadius: 30, borderCurve: 'continuous', overflow: 'hidden', transform: [{ scale: pressed ? 0.98 : 1 }], shadowColor: '#F2454B', shadowOpacity: 0.3, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 6 })}
+      >
+        <LinearGradient colors={['#FF8A6B', '#F2454B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={['rgba(255,255,255,0.22)', 'rgba(255,255,255,0)']} locations={[0, 0.5]} style={StyleSheet.absoluteFill} />
+        <View pointerEvents="none" style={{ position: 'absolute', right: -50, bottom: -70, width: 200, height: 200, borderRadius: 100, borderWidth: 26, borderColor: 'rgba(255,255,255,0.12)' }} />
+        <View style={{ padding: space.lg, gap: space.lg }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingHorizontal: 11, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.22)' }}>
+              <Icon name="sparkles" size={11} color="#FFFFFF" />
+              <Text variant="caption1" weight="800" style={{ color: '#FFFFFF' }}>
+                No friends needed
+              </Text>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text weight="800" style={{ color: '#FFFFFF', fontSize: 24, lineHeight: 28, letterSpacing: -0.4 }}>
+                Be open
+              </Text>
+              <Text variant="subheadline" weight="600" style={{ color: 'rgba(255,255,255,0.92)' }}>
+                {line}
+              </Text>
+            </View>
+            <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' }}>
+              {busy ? <ActivityIndicator color="#F2454B" /> : <Icon name={blocked ? 'clock' : 'arrowRight'} size={17} color="#F2454B" />}
+            </View>
+          </View>
+        </View>
+      </Pressable>
+
+      <View style={{ flexDirection: 'row', gap: space.md }}>
+        <WayTile icon="people" colors={['#9B7BFF', '#5B4BDB']} title="Find a circle" body="Ask to join or visit" onPress={() => router.navigate('/circles')} />
+        <WayTile icon="personAdd" colors={['#3CD3B4', '#11897A']} title="Add a friend" body="They can bring you in" onPress={() => router.push('/friends/add')} />
+      </View>
+
+      {refreshing ? null : (
+        <Pressable onPress={onRefresh} accessibilityRole="button" hitSlop={8} style={({ pressed }) => ({ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, padding: space.sm, opacity: pressed ? 0.6 : 1 })}>
+          <Icon name="undo" size={12} color={c.secondaryLabel} />
+          <Text variant="subheadline" weight="700" color="secondaryLabel">
+            Refresh
+          </Text>
+        </Pressable>
+      )}
+    </ScrollView>
+  );
+}
+
+/** Shown until you add a photo: everyone on Alárinà has one (ADR 0034). */
+function PhotoGate() {
+  const c = useColors();
+  const t = useSharedValue(0);
+  useEffect(() => {
+    t.set(withRepeat(withTiming(1, { duration: 6000, easing: Easing.linear }), -1, false));
+  }, [t]);
+  const pulse = useAnimatedStyle(() => ({ transform: [{ scale: 1 + Math.sin(t.get() * Math.PI * 2) * 0.03 }] }));
+  return (
+    <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl, paddingBottom: 140, gap: space.lg }} showsVerticalScrollIndicator={false}>
+      <View style={{ width: 300, height: 250, alignItems: 'center', justifyContent: 'center' }}>
+        <Glow size={340} style={{ position: 'absolute' }} />
+        <FanCard source={MODELS[3]} x={-86} y={18} rotate={-12} t={t} phase={0.5} />
+        <FanCard source={MODELS[5]} x={86} y={18} rotate={12} t={t} phase={0.25} />
+        <Animated.View style={[{ width: 132, height: 172, borderRadius: 30, borderCurve: 'continuous', borderWidth: 3, borderStyle: 'dashed', borderColor: c.tint, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', gap: 6 }, pulse]}>
+          <View style={{ width: 56, height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+            <LinearGradient colors={['#FF8A6B', '#F2454B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <Icon name="camera" size={22} color="#FFFFFF" />
+          </View>
+          <Text variant="subheadline" weight="800" style={{ color: c.tint }}>
+            You
+          </Text>
+        </Animated.View>
+      </View>
+      <View style={{ alignItems: 'center', gap: 4 }}>
+        <Text weight="800" align="center" style={{ fontSize: 30, lineHeight: 35, letterSpacing: -0.7 }}>
+          Add your photo
+        </Text>
+        <Text variant="body" color="secondaryLabel" align="center">
+          Everyone here has one.
+        </Text>
+      </View>
+      <Pressable
+        onPress={() => {
+          haptic.tap();
+          router.push('/photos');
+        }}
+        accessibilityRole="button"
+        accessibilityLabel="Add your photo"
+        style={({ pressed }) => ({ alignSelf: 'stretch', height: 56, borderRadius: 28, overflow: 'hidden', transform: [{ scale: pressed ? 0.97 : 1 }] })}
+      >
+        <LinearGradient colors={['#FF8A6B', '#F2454B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <Icon name="camera" size={17} color="#FFFFFF" />
+          <Text variant="headline" weight="800" style={{ color: '#FFFFFF' }}>
+            Add Photo
+          </Text>
+        </LinearGradient>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+function FanCard({ source, x, y, rotate, t, phase, big }: { source: number; x: number; y: number; rotate: number; t: SharedValue<number>; phase: number; big?: boolean }) {
+  const c = useColors();
+  const bob = useAnimatedStyle(() => ({ transform: [{ translateX: x }, { translateY: y + Math.sin((t.get() + phase) * Math.PI * 2) * 4 }, { rotate: `${rotate}deg` }] }));
+  return (
+    <Animated.View style={[{ position: 'absolute', width: big ? 120 : 102, height: big ? 158 : 134, borderRadius: 28, borderCurve: 'continuous', borderWidth: 3, borderColor: c.background, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 10 }, elevation: 6 }, bob]}>
+      <PersonPhoto local={source} style={StyleSheet.absoluteFill} />
+    </Animated.View>
+  );
+}
+
+function FloatBadge({ icon, color, t, phase, style }: { icon: IconName; color: string; t: SharedValue<number>; phase: number; style: object }) {
+  const c = useColors();
+  const bob = useAnimatedStyle(() => ({ transform: [{ translateY: Math.sin((t.get() + phase) * Math.PI * 2) * 5 }] }));
+  return (
+    <Animated.View style={[{ position: 'absolute', zIndex: 3, width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: color, borderWidth: 3, borderColor: c.background }, style, bob]}>
+      <Icon name={icon} size={13} color="#FFFFFF" />
+    </Animated.View>
+  );
+}
+
+function WayTile({ icon, colors, title, body, onPress }: { icon: IconName; colors: readonly [string, string]; title: string; body: string; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${body}`}
+      style={({ pressed }) => ({ flex: 1, padding: space.md, gap: space.lg, borderRadius: 26, borderCurve: 'continuous', backgroundColor: pressed ? c.surfacePressed : c.surface, transform: [{ scale: pressed ? 0.97 : 1 }] })}
+    >
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <Icon name={icon} size={25} color={c.label} />
+        <Icon name="arrowRight" size={14} color={c.secondaryLabel} />
+      </View>
+      <View style={{ gap: 2 }}>
+        <Text variant="headline" weight="800">
+          {title}
+        </Text>
+        <Text variant="footnote" color="secondaryLabel">
+          {body}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}

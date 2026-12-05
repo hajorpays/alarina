@@ -12,7 +12,7 @@
 
 **Ethnicity/tribe — not collected in the MVP.** Family-expectation questions are used instead (e.g. family involvement in partner choice; openness to inter-cultural marriage).
 
-**Genotype / health data — not collected.** The app shows educational guidance encouraging matched people to discuss genotype early and privately.
+**Genotype — superseded by [ADR 0038](0038-genotype-matching-rule.md):** asked, separately consented, never shown, used only as a hidden matching rule. Other health data is still not collected.
 
 **Lifestyle** (children, smoking, drinking, relocation) is collected as ordinary preferences; any may be marked as a deal-breaker (hard filter).
 

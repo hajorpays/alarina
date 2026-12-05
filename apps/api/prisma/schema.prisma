@@ -35,25 +35,138 @@ enum Role {
 /// An account. Holds no matchmaking data: participant profiles, preferences and
 /// verification records live in separate tables (CLAUDE.md §8 invariants 1–3).
 model User {
-  id             String     @id @default(uuid()) @db.Uuid
+  id                   String     @id @default(uuid()) @db.Uuid
+  /// An account signs in with a phone, an email, or both; at least one is always set
+  /// (CHECK users_has_contact). ADR 0023.
   /// HMAC-SHA256 of the normalised E.164 phone (keyed lookup; never reversible).
-  phoneHash      String     @unique @map("phone_hash")
+  phoneHash            String?    @unique @map("phone_hash")
   /// AES-256-GCM ciphertext of the E.164 phone number.
-  phoneEncrypted String     @map("phone_encrypted")
-  phoneVerifiedAt DateTime? @map("phone_verified_at") @db.Timestamptz(3)
-  preferredName  String?    @map("preferred_name") @db.VarChar(60)
-  status         UserStatus @default(ACTIVE)
+  phoneEncrypted       String?    @map("phone_encrypted")
+  phoneVerifiedAt      DateTime?  @map("phone_verified_at") @db.Timestamptz(3)
+  /// HMAC-SHA256 of the lower-cased email address.
+  emailHash            String?    @unique @map("email_hash")
+  /// AES-256-GCM ciphertext of the lower-cased email address.
+  emailEncrypted       String?    @map("email_encrypted")
+  emailVerifiedAt      DateTime?  @map("email_verified_at") @db.Timestamptz(3)
+  preferredName        String?    @map("preferred_name") @db.VarChar(60)
+  status               UserStatus @default(ACTIVE)
+  /// Removed from matching by a safety reviewer (ADR 0016). Other features keep working.
+  matchingRestrictedAt DateTime?  @map("matching_restricted_at") @db.Timestamptz(3)
+  /// Account deleted by its owner: personal data removed, tombstone purged later (ADR 0016).
+  deletedAt            DateTime?  @map("deleted_at") @db.Timestamptz(3)
   /// Self-declared 18+ confirmation at registration (ADR 0007).
-  ageConfirmedAt DateTime?  @map("age_confirmed_at") @db.Timestamptz(3)
-  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ageConfirmedAt       DateTime?  @map("age_confirmed_at") @db.Timestamptz(3)
+  /// argon2id hash of the password (ADR 0029). Null for accounts that never set one.
+  passwordHash         String?    @map("password_hash")
+  passwordSetAt        DateTime?  @map("password_set_at") @db.Timestamptz(3)
+  /// Consecutive wrong passwords; sign-in pauses at the limit until `passwordLockedUntil`.
+  failedPasswordCount  Int        @default(0) @map("failed_password_count")
+  passwordLockedUntil  DateTime?  @map("password_locked_until") @db.Timestamptz(3)
+  /// HMAC of the Google account id ("sub") once linked (ADR 0029). Never the raw id.
+  googleSubHash        String?    @unique @map("google_sub_hash")
+  /// HMAC of the Apple account id ("sub") once linked (ADR 0035). Never the raw id.
+  appleSubHash         String?    @unique @map("apple_sub_hash")
+  /// Guest matchmaker (ADR 0030): confirmed this email to nominate a friend without creating an
+  /// account. Never signs in and has no profile. Cleared when they create a full account.
+  guestAt              DateTime?  @map("guest_at") @db.Timestamptz(3)
+  createdAt            DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  roles    UserRole[]      @relation("UserRoles")
-  granted  UserRole[]      @relation("RoleGrants")
-  sessions Session[]
-  consents ConsentRecord[]
+  roles               UserRole[]                @relation("UserRoles")
+  granted             UserRole[]                @relation("RoleGrants")
+  sessions            Session[]
+  pushDevices         PushDevice[]
+  consents            ConsentRecord[]
+  nominations         Nomination[]              @relation("Nominator")
+  acceptedInvitations Invitation[]              @relation("AcceptedBy")
+  participantProfile  ParticipantProfile?
+  trustedMatchmakers  TrustedCircleMember[]     @relation("TrustGiver")
+  trustedBy           TrustedCircleMember[]     @relation("TrustHolder")
+  trustInvites        TrustInvite[]             @relation("TrustInviter")
+  trustInvitesUsed    TrustInvite[]             @relation("TrustInviteAcceptor")
+  verifications       VerificationRecord[]      @relation("Verified")
+  verificationReviews VerificationRecord[]      @relation("VerificationReviewer")
+  recommendationsGot  Recommendation[]          @relation("Recommended")
+  recommendationsGave Recommendation[]          @relation("Recommender")
+  candidatesA         MatchCandidate[]          @relation("CandidateA")
+  candidatesB         MatchCandidate[]          @relation("CandidateB")
+  introductionParties IntroductionParty[]
+  facilitations       IntroductionFacilitator[]
+  referralsSent       NetworkReferral[]         @relation("Referrer")
+  referralsReceived   NetworkReferral[]         @relation("ReferralRecipient")
+  referralsAbout      NetworkReferral[]         @relation("ReferralSubject")
+  blocksMade          Block[]                   @relation("Blocker")
+  blocksReceived      Block[]                   @relation("Blocked")
+  conversations       ConversationMember[]
+  checkInInvites      CheckInInvite[]
+  messagesSent        Message[]
+  reportsFiled        Report[]                  @relation("Reporter")
+  reportsAgainst      Report[]                  @relation("Reported")
+  safetyIncidents     SafetyIncident[]          @relation("IncidentSubject")
+  safetyDecisions     SafetyIncident[]          @relation("IncidentReviewer")
+  privacyRequests     PrivacyRequest[]          @relation("PrivacyRequester")
+  privacyHandled      PrivacyRequest[]          @relation("PrivacyHandler")
+  notifications       Notification[]
+  notificationPrefs   NotificationPreference?
+  appeals             SafetyAppeal[]            @relation("Appellant")
+  appealsDecided      SafetyAppeal[]            @relation("AppealReviewer")
+  feedback            Feedback[]
+  circles             Circle[]                  @relation("CircleOwner")
+  circleMemberships   CircleMember[]
+  circlePasses        CirclePass[]              @relation("PassHolder")
+  interestsSent       Interest[]                @relation("InterestFrom")
+  interestsReceived   Interest[]                @relation("InterestTo")
+  spotlights          Spotlight[]               @relation("SpotlightSeeker")
+  circleLinks         CircleLink[]
+  /// A short private code a person can share to be added as a friend (ADR 0032). Never searchable.
+  friendCode          String?                   @unique @map("friend_code") @db.VarChar(16)
+  /// Friends can see my photos and basics: name, age, area, bio, interests (ADR 0032). Never
+  /// what I'm looking for. Off unless I turn it on.
+  shareWithFriends    Boolean                   @default(false) @map("share_with_friends")
+  friendshipsLow      Friendship[]              @relation("FriendLow")
+  friendshipsHigh     Friendship[]              @relation("FriendHigh")
+  friendshipsAsked    Friendship[]              @relation("FriendAsker")
+  broughtIntoCircles  CircleMember[]            @relation("CircleBroughtBy")
+  circleVisits        CircleVisitRequest[]      @relation("VisitSeeker")
 
   @@map("users")
+}
+
+enum FriendshipStatus {
+  /// One person asked; the other hasn't answered. Declining deletes the row (nobody is told).
+  PENDING
+  ACCEPTED
+}
+
+enum FriendshipSource {
+  /// One invited the other to Alárinà and the newcomer let them know they joined.
+  INVITE
+  /// A request by friend code or from a shared circle, accepted by the other person.
+  REQUEST
+  /// Carried over from the first circles model (recommender and member).
+  CIRCLE
+}
+
+/// Two people who both agreed they know each other (ADR 0032). Stored once per pair, with the
+/// lower user id first.
+model Friendship {
+  id         String           @id @default(uuid()) @db.Uuid
+  lowId      String           @map("low_id") @db.Uuid
+  highId     String           @map("high_id") @db.Uuid
+  askedById  String           @map("asked_by_id") @db.Uuid
+  status     FriendshipStatus @default(PENDING)
+  source     FriendshipSource
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  acceptedAt DateTime?        @map("accepted_at") @db.Timestamptz(3)
+
+  low   User @relation("FriendLow", fields: [lowId], references: [id], onDelete: Cascade)
+  high  User @relation("FriendHigh", fields: [highId], references: [id], onDelete: Cascade)
+  asker User @relation("FriendAsker", fields: [askedById], references: [id], onDelete: Cascade)
+
+  @@unique([lowId, highId])
+  @@index([highId, status])
+  @@index([lowId, status])
+  @@map("friendships")
 }
 
 model UserRole {
@@ -72,23 +185,49 @@ model UserRole {
 
 enum OtpPurpose {
   SIGN_IN
+  /// Confirms a guest matchmaker's email before a no-account nomination (ADR 0030).
+  GUEST_ACTION
 }
 
 /// One-time-code challenge. The code is stored only as an HMAC (ADR 0011).
 /// Not linked to a user so that requesting a code reveals nothing about account existence.
-model OtpChallenge {
-  id          String     @id @default(uuid()) @db.Uuid
-  phoneHash   String     @map("phone_hash")
-  purpose     OtpPurpose
-  codeHash    String     @map("code_hash")
-  attempts    Int        @default(0)
-  expiresAt   DateTime   @map("expires_at") @db.Timestamptz(3)
-  consumedAt  DateTime?  @map("consumed_at") @db.Timestamptz(3)
-  /// Set when superseded by a newer challenge or locked after too many attempts.
-  invalidatedAt DateTime? @map("invalidated_at") @db.Timestamptz(3)
-  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+/// Which account provider a social sign-in came from (ADR 0029, 0035).
+enum SocialProvider {
+  GOOGLE
+  APPLE
+}
 
-  @@index([phoneHash, createdAt])
+/// A Google or Apple sign-in for a new account, waiting for the person's own consent (18+, Terms
+/// and Privacy). Referenced by a random token; only its hash is stored. Expires after minutes and
+/// is deleted on use (ADR 0029, 0035). `google_sub_hash` holds the provider's account-id hash.
+model PendingGoogleSignIn {
+  id             String         @id @default(uuid()) @db.Uuid
+  tokenHash      String         @unique @map("token_hash")
+  provider       SocialProvider @default(GOOGLE)
+  googleSubHash  String         @map("google_sub_hash")
+  emailHash      String         @map("email_hash")
+  emailEncrypted String         @map("email_encrypted")
+  expiresAt      DateTime       @map("expires_at") @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("pending_google_sign_ins")
+}
+
+model OtpChallenge {
+  id            String     @id @default(uuid()) @db.Uuid
+  /// Keyed HMAC of the phone or email the code was sent to (ADR 0023).
+  contactHash   String     @map("contact_hash")
+  purpose       OtpPurpose
+  codeHash      String     @map("code_hash")
+  attempts      Int        @default(0)
+  expiresAt     DateTime   @map("expires_at") @db.Timestamptz(3)
+  consumedAt    DateTime?  @map("consumed_at") @db.Timestamptz(3)
+  /// Set when superseded by a newer challenge or locked after too many attempts.
+  invalidatedAt DateTime?  @map("invalidated_at") @db.Timestamptz(3)
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([contactHash, createdAt])
   @@index([expiresAt])
   @@map("otp_challenges")
 }
@@ -105,10 +244,37 @@ model Session {
   revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
   revokedReason String?   @map("revoked_reason") @db.VarChar(40)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushDevices PushDevice[]
 
   @@index([userId])
   @@map("sessions")
+}
+
+enum PushPlatform {
+  IOS
+  ANDROID
+}
+
+/// A phone that may receive discreet push nudges (ADR 0026). Tied to the session that registered
+/// it, so signing out (or the session expiring) stops pushes to that phone.
+model PushDevice {
+  id             String       @id @default(uuid()) @db.Uuid
+  userId         String       @map("user_id") @db.Uuid
+  sessionId      String       @map("session_id") @db.Uuid
+  /// SHA-256 of the push token, for de-duplication; the token itself is stored encrypted.
+  tokenHash      String       @unique @map("token_hash")
+  tokenEncrypted String       @map("token_encrypted")
+  platform       PushPlatform
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([sessionId])
+  @@map("push_devices")
 }
 
 // ─── Consent ────────────────────────────────────────────────────────────────
@@ -119,12 +285,16 @@ enum ConsentType {
   PLATFORM_DISCOVERY
   PREFERENCE_PROCESSING
   SENSITIVE_DATA_FAITH
+  /// Genotype, used only as a matching rule and never shown to anyone (ADR 0038).
+  SENSITIVE_DATA_GENOTYPE
   IDENTITY_VERIFICATION
   PROFILE_PHOTO_DISCLOSURE
   RECOMMENDATION_DISCLOSURE
   INTRODUCTION_DISCLOSURE
   MESSAGING
   MARKETING_COMMUNICATIONS
+  /// A guest matchmaker's agreement to the Terms and Privacy Notice for a nomination (ADR 0030).
+  GUEST_MATCHMAKER
 }
 
 enum ConsentStatus {
@@ -137,6 +307,8 @@ enum ConsentSource {
   WEB_ONBOARDING
   WEB_SETTINGS
   INVITATION_ACCEPTANCE
+  GUEST_NOMINATION
+  GUEST_RECOMMENDATION
 }
 
 /// Granular, versioned consent ledger (CLAUDE.md §6.3). A new row is written for every
@@ -191,4 +363,1394 @@ model FeatureFlag {
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("feature_flags")
+}
+
+// ─── Nominations & invitations (Phase 2, ADRs 0009 and 0012) ────────────────
+
+enum NomineeRelationship {
+  FRIEND
+  FAMILY
+  COLLEAGUE
+  CLASSMATE
+  FAITH_COMMUNITY
+  NEIGHBOUR
+  OTHER
+}
+
+enum AcquaintanceDuration {
+  LESS_THAN_1_YEAR
+  ONE_TO_3_YEARS
+  THREE_TO_10_YEARS
+  MORE_THAN_10_YEARS
+}
+
+enum InvitationChannel {
+  WHATSAPP_LINK
+  SMS
+  /// Sent by the platform to the nominee's inbox (ADR 0022). The contact is an email address.
+  EMAIL
+  /// A link the nominator shares themselves, e.g. on WhatsApp (ADR 0045). No contact is stored:
+  /// whoever opens it signs up with their own email, and the link then closes.
+  LINK
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  WITHDRAWN
+}
+
+/// A matchmaker's nomination of a friend. Never an account or participant profile.
+/// Nominee fields are application-encrypted; they are redacted on the retention schedule (ADR 0012).
+model Nomination {
+  id                   String                @id @default(uuid()) @db.Uuid
+  nominatorId          String                @map("nominator_id") @db.Uuid
+  /// Keyed HMAC of the nominee's E.164 phone, or lower-cased email for EMAIL invitations;
+  /// used for limits, duplicates and suppression.
+  contactHash          String                @map("contact_hash")
+  nomineeNameEncrypted String?               @map("nominee_name_encrypted")
+  /// E.164 phone, or email address when the invitation channel is EMAIL.
+  contactEncrypted     String?               @map("contact_encrypted")
+  messageEncrypted     String?               @map("message_encrypted")
+  relationship         NomineeRelationship
+  acquaintance         AcquaintanceDuration?
+  /// The nominator chose not to be named to the nominee (EMAIL/SMS only: a WhatsApp message comes
+  /// from their own number). Staff still see the nominator for abuse handling.
+  hideNominator        Boolean               @default(false) @map("hide_nominator")
+  /// SHA-256 of the private link a guest matchmaker uses to check on or withdraw this
+  /// nomination (ADR 0030). Null for nominations made from an account.
+  guestManageTokenHash String?               @unique @map("guest_manage_token_hash")
+  /// An email invite into this circle from its coordinator (ADR 0037). The invitee always says yes
+  /// in the app first; the coordinator never learns whether the address already had an account.
+  circleId             String?               @map("circle_id") @db.Uuid
+  redactedAt           DateTime?             @map("redacted_at") @db.Timestamptz(3)
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  nominator  User                @relation("Nominator", fields: [nominatorId], references: [id], onDelete: Cascade)
+  circle     Circle?             @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  invitation Invitation?
+  proposed   IntroductionParty[]
+
+  @@index([nominatorId, createdAt])
+  @@index([contactHash, createdAt])
+  @@index([circleId])
+  @@map("nominations")
+}
+
+model Invitation {
+  id                       String            @id @default(uuid()) @db.Uuid
+  nominationId             String            @unique @map("nomination_id") @db.Uuid
+  channel                  InvitationChannel
+  status                   InvitationStatus  @default(PENDING)
+  /// SHA-256 of the current token. Null until an SMS job generates the first token.
+  tokenHash                String?           @unique @map("token_hash")
+  expiresAt                DateTime          @map("expires_at") @db.Timestamptz(3)
+  sendCount                Int               @default(0) @map("send_count")
+  lastSentAt               DateTime?         @map("last_sent_at") @db.Timestamptz(3)
+  firstViewedAt            DateTime?         @map("first_viewed_at") @db.Timestamptz(3)
+  respondedAt              DateTime?         @map("responded_at") @db.Timestamptz(3)
+  closedAt                 DateTime?         @map("closed_at") @db.Timestamptz(3)
+  acceptedUserId           String?           @map("accepted_user_id") @db.Uuid
+  /// The nominee's own opt-in to let the nominator know they joined (default off).
+  shareJoinedWithNominator Boolean           @default(false) @map("share_joined_with_nominator")
+  createdAt                DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  nomination   Nomination @relation(fields: [nominationId], references: [id], onDelete: Cascade)
+  acceptedUser User?      @relation("AcceptedBy", fields: [acceptedUserId], references: [id], onDelete: SetNull)
+
+  @@index([status, expiresAt])
+  @@index([status, closedAt])
+  @@map("invitations")
+}
+
+enum SuppressionReason {
+  NOMINEE_OPT_OUT
+}
+
+/// Permanent "don't contact me again" list. Holds only a keyed hash, never the contact itself.
+model ContactSuppression {
+  contactHash String            @id @map("contact_hash")
+  reason      SuppressionReason
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("contact_suppressions")
+}
+
+// ─── Private participation (Phase 3, ADRs 0002–0005, 0007, 0013) ────────────
+
+enum ParticipantStatus {
+  ONBOARDING
+  ACTIVE
+  WITHDRAWN
+}
+
+/// 36 states + FCT (ADR 0021).
+enum NigerianState {
+  ABIA
+  ADAMAWA
+  AKWA_IBOM
+  ANAMBRA
+  BAUCHI
+  BAYELSA
+  BENUE
+  BORNO
+  CROSS_RIVER
+  DELTA
+  EBONYI
+  EDO
+  EKITI
+  ENUGU
+  FCT
+  GOMBE
+  IMO
+  JIGAWA
+  KADUNA
+  KANO
+  KATSINA
+  KEBBI
+  KOGI
+  KWARA
+  LAGOS
+  NASARAWA
+  NIGER
+  OGUN
+  ONDO
+  OSUN
+  OYO
+  PLATEAU
+  RIVERS
+  SOKOTO
+  TARABA
+  YOBE
+  ZAMFARA
+}
+
+/// A person's own, consented matchmaking record. Separate from `users` (invariants 1–2): it exists
+/// only after the owner grants MATCHMAKING_PARTICIPATION and PREFERENCE_PROCESSING, and becomes
+/// ACTIVE only through the owner's own activation.
+model ParticipantProfile {
+  userId                 String            @id @map("user_id") @db.Uuid
+  status                 ParticipantStatus @default(ONBOARDING)
+  /// AES-256-GCM ciphertext of YYYY-MM-DD.
+  dateOfBirthEncrypted   String?           @map("date_of_birth_encrypted")
+  state                  NigerianState?
+  /// Optional broad city/area inside `state`; a `CITIES` key from @alarina/shared, validated by the API.
+  area                   String?
+  /// Sensitive (ADR 0002): encrypted; never returned to anyone but the owner.
+  genderEncrypted        String?           @map("gender_encrypted")
+  seekingGenderEncrypted String?           @map("seeking_gender_encrypted")
+  /// A short "about me" (ADR 0031). Shown on circle cards and to matches only.
+  bio                    String?           @db.VarChar(300)
+  startedAt              DateTime          @default(now()) @map("started_at") @db.Timestamptz(3)
+  activatedAt            DateTime?         @map("activated_at") @db.Timestamptz(3)
+  withdrawnAt            DateTime?         @map("withdrawn_at") @db.Timestamptz(3)
+  updatedAt              DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user        User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  intention   RelationshipIntention?
+  preferences ParticipantPreferences?
+  disclosure  DisclosurePermission[]
+  photos      ProfilePhoto[]
+  pool        MatchmakingPoolSetting?
+
+  @@index([status])
+  @@map("participant_profiles")
+}
+
+enum IntentionType {
+  MARRIAGE_ORIENTED
+  SERIOUS_RELATIONSHIP
+  OPEN_TO_EXPLORING
+}
+
+enum MarriageTimeline {
+  WITHIN_1_2_YEARS
+  WITHIN_2_4_YEARS
+  NO_FIXED_TIMELINE
+  UNSURE_ABOUT_MARRIAGE
+}
+
+/// The participant's own explicit, updateable intention (ADR 0003). Never inferred.
+model RelationshipIntention {
+  userId           String            @id @map("user_id") @db.Uuid
+  intention        IntentionType
+  openToMarriage   Boolean           @default(false) @map("open_to_marriage")
+  openToSerious    Boolean           @default(false) @map("open_to_serious")
+  marriageTimeline MarriageTimeline? @map("marriage_timeline")
+  /// Personal confirmation of current availability and willingness to meet (CLAUDE.md §6.5 C).
+  availableToMeet  Boolean           @map("available_to_meet")
+  confirmedAt      DateTime          @map("confirmed_at") @db.Timestamptz(3)
+
+  profile ParticipantProfile @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@map("relationship_intentions")
+}
+
+enum WantsChildren {
+  YES
+  NO
+  UNSURE
+}
+
+enum Smoking {
+  NEVER
+  SOMETIMES
+  REGULARLY
+}
+
+enum Drinking {
+  NEVER
+  SOCIALLY
+  REGULARLY
+}
+
+enum Relocation {
+  OPEN
+  MAYBE
+  NO
+}
+
+enum FamilyInvolvement {
+  CLOSE
+  SOME
+  INDEPENDENT
+}
+
+enum Intercultural {
+  YES
+  OPEN_TO_DISCUSS
+  NOT_SURE
+}
+
+enum DealBreaker {
+  PARTNER_SMOKES
+  PARTNER_DRINKS_REGULARLY
+  PARTNER_HAS_CHILDREN
+  PARTNER_WANTS_CHILDREN
+  PARTNER_DOES_NOT_WANT_CHILDREN
+}
+
+/// Voluntary matching preferences (CLAUDE.md §6.5 D). Faith columns are encrypted and only
+/// populated while SENSITIVE_DATA_FAITH consent is active (ADR 0004).
+model ParticipantPreferences {
+  userId                   String             @id @map("user_id") @db.Uuid
+  ageMin                   Int?               @map("age_min")
+  ageMax                   Int?               @map("age_max")
+  /// Empty = anywhere in Nigeria.
+  partnerStates            NigerianState[]    @map("partner_states")
+  /// Optional `CITIES` keys; each narrows only its own state.
+  partnerAreas             String[]           @map("partner_areas")
+  hasChildren              Boolean?           @map("has_children")
+  wantsChildren            WantsChildren?     @map("wants_children")
+  smoking                  Smoking?
+  drinking                 Drinking?
+  relocation               Relocation?
+  familyInvolvement        FamilyInvolvement? @map("family_involvement")
+  intercultural            Intercultural?
+  dealBreakers             DealBreaker[]      @map("deal_breakers")
+  /// Keys from the shared INTERESTS list (validated by the API).
+  interests                String[]
+  faithEncrypted           String?            @map("faith_encrypted")
+  faithImportanceEncrypted String?            @map("faith_importance_encrypted")
+  /// Encrypted genotype (ADR 0038); set only while SENSITIVE_DATA_GENOTYPE consent is active.
+  genotypeEncrypted        String?            @map("genotype_encrypted")
+  updatedAt                DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  profile ParticipantProfile @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@map("participant_preferences")
+}
+
+enum DisclosureField {
+  AGE
+  AREA
+  INTERESTS
+  LIFESTYLE
+  FAITH
+  RECOMMENDATIONS
+  PHOTO
+}
+
+enum DisclosureLevel {
+  PREVIEW
+  AFTER_MUTUAL
+  HIDDEN
+}
+
+/// A participant's own photos (ADR 0027; ADR 0031: up to six, `position` 0 is the main one). Each
+/// JPEG is re-checked, stripped of metadata (EXIF/GPS) and stored AES-256-GCM encrypted; it is never
+/// served by URL, only through authorised routes (PhotosService.canView). Deleted with the profile.
+model ProfilePhoto {
+  userId        String   @map("user_id") @db.Uuid
+  position      Int      @default(0)
+  dataEncrypted String   @map("data_encrypted")
+  width         Int
+  height        Int
+  sizeBytes     Int      @map("size_bytes")
+  /// Shown in Discover. The main photo always is; up to DISCOVER_PHOTOS in all (ADR 0031).
+  discover      Boolean  @default(false)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  profile ParticipantProfile @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@id([userId, position])
+  @@map("profile_photos")
+}
+
+/// Field-level, stage-level disclosure permissions (CLAUDE.md §6.3, ADR 0005).
+model DisclosurePermission {
+  userId    String          @map("user_id") @db.Uuid
+  field     DisclosureField
+  level     DisclosureLevel
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  profile ParticipantProfile @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@id([userId, field])
+  @@map("disclosure_permissions")
+}
+
+enum PoolStatus {
+  OPTED_IN
+  PAUSED
+  OPTED_OUT
+}
+
+/// Explicit, revocable opt-in to platform-wide candidate discovery (CLAUDE.md §6.8, invariant 9).
+/// OPTED_IN is necessary but not sufficient: the profile must be ACTIVE and identity VERIFIED.
+model MatchmakingPoolSetting {
+  userId      String     @id @map("user_id") @db.Uuid
+  status      PoolStatus @default(OPTED_OUT)
+  pausedUntil DateTime?  @map("paused_until") @db.Timestamptz(3)
+  changedAt   DateTime   @default(now()) @map("changed_at") @db.Timestamptz(3)
+
+  profile ParticipantProfile @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([status])
+  @@map("matchmaking_pool_settings")
+}
+
+enum TrustPermission {
+  RECOMMENDER
+  MATCHMAKER
+  TRUSTED_MATCHMAKER
+}
+
+enum TrustStatus {
+  ACTIVE
+  REVOKED
+}
+
+/// A participant's grant of a permission level to a matchmaker (CLAUDE.md §6.7).
+/// Grants never include access to preferences, conversations or introduction decisions.
+model TrustedCircleMember {
+  id            String          @id @default(uuid()) @db.Uuid
+  participantId String          @map("participant_id") @db.Uuid
+  matchmakerId  String          @map("matchmaker_id") @db.Uuid
+  permission    TrustPermission
+  status        TrustStatus     @default(ACTIVE)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  revokedAt     DateTime?       @map("revoked_at") @db.Timestamptz(3)
+
+  participant User @relation("TrustGiver", fields: [participantId], references: [id], onDelete: Cascade)
+  matchmaker  User @relation("TrustHolder", fields: [matchmakerId], references: [id], onDelete: Cascade)
+
+  @@unique([participantId, matchmakerId])
+  @@index([matchmakerId, status])
+  @@map("trusted_circle")
+}
+
+/// A shareable, single-use link a participant sends to a matchmaker they want to trust.
+/// Links (not phone look-ups) keep account existence private (ADR 0013).
+model TrustInvite {
+  id            String          @id @default(uuid()) @db.Uuid
+  participantId String          @map("participant_id") @db.Uuid
+  permission    TrustPermission
+  tokenHash     String          @unique @map("token_hash")
+  expiresAt     DateTime        @map("expires_at") @db.Timestamptz(3)
+  acceptedAt    DateTime?       @map("accepted_at") @db.Timestamptz(3)
+  acceptedById  String?         @map("accepted_by_id") @db.Uuid
+  revokedAt     DateTime?       @map("revoked_at") @db.Timestamptz(3)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  participant User  @relation("TrustInviter", fields: [participantId], references: [id], onDelete: Cascade)
+  acceptedBy  User? @relation("TrustInviteAcceptor", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  @@index([participantId, createdAt])
+  @@map("trust_invites")
+}
+
+// ─── Trust framework (Phase 4, ADRs 0007, 0008, 0014) ───────────────────────
+
+enum VerificationProvider {
+  MOCK
+  SMILE_ID
+}
+
+/// NOT_STARTED is the absence of a record, so it is not stored.
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  FAILED
+  EXPIRED
+  REQUIRES_REVIEW
+}
+
+enum VerificationReviewReason {
+  DOB_MISMATCH
+  PROVIDER_INCONCLUSIVE
+  DUPLICATE_IDENTITY
+  UNDER_18_ON_DOCUMENT
+}
+
+enum VerificationDecision {
+  APPROVED
+  REJECTED
+}
+
+/// One identity-verification attempt (CLAUDE.md §6.5 A, invariant 3). Holds the result and the
+/// provider reference only: no NIN, document image, selfie or provider date of birth is stored.
+model VerificationRecord {
+  id             String                    @id @default(uuid()) @db.Uuid
+  userId         String                    @map("user_id") @db.Uuid
+  provider       VerificationProvider
+  providerRef    String                    @unique @map("provider_ref") @db.VarChar(120)
+  status         VerificationStatus        @default(PENDING)
+  /// Live selfie matched the identity record.
+  selfieVerified Boolean                   @default(false) @map("selfie_verified")
+  /// Whether the provider's date of birth equalled the self-declared one (the date itself is discarded).
+  dobMatches     Boolean?                  @map("dob_matches")
+  /// Keyed HMAC of provider + document number, for duplicate-account detection. Never reversible.
+  identityHash   String?                   @map("identity_hash")
+  resultCode     String?                   @map("result_code") @db.VarChar(40)
+  reviewReason   VerificationReviewReason? @map("review_reason")
+  decision       VerificationDecision?
+  decisionReason String?                   @map("decision_reason") @db.VarChar(40)
+  reviewedById   String?                   @map("reviewed_by_id") @db.Uuid
+  reviewedAt     DateTime?                 @map("reviewed_at") @db.Timestamptz(3)
+  startedAt      DateTime                  @default(now()) @map("started_at") @db.Timestamptz(3)
+  completedAt    DateTime?                 @map("completed_at") @db.Timestamptz(3)
+  /// VERIFIED: end of validity. PENDING: when the attempt is abandoned.
+  expiresAt      DateTime                  @map("expires_at") @db.Timestamptz(3)
+
+  user       User  @relation("Verified", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation("VerificationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, startedAt])
+  @@index([status, startedAt])
+  @@index([identityHash])
+  @@map("verification_records")
+}
+
+enum RecommendationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REVOKED
+}
+
+/// A friend's personal recommendation (CLAUDE.md §6.5 B, invariant 4). Separate from verification.
+/// Attached to the participant's record only once they accept it.
+model Recommendation {
+  id                   String                @id @default(uuid()) @db.Uuid
+  participantId        String                @map("participant_id") @db.Uuid
+  recommenderId        String                @map("recommender_id") @db.Uuid
+  relationship         NomineeRelationship
+  acquaintance         AcquaintanceDuration?
+  /// AES-256-GCM. Deleted when the recommendation is declined or withdrawn.
+  noteEncrypted        String?               @map("note_encrypted")
+  /// The participant's choice to show the note after mutual approval (never the author's name).
+  shareNote            Boolean               @default(false) @map("share_note")
+  /// The recommender chose not to be named to the person they recommended. Staff still see them.
+  hideRecommender      Boolean               @default(false) @map("hide_recommender")
+  /// SHA-256 of the private link a guest recommender uses to withdraw it (ADR 0030).
+  guestManageTokenHash String?               @unique @map("guest_manage_token_hash")
+  status               RecommendationStatus  @default(PENDING)
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  respondedAt          DateTime?             @map("responded_at") @db.Timestamptz(3)
+  revokedAt            DateTime?             @map("revoked_at") @db.Timestamptz(3)
+  updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  participant User @relation("Recommended", fields: [participantId], references: [id], onDelete: Cascade)
+  recommender User @relation("Recommender", fields: [recommenderId], references: [id], onDelete: Cascade)
+
+  @@unique([participantId, recommenderId])
+  @@index([recommenderId])
+  @@index([participantId, status])
+  @@map("recommendations")
+}
+
+// ─── Matching & introductions (Phase 5, ADRs 0003, 0005, 0006, 0015) ────────
+
+/// Stage 0: a private, engine-generated candidate pair (CLAUDE.md §6.8). Nobody is notified.
+/// Holds the engine version, an eligibility snapshot (rule results only — no answers) and the
+/// explainable score; match_scores from CLAUDE.md §8 is folded in here (ADR 0015).
+model MatchCandidate {
+  id            String   @id @default(uuid()) @db.Uuid
+  userAId       String   @map("user_a_id") @db.Uuid
+  userBId       String   @map("user_b_id") @db.Uuid
+  engineVersion String   @map("engine_version") @db.VarChar(40)
+  score         Float
+  dimensions    Json
+  /// Tagged reasons; filtered per viewer by disclosure settings before display.
+  reasons       Json
+  eligibility   Json
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  userA    User                  @relation("CandidateA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB    User                  @relation("CandidateB", fields: [userBId], references: [id], onDelete: Cascade)
+  proposal IntroductionProposal?
+
+  @@index([userAId])
+  @@index([userBId])
+  @@map("match_candidates")
+}
+
+enum ProposalType {
+  DIRECT_INTRODUCTION
+  NETWORK_REFERRAL
+  MULTI_PARTY_INTRODUCTION
+  PLATFORM_DISCOVERED
+  PARTICIPANT_REQUESTED
+  /// Both people said "Interested" inside a recommender's circle (ADR 0031).
+  CIRCLE_MATCH
+  /// Both said "Interested" while browsing open singles (ADR 0034).
+  OPEN_MATCH
+}
+
+enum ProposalStatus {
+  QUEUED
+  AWAITING_RESPONSES
+  CONFIRMED
+  DECLINED
+  EXPIRED
+  CANCELLED
+  BLOCKED
+  WITHDRAWN
+}
+
+/// An introduction proposal (CLAUDE.md §6.9). QUEUED until both people are eligible, then each is
+/// asked independently; CONFIRMED only after both approve and every check is re-run.
+model IntroductionProposal {
+  id             String         @id @default(uuid()) @db.Uuid
+  type           ProposalType
+  status         ProposalStatus @default(QUEUED)
+  /// Order-independent "<userId>:<userId>", set once both people are known (duplicate/history checks).
+  pairKey        String?        @map("pair_key") @db.VarChar(80)
+  candidateId    String?        @unique @map("candidate_id") @db.Uuid
+  engineVersion  String?        @map("engine_version") @db.VarChar(40)
+  /// Tagged reasons computed when the proposal is activated.
+  reasons        Json?
+  /// The suggesting matchmaker's note (AES-256-GCM), shown to both people.
+  noteEncrypted  String?        @map("note_encrypted")
+  /// The initiating matchmaker chose to let both people see their name.
+  initiatorNamed Boolean        @default(false) @map("initiator_named")
+  referralId     String?        @unique @map("referral_id") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// QUEUED: give up after this. AWAITING_RESPONSES: the response window.
+  expiresAt      DateTime       @map("expires_at") @db.Timestamptz(3)
+  activatedAt    DateTime?      @map("activated_at") @db.Timestamptz(3)
+  confirmedAt    DateTime?      @map("confirmed_at") @db.Timestamptz(3)
+  closedAt       DateTime?      @map("closed_at") @db.Timestamptz(3)
+
+  candidate        MatchCandidate?           @relation(fields: [candidateId], references: [id], onDelete: SetNull)
+  referral         NetworkReferral?          @relation(fields: [referralId], references: [id], onDelete: SetNull)
+  parties          IntroductionParty[]
+  checkIns         Conversation[]            @relation("CheckIns")
+  facilitators     IntroductionFacilitator[]
+  disclosureEvents DisclosureEvent[]
+  conversation     Conversation?
+  reports          Report[]
+
+  @@index([status, expiresAt])
+  @@index([pairKey])
+  @@map("introduction_proposals")
+}
+
+enum PartyResponse {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+/// One proposed person, with their own independent response (invariant 5). A party added from a
+/// nomination has no user until the nominee joins.
+model IntroductionParty {
+  id           String        @id @default(uuid()) @db.Uuid
+  proposalId   String        @map("proposal_id") @db.Uuid
+  userId       String?       @map("user_id") @db.Uuid
+  nominationId String?       @map("nomination_id") @db.Uuid
+  /// The matchmaker who put this person forward (names are shown only to them).
+  addedById    String?       @map("added_by_id") @db.Uuid
+  response     PartyResponse @default(PENDING)
+  respondedAt  DateTime?     @map("responded_at") @db.Timestamptz(3)
+
+  proposal   IntroductionProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  user       User?                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nomination Nomination?          @relation(fields: [nominationId], references: [id], onDelete: SetNull)
+
+  @@unique([proposalId, userId])
+  @@index([userId, response])
+  @@map("introduction_parties")
+}
+
+enum FacilitatorRole {
+  INITIATOR
+  REFERRING_MATCHMAKER
+  FACILITATOR
+}
+
+/// Provenance (CLAUDE.md §6.10 D/G). A facilitator row grants no access to anyone's data.
+model IntroductionFacilitator {
+  id         String          @id @default(uuid()) @db.Uuid
+  proposalId String          @map("proposal_id") @db.Uuid
+  userId     String          @map("user_id") @db.Uuid
+  role       FacilitatorRole
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  proposal IntroductionProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  user     User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([proposalId, userId])
+  @@index([userId])
+  @@map("introduction_facilitators")
+}
+
+enum DisclosureStage {
+  PREVIEW
+  MUTUAL
+}
+
+/// Every disclosure of one person's details to another (ADR 0005). Field names only.
+model DisclosureEvent {
+  id         BigInt          @id @default(autoincrement())
+  proposalId String          @map("proposal_id") @db.Uuid
+  viewerId   String          @map("viewer_id") @db.Uuid
+  subjectId  String          @map("subject_id") @db.Uuid
+  stage      DisclosureStage
+  fields     String[]
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  proposal IntroductionProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@unique([proposalId, viewerId, stage])
+  @@map("disclosure_events")
+}
+
+enum ReferralKind {
+  MATCHMAKER_REFERRAL
+  PARTICIPANT_REQUEST
+}
+
+enum ReferralStatus {
+  PENDING
+  EXPLORING
+  SUGGESTED
+  DECLINED
+  REVOKED
+  EXPIRED
+}
+
+/// What a referral asks a circle's coordinator for (ADR 0044).
+enum ReferralAsk {
+  /// Suggest one of their members as a match (an anonymous introduction).
+  MATCH
+  /// Give them a 24-hour visitor pass to browse the circle.
+  PASS
+  /// Invite them to join the circle; they say yes first.
+  JOIN
+}
+
+/// The single referral entity (ADR 0006). MATCHMAKER_REFERRAL: A refers B to matchmaker C through
+/// a single-use link. PARTICIPANT_REQUEST: B asks a trusted matchmaker for help directly.
+/// A referral is never matchmaking consent and grants no access to B's answers.
+model NetworkReferral {
+  id            String         @id @default(uuid()) @db.Uuid
+  kind          ReferralKind
+  referrerId    String         @map("referrer_id") @db.Uuid
+  subjectId     String         @map("subject_id") @db.Uuid
+  recipientId   String?        @map("recipient_id") @db.Uuid
+  parentId      String?        @map("parent_id") @db.Uuid
+  tokenHash     String?        @unique @map("token_hash")
+  noteEncrypted String?        @map("note_encrypted")
+  status        ReferralStatus @default(PENDING)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt     DateTime       @map("expires_at") @db.Timestamptz(3)
+  respondedAt   DateTime?      @map("responded_at") @db.Timestamptz(3)
+  closedAt      DateTime?      @map("closed_at") @db.Timestamptz(3)
+  /// ADR 0044: what is being asked, and of which circle (asks sent straight to a circle).
+  ask           ReferralAsk    @default(MATCH)
+  circleId      String?        @map("circle_id") @db.Uuid
+
+  circle    Circle?               @relation(fields: [circleId], references: [id], onDelete: SetNull)
+  referrer  User                  @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  subject   User                  @relation("ReferralSubject", fields: [subjectId], references: [id], onDelete: Cascade)
+  recipient User?                 @relation("ReferralRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  parent    NetworkReferral?      @relation("ReferralChain", fields: [parentId], references: [id], onDelete: SetNull)
+  children  NetworkReferral[]     @relation("ReferralChain")
+  proposal  IntroductionProposal?
+
+  @@index([referrerId, createdAt])
+  @@index([recipientId, status])
+  @@index([subjectId])
+  @@map("network_referrals")
+}
+
+/// A person's block of another (CLAUDE.md §6.8 hard constraint). Neither is ever proposed to
+/// the other again, and any open introduction between them closes.
+model Block {
+  id         String   @id @default(uuid()) @db.Uuid
+  blockerId  String   @map("blocker_id") @db.Uuid
+  blockedId  String   @map("blocked_id") @db.Uuid
+  proposalId String?  @map("proposal_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  blocker User @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("blocks")
+}
+
+// ─── Communication & safety (Phase 6, ADRs 0010, 0016) ─────────────────────
+
+enum ConversationStatus {
+  OPEN
+  CLOSED
+}
+
+enum ConversationCloseReason {
+  /// Either person blocked the other: hidden for both ("no longer available").
+  BLOCKED
+  /// Either person stepped back from the introduction ("has ended").
+  ENDED
+  /// The other person deleted their account ("has ended").
+  ACCOUNT_DELETED
+  /// A safety reviewer suspended one of them ("no longer available").
+  SAFETY_ACTION
+  /// CHECK_IN only: nobody said yes within 24 hours ("has ended").
+  NO_REPLY
+  /// CHECK_IN only: the matchmaker left, or everyone else did ("has ended").
+  LEFT
+}
+
+/// What a conversation is between (ADR 0036).
+enum ConversationKind {
+  /// Two people who both said yes to an introduction or a circle match.
+  MATCH
+  /// Two mutual friends (ADR 0032). Opens only while they're friends and neither has blocked the other.
+  FRIEND
+  /// A matchmaker checking in on two people they matched (ADR 0043): a group chat that each of the
+  /// pair joins only by saying yes; closes after 24 hours if nobody does.
+  CHECK_IN
+}
+
+/// One private conversation per confirmed introduction (CLAUDE.md §6.11), or between two mutual
+/// friends (ADR 0036). Only its two members can read it: there is no path from a matchmaker,
+/// facilitator or trusted-circle relationship.
+model Conversation {
+  id                String                   @id @default(uuid()) @db.Uuid
+  kind              ConversationKind         @default(MATCH)
+  /// MATCH only.
+  proposalId        String?                  @unique @map("proposal_id") @db.Uuid
+  /// FRIEND only: the pair's key (lower id + ":" + higher id), one chat per pair of friends.
+  friendKey         String?                  @unique @map("friend_key")
+  /// CHECK_IN only: the match it's about. Several over time, one open at a time.
+  checkInProposalId String?                  @map("check_in_proposal_id") @db.Uuid
+  /// CHECK_IN only: closes at this time unless someone has said yes (then cleared).
+  expiresAt         DateTime?                @map("expires_at") @db.Timestamptz(3)
+  status            ConversationStatus       @default(OPEN)
+  closeReason       ConversationCloseReason? @map("close_reason")
+  closedAt          DateTime?                @map("closed_at") @db.Timestamptz(3)
+  lastMessageAt     DateTime?                @map("last_message_at") @db.Timestamptz(3)
+  createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  proposal        IntroductionProposal? @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  checkInProposal IntroductionProposal? @relation("CheckIns", fields: [checkInProposalId], references: [id], onDelete: Cascade)
+  checkInInvites  CheckInInvite[]
+  members         ConversationMember[]
+  messages        Message[]
+  reports         Report[]
+
+  @@index([status, closedAt])
+  @@index([checkInProposalId])
+  @@map("conversations")
+}
+
+enum CheckInInviteStatus {
+  PENDING
+  ACCEPTED
+  /// "Not now". Never shown to anyone (ADR 0043).
+  DECLINED
+}
+
+/// One of the matched pair being asked "Can I check in?" (ADR 0043). Only for a confirmed
+/// introduction; they join the group chat by saying yes. The matchmaker sees who joined, never a no.
+model CheckInInvite {
+  id             String              @id @default(uuid()) @db.Uuid
+  conversationId String              @map("conversation_id") @db.Uuid
+  userId         String              @map("user_id") @db.Uuid
+  status         CheckInInviteStatus @default(PENDING)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  answeredAt     DateTime?           @map("answered_at") @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId, status])
+  @@map("check_in_invites")
+}
+
+model ConversationMember {
+  id             String    @id @default(uuid()) @db.Uuid
+  conversationId String    @map("conversation_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  lastReadAt     DateTime? @map("last_read_at") @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_members")
+}
+
+/// Text only (ADR 0010). Body is AES-256-GCM at the application level on top of database
+/// encryption — not end-to-end encryption, and never described as such.
+model Message {
+  id             String   @id @default(uuid()) @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  senderId       String   @map("sender_id") @db.Uuid
+  bodyEncrypted  String   @map("body_encrypted")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([senderId])
+  @@map("messages")
+}
+
+enum ReportCategory {
+  HARASSMENT
+  INAPPROPRIATE_CONTENT
+  SCAM_OR_FRAUD
+  FAKE_PROFILE
+  UNDERAGE
+  SAFETY_CONCERN
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+}
+
+/// A participant's report about someone they were introduced to. The reported person is never told
+/// who reported them. Evidence is a copy of the recent conversation made at report time, so it
+/// survives the reported person deleting their account; it is kept 12 months (ADR 0010).
+model Report {
+  id                String         @id @default(uuid()) @db.Uuid
+  reporterId        String         @map("reporter_id") @db.Uuid
+  reportedUserId    String         @map("reported_user_id") @db.Uuid
+  proposalId        String?        @map("proposal_id") @db.Uuid
+  conversationId    String?        @map("conversation_id") @db.Uuid
+  category          ReportCategory
+  detailsEncrypted  String?        @map("details_encrypted")
+  /// JSON array of {from: REPORTER|REPORTED, text, sentAt}, AES-256-GCM.
+  evidenceEncrypted String?        @map("evidence_encrypted")
+  evidenceCount     Int            @default(0) @map("evidence_count")
+  status            ReportStatus   @default(OPEN)
+  incidentId        String?        @map("incident_id") @db.Uuid
+  legalHold         Boolean        @default(false) @map("legal_hold")
+  retainUntil       DateTime       @map("retain_until") @db.Timestamptz(3)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  resolvedAt        DateTime?      @map("resolved_at") @db.Timestamptz(3)
+
+  reporter     User                  @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported     User                  @relation("Reported", fields: [reportedUserId], references: [id], onDelete: Cascade)
+  proposal     IntroductionProposal? @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  conversation Conversation?         @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  incident     SafetyIncident?       @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([reportedUserId])
+  @@index([reporterId, createdAt])
+  @@map("reports")
+}
+
+enum SafetyActionType {
+  NO_ACTION
+  MATCHING_RESTRICTED
+  SUSPENDED
+  REINSTATED
+}
+
+/// A reviewer's decision about a person (CLAUDE.md §6.13). Reason-coded; the optional note is
+/// encrypted and never copied into audit logs.
+model SafetyIncident {
+  id            String           @id @default(uuid()) @db.Uuid
+  subjectUserId String           @map("subject_user_id") @db.Uuid
+  action        SafetyActionType
+  reasonCode    String           @map("reason_code") @db.VarChar(40)
+  noteEncrypted String?          @map("note_encrypted")
+  reviewerId    String?          @map("reviewer_id") @db.Uuid
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  subject  User           @relation("IncidentSubject", fields: [subjectUserId], references: [id], onDelete: Cascade)
+  reviewer User?          @relation("IncidentReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  reports  Report[]
+  appeals  SafetyAppeal[]
+
+  @@index([subjectUserId, createdAt])
+  @@map("safety_incidents")
+}
+
+enum PrivacyRequestType {
+  ACCESS
+  CORRECTION
+  OBJECTION
+  DELETION
+}
+
+enum PrivacyRequestStatus {
+  RECEIVED
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+}
+
+/// Data-subject requests (NDPA 2023). Access and deletion are self-serve and recorded here as
+/// completed; correction and objection go to SUPPORT_AGENT.
+model PrivacyRequest {
+  id                String               @id @default(uuid()) @db.Uuid
+  userId            String               @map("user_id") @db.Uuid
+  type              PrivacyRequestType
+  status            PrivacyRequestStatus @default(RECEIVED)
+  detailsEncrypted  String?              @map("details_encrypted")
+  responseEncrypted String?              @map("response_encrypted")
+  handledById       String?              @map("handled_by_id") @db.Uuid
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt       DateTime?            @map("completed_at") @db.Timestamptz(3)
+
+  user      User  @relation("PrivacyRequester", fields: [userId], references: [id], onDelete: Cascade)
+  handledBy User? @relation("PrivacyHandler", fields: [handledById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@map("privacy_requests")
+}
+
+// ─── Notifications (ADR 0019) ──────────────────────────────────────────────
+
+enum NotificationKind {
+  INTRODUCTION_WAITING
+  INTRODUCTION_CONFIRMED
+  NEW_MESSAGE
+  VERIFICATION_UPDATE
+  RECOMMENDATION_WAITING
+  HELP_REQUESTED
+  VERIFICATION_EXPIRING
+  APPEAL_DECIDED
+  INTEREST_RECEIVED
+  CIRCLE_UPDATE
+  /// A matchmaker asked "Can I check in?" (ADR 0043).
+  CHECK_IN_REQUEST
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  SKIPPED
+  FAILED
+}
+
+enum NotificationOutcome {
+  SENT
+  /// A later nudge already covered it (every nudge has the same generic text).
+  COALESCED
+  /// The thing it was about was answered, read, closed or withdrawn first.
+  NOT_RELEVANT
+  /// The person used the app after the event.
+  SEEN
+  OPTED_OUT
+  ACCOUNT_UNAVAILABLE
+  DELIVERY_FAILED
+}
+
+/// Transactional outbox of discreet out-of-app nudges. Written in the same transaction as the event;
+/// a sweep sends due rows. Holds a kind and a reference id only — never names or content.
+model Notification {
+  id          String               @id @default(uuid()) @db.Uuid
+  userId      String               @map("user_id") @db.Uuid
+  kind        NotificationKind
+  /// Id of the proposal, conversation, verification, recommendation or referral it is about.
+  refId       String?              @map("ref_id") @db.Uuid
+  status      NotificationStatus   @default(PENDING)
+  outcome     NotificationOutcome?
+  dueAt       DateTime             @map("due_at") @db.Timestamptz(3)
+  /// Claimed by a sweep until this time (multi-instance safety).
+  lockedUntil DateTime?            @map("locked_until") @db.Timestamptz(3)
+  attempts    Int                  @default(0)
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  sentAt      DateTime?            @map("sent_at") @db.Timestamptz(3)
+  closedAt    DateTime?            @map("closed_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, dueAt])
+  @@index([userId, sentAt])
+  @@index([userId, kind, refId, status])
+  @@map("notifications")
+}
+
+/// Per-person choices for text-message nudges. No row = defaults (all on, quiet hours on).
+model NotificationPreference {
+  userId        String   @id @map("user_id") @db.Uuid
+  introductions Boolean  @default(true)
+  messages      Boolean  @default(true)
+  account       Boolean  @default(true)
+  quietHours    Boolean  @default(true) @map("quiet_hours")
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+// ─── Appeals, feedback (pilot readiness) ───────────────────────────────────
+
+enum AppealStatus {
+  RECEIVED
+  /// The original decision stands.
+  DECISION_KEPT
+  /// The original decision is reversed and the person reinstated.
+  DECISION_REVERSED
+}
+
+/// A member asks for a safety decision about them to be looked at again (ADR 0020). Decided by a
+/// different reviewer from the one who made the decision.
+model SafetyAppeal {
+  id               String       @id @default(uuid()) @db.Uuid
+  userId           String       @map("user_id") @db.Uuid
+  incidentId       String       @map("incident_id") @db.Uuid
+  /// The member's explanation, AES-256-GCM. Purged with report content (ADR 0016).
+  detailsEncrypted String?      @map("details_encrypted")
+  status           AppealStatus @default(RECEIVED)
+  reviewerId       String?      @map("reviewer_id") @db.Uuid
+  decidedAt        DateTime?    @map("decided_at") @db.Timestamptz(3)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user     User           @relation("Appellant", fields: [userId], references: [id], onDelete: Cascade)
+  incident SafetyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  reviewer User?          @relation("AppealReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  /// One appeal per decision.
+  @@unique([incidentId])
+  @@index([status, createdAt])
+  @@map("safety_appeals")
+}
+
+enum FeedbackTopic {
+  INVITATIONS
+  INTRODUCTIONS
+  MESSAGING
+  PRIVACY
+  OVERALL
+}
+
+/// "How is it going?" — a rating and a topic, no free text, so nothing personal is collected.
+model Feedback {
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  topic     FeedbackTopic
+  rating    Int           @db.SmallInt
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@map("feedback")
+}
+
+// ─── Circles (ADR 0031) ──────────────────────────────────────────────────────
+
+/// A recommender's circle of friends. One per recommender. `listed` puts it in the directory
+/// (the recommender's own choice); members are never listed.
+model Circle {
+  id            String             @id @default(uuid()) @db.Uuid
+  /// A coordinator can run several circles, each with its own settings (ADR 0033).
+  ownerId       String             @map("owner_id") @db.Uuid
+  /// Null: shown as "<coordinator>'s Singles Circle", following their name (ADR 0032).
+  name          String?            @db.VarChar(60)
+  bio           String?            @db.VarChar(280)
+  listed        Boolean            @default(false)
+  /// Members browse the circle without a pass (ADR 0032). The coordinator can turn this off.
+  membersBrowse Boolean            @default(true) @map("members_browse")
+  /// Who can see the circle exists (ADR 0032). `listed` mirrors PUBLIC for older readers.
+  visibility    CircleVisibility   @default(FRIENDS)
+  /// How people outside the circle get a 24-hour visitor pass.
+  visitorPasses VisitorPassMode    @default(AUTO) @map("visitor_passes")
+  /// What Alárinà checks before someone joins or visits. The coordinator only sees ✓ or ✗.
+  requirements  EntryRequirement[]
+  state         NigerianState?
+  /// A bundled cover photo key (CIRCLE_COVERS in @alarina/shared). Never a person.
+  cover         String?            @db.VarChar(32)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner         User                 @relation("CircleOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members       CircleMember[]
+  emailInvites  Nomination[]
+  passes        CirclePass[]
+  visitRequests CircleVisitRequest[]
+  interests     Interest[]
+  spotlights    Spotlight[]
+  links         CircleLink[]
+
+  referrals NetworkReferral[]
+
+  @@index([ownerId])
+  @@index([listed, state])
+  @@map("circles")
+}
+
+enum CircleVisibility {
+  /// Members only.
+  PRIVATE
+  /// Friends of the coordinator or of a member.
+  FRIENDS
+  /// Anyone, in Find a Circle.
+  PUBLIC
+}
+
+enum VisitorPassMode {
+  OFF
+  /// Anyone who meets the requirements gets 24 hours, within daily limits.
+  AUTO
+  /// The coordinator approves each one.
+  ASK
+}
+
+enum EntryRequirement {
+  EMAIL_VERIFIED
+  ID_VERIFIED
+  /// An active matchmaking profile with at least one photo.
+  PROFILE_COMPLETE
+  INTENTION_SET
+  /// Lives in the circle's state.
+  SAME_STATE
+}
+
+enum VisitRequestStatus {
+  PENDING
+  GRANTED
+  /// "Not now": never shown to the visitor.
+  DISMISSED
+}
+
+/// Someone outside a circle asking the coordinator for a visitor pass (ASK mode). Asking shares
+/// their profile with the coordinator.
+model CircleVisitRequest {
+  id        String             @id @default(uuid()) @db.Uuid
+  circleId  String             @map("circle_id") @db.Uuid
+  seekerId  String             @map("seeker_id") @db.Uuid
+  status    VisitRequestStatus @default(PENDING)
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  decidedAt DateTime?          @map("decided_at") @db.Timestamptz(3)
+
+  circle Circle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  seeker User   @relation("VisitSeeker", fields: [seekerId], references: [id], onDelete: Cascade)
+
+  @@index([circleId, status])
+  @@index([seekerId, createdAt])
+  @@map("circle_visit_requests")
+}
+
+enum CircleMemberStatus {
+  /// Put forward by a member (ADR 0032), or an old self-application (ADR 0031); the coordinator
+  /// has not decided yet.
+  REQUESTED
+  /// The coordinator said yes (or added them); waiting for the person to accept.
+  INVITED
+  ACTIVE
+  DECLINED
+  REMOVED
+  LEFT
+}
+
+enum CircleVouch {
+  KNOWN_PERSONALLY
+  THROUGH_FRIEND
+}
+
+/// A person in a circle. `showInCircle` and `spotlightOptIn` are the member's own choices; the
+/// recommender can never set them.
+/// How someone asking to join knows the recommender.
+enum CircleJoinRelation {
+  FRIEND
+  MUTUAL_FRIEND
+  NOT_MET
+}
+
+model CircleMember {
+  id             String              @id @default(uuid()) @db.Uuid
+  circleId       String              @map("circle_id") @db.Uuid
+  userId         String              @map("user_id") @db.Uuid
+  status         CircleMemberStatus  @default(REQUESTED)
+  vouch          CircleVouch?
+  showInCircle   Boolean             @default(false) @map("show_in_circle")
+  spotlightOptIn Boolean             @default(false) @map("spotlight_opt_in")
+  /// The join request's short note to the recommender: who they are, in their own words.
+  note           String?             @db.VarChar(280)
+  /// How the person applying knows the recommender (ADR 0031 join applications).
+  relation       CircleJoinRelation?
+  /// The coordinator said "Not now": the person keeps seeing their request as waiting (ADR 0033).
+  quietDecline   Boolean             @default(false) @map("quiet_decline")
+  /// The mutual friend's first name, when `relation` is MUTUAL_FRIEND.
+  mutualFriend   String?             @map("mutual_friend") @db.VarChar(40)
+  requestedAt    DateTime            @default(now()) @map("requested_at") @db.Timestamptz(3)
+  joinedAt       DateTime?           @map("joined_at") @db.Timestamptz(3)
+  decidedAt      DateTime?           @map("decided_at") @db.Timestamptz(3)
+  /// When the member last asked the recommender for a pass (ADR 0031). Asking again waits a few days.
+  passAskedAt    DateTime?           @map("pass_asked_at") @db.Timestamptz(3)
+  /// The ask is waiting for the recommender. "Not now" clears it silently; the member is never told.
+  passAskOpen    Boolean             @default(false) @map("pass_ask_open")
+  /// The member who put this person forward (ADR 0032). Null when the coordinator added them.
+  broughtById    String?             @map("brought_by_id") @db.Uuid
+  invitedAt      DateTime?           @map("invited_at") @db.Timestamptz(3)
+  /// Shown to visitors with a 24-hour pass too (ADR 0032). Off unless the member turns it on.
+  showToVisitors Boolean             @default(false) @map("show_to_visitors")
+  /// Join without the "New to the circle" entrance.
+  quietEntrance  Boolean             @default(false) @map("quiet_entrance")
+
+  circle    Circle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  broughtBy User?  @relation("CircleBroughtBy", fields: [broughtById], references: [id], onDelete: SetNull)
+
+  @@unique([circleId, userId])
+  @@index([userId, status])
+  @@index([circleId, status])
+  @@map("circle_members")
+}
+
+/// Temporary access for a single friend to look through a circle (ADR 0031). Ends at `expiresAt`
+/// or when the recommender revokes it.
+model CirclePass {
+  id        String    @id @default(uuid()) @db.Uuid
+  circleId  String    @map("circle_id") @db.Uuid
+  seekerId  String    @map("seeker_id") @db.Uuid
+  grantedAt DateTime  @default(now()) @map("granted_at") @db.Timestamptz(3)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  /// A visitor from outside the circle: sees only members who chose "Show me to visitors".
+  visitor   Boolean   @default(false)
+
+  circle Circle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  seeker User   @relation("PassHolder", fields: [seekerId], references: [id], onDelete: Cascade)
+
+  @@index([seekerId, expiresAt])
+  @@index([circleId])
+  @@map("circle_passes")
+}
+
+enum InterestSource {
+  PASS
+  SPOTLIGHT
+  /// Browsing open singles (ADR 0034): no circle involved.
+  OPEN
+}
+
+enum InterestStatus {
+  /// "Interested" sent; waiting for the other person.
+  PENDING
+  ACCEPTED
+  /// The other person said "Not now". The sender is never told which; it just ends.
+  DECLINED
+  EXPIRED
+  /// The sender chose "Not now" on a card: never sent, only stops the card coming back.
+  PASSED
+}
+
+/// One person's interest in another inside a circle. One row per ordered pair, ever, so nobody
+/// is asked twice.
+model Interest {
+  id          String         @id @default(uuid()) @db.Uuid
+  fromId      String         @map("from_id") @db.Uuid
+  toId        String         @map("to_id") @db.Uuid
+  /// The circle it came through; null for the open pool (ADR 0034).
+  circleId    String?        @map("circle_id") @db.Uuid
+  source      InterestSource
+  status      InterestStatus
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt   DateTime       @map("expires_at") @db.Timestamptz(3)
+  respondedAt DateTime?      @map("responded_at") @db.Timestamptz(3)
+  /// The introduction created when both said yes.
+  proposalId  String?        @unique @map("proposal_id") @db.Uuid
+
+  from   User    @relation("InterestFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to     User    @relation("InterestTo", fields: [toId], references: [id], onDelete: Cascade)
+  circle Circle? @relation(fields: [circleId], references: [id], onDelete: Cascade)
+
+  @@unique([fromId, toId])
+  @@index([toId, status])
+  @@index([fromId, createdAt])
+  @@map("interests")
+}
+
+/// A shareable join link for a circle (ADR 0041), from its coordinator or a member. The
+/// coordinator's link puts whoever opens it straight in; a member's link sends a request the
+/// coordinator decides. Opening it yourself is your yes. Only the token's hash is stored.
+model CircleLink {
+  id          String    @id @default(uuid()) @db.Uuid
+  circleId    String    @map("circle_id") @db.Uuid
+  createdById String    @map("created_by_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash")
+  uses        Int       @default(0)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  circle    Circle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  createdBy User   @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([circleId, createdById])
+  @@map("circle_links")
+}
+
+enum SpotlightStatus {
+  /// The recommender offered it; waiting for the friend to agree.
+  PROPOSED
+  SENT
+  DECLINED
+  EXPIRED
+}
+
+/// A Spotlight (ADR 0031): the recommender offers it, the friend agrees, then their profile goes to
+/// a few eligible members who opted in. Once a week per friend and per recommender.
+model Spotlight {
+  id        String          @id @default(uuid()) @db.Uuid
+  circleId  String          @map("circle_id") @db.Uuid
+  seekerId  String          @map("seeker_id") @db.Uuid
+  status    SpotlightStatus @default(PROPOSED)
+  sentCount Int             @default(0) @map("sent_count")
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime        @map("expires_at") @db.Timestamptz(3)
+  sentAt    DateTime?       @map("sent_at") @db.Timestamptz(3)
+
+  circle Circle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  seeker User   @relation("SpotlightSeeker", fields: [seekerId], references: [id], onDelete: Cascade)
+
+  @@index([seekerId, createdAt])
+  @@index([circleId, createdAt])
+  @@map("spotlights")
 }

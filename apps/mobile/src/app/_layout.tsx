@@ -1,0 +1,90 @@
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-router';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useState } from 'react';
+import { Platform } from 'react-native';
+import { referralToken, rememberReferral } from '@/lib/pending-link';
+import { LaunchSplash } from '@/features/launch-splash';
+import { UnlockScreen } from '@/features/unlock-screen';
+import { PrivacyCover } from '@/features/privacy-cover';
+import { SessionProvider, useSession } from '@/lib/session';
+import { loadAppearance } from '@/lib/appearance';
+import { ActionSheetHost } from '@/ui/action-sheet';
+import { ToastHost } from '@/ui/toast';
+import { ErrorState } from '@/ui/primitives';
+import { WebFrame } from '@/ui/web-frame';
+// Web build: service worker and the install prompt, set up before any screen shows.
+import '@/lib/pwa';
+import { useColors, useIsDark } from '@/theme/use-theme';
+
+void SplashScreen.preventAutoHideAsync();
+void loadAppearance();
+
+// Web build: a referral link (/r/<token>) opened while signed out still opens after sign-in.
+if (Platform.OS === 'web' && typeof window !== 'undefined') {
+  const token = referralToken(window.location.pathname);
+  if (token) rememberReferral(token);
+}
+
+function RootStack() {
+  const { status } = useSession();
+  const c = useColors();
+  const dark = useIsDark();
+  const ready = status !== 'loading';
+  const [launching, setLaunching] = useState(true);
+  const launched = useCallback(() => setLaunching(false), []);
+
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
+
+  if (!ready) return null;
+  const base = dark ? DarkTheme : DefaultTheme;
+
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+    <WebFrame>
+    <ThemeProvider
+      value={{
+        ...base,
+        colors: { ...base.colors, primary: c.tint, background: c.background, card: c.surface, text: c.label, border: c.separator },
+      }}
+    >
+      <StatusBar style={dark ? 'light' : 'dark'} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}>
+        {/* Signed-out and signed-in screens never mix (route guards). */}
+        <Stack.Protected guard={status === 'signedOut'}>
+          <Stack.Screen name="sign-in" />
+        </Stack.Protected>
+        {/* Locked: the app stays mounted underneath the lock screen. */}
+        <Stack.Protected guard={status === 'signedIn' || status === 'locked'}>
+          <Stack.Screen name="(app)" />
+        </Stack.Protected>
+      </Stack>
+      {status === 'locked' || status === 'offline' ? <UnlockScreen ready={!launching} /> : null}
+      {launching ? <LaunchSplash onDone={launched} /> : null}
+      <ActionSheetHost />
+      <ToastHost />
+      <PrivacyCover />
+    </ThemeProvider>
+    </WebFrame>
+    </GestureHandlerRootView>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <SessionProvider>
+      <RootStack />
+    </SessionProvider>
+  );
+}
+
+/**
+ * If anything crashes while drawing a screen, show a calm "Something went wrong" with a way to try
+ * again, never a white screen. The error's details are not shown: they can hold private data.
+ */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return <ErrorState title="Something went wrong" message="It’s on our side, and your data is safe." onRetry={retry} />;
+}

@@ -3,13 +3,17 @@ import { ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Public } from '../auth/decorators';
 import { PrismaService } from '../prisma/prisma.service';
+import { JobQueueService } from '../jobs/job-queue.service';
 
 @ApiTags('health')
 @Public()
 @SkipThrottle()
 @Controller('health')
 export class HealthController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jobs: JobQueueService,
+  ) {}
 
   /** Liveness: the process is up. */
   @Get()
@@ -20,15 +24,19 @@ export class HealthController {
   /** Readiness: dependencies reachable. Reveals no internal detail on failure. */
   @Get('ready')
   async ready() {
-    try {
-      await this.prisma.$queryRaw`SELECT 1`;
-      return { status: 'ready', checks: { database: 'ok' } };
-    } catch {
+    const database = await this.prisma.$queryRaw`SELECT 1`.then(
+      () => 'ok' as const,
+      () => 'unavailable' as const,
+    );
+    const queue = (await this.jobs.ping()) ? ('ok' as const) : ('unavailable' as const);
+    const checks = { database, queue };
+    if (database !== 'ok' || queue !== 'ok') {
       throw new ServiceUnavailableException({
         statusCode: HttpStatus.SERVICE_UNAVAILABLE,
         message: 'Not ready',
-        checks: { database: 'unavailable' },
+        checks,
       });
     }
+    return { status: 'ready', checks };
   }
 }

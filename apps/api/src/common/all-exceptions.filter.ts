@@ -1,14 +1,10 @@
-import {
-  ArgumentsHost,
-  Catch,
-  ExceptionFilter,
-  HttpException,
-  HttpStatus,
-  Logger,
-} from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import type { ApiErrorBody } from '@alarina/shared';
+import { ErrorReporter } from '../observability/error-reporter';
+import { MetricsService } from '../observability/metrics.service';
+import { routeOf } from '../observability/observability.module';
 
 /**
  * Centralised error responses. Unknown errors become a generic 500 — no stack traces,
@@ -16,7 +12,10 @@ import type { ApiErrorBody } from '@alarina/shared';
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
-  private readonly logger = new Logger('Exceptions');
+  constructor(
+    private readonly reporter: ErrorReporter,
+    private readonly metrics: MetricsService,
+  ) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<Response>();
@@ -50,12 +49,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return;
     }
 
-    // Log the error class and message only; never request bodies.
-    const err = exception instanceof Error ? exception : new Error(String(exception));
-    this.logger.error(
-      { err: { name: err.name, message: err.message, stack: err.stack } },
-      'Unhandled error',
-    );
+    // Report the error type, code and stack only — never bodies, raw URLs or database messages,
+    // which can quote personal data from the failed query (ADR 0018).
+    const req = host.switchToHttp().getRequest<Request & { id?: unknown }>();
+    const type = exception instanceof Error ? exception.name : 'NonError';
+    this.metrics.errors.inc({ type: type.slice(0, 40) });
+    this.reporter.report(exception, {
+      requestId: typeof req?.id === 'string' ? req.id : undefined,
+      method: req?.method,
+      route: req ? routeOf(req) : undefined,
+    });
     res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       statusCode: 500,
       error: 'Internal Server Error',

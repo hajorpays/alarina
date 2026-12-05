@@ -1,0 +1,1949 @@
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import type { CircleVisibility, CircleVouch, EntryRequirement, NigerianState, Prisma, VisitorPassMode } from '@prisma/client';
+import {
+  ageOn,
+  band,
+  checkEligibility,
+  INTENTION_SHORT,
+  INTERESTS,
+  locationLabel,
+  NEWCOMER_DAYS,
+  DISCOVER_PHOTOS,
+  REQUIREMENT_LABELS,
+  pairKey,
+  vouchLine,
+  CIRCLE_COVERS,
+  CIRCLE_OPENS_AT,
+  type CircleCoverKey,
+  type City,
+  type DirectoryEntry,
+  type BestFit,
+  type RemoveReason,
+  type DiscoverView,
+  type FriendView,
+  PASS_ASK_WAIT_DAYS,
+  UNDO_NOT_NOW_HOURS,
+  type IncomingInterest,
+  type InterestResult,
+  type BringInCandidate,
+  type RequirementCheck,
+  type VisitView,
+  VISITOR_PASS_HOURS,
+  type Interest as InterestKey,
+  type MembershipView,
+  type MyCircleView,
+  type OwnedCircleSummary,
+  type PersonCard,
+} from '@alarina/shared';
+import { APP_CONFIG, type AppConfig } from '../config/env';
+import { AuditService } from '../audit/audit.service';
+import { AppError, type ErrorCode } from '../common/app-error';
+import { lockKey } from '../common/db-lock';
+import { ConsentService } from '../consent/consent.service';
+import { closeEmptyCircles, MIN_FRIENDS_TO_START } from './empty-circles';
+import { ConversationsService } from '../conversations/conversations.service';
+import { CryptoService } from '../crypto/crypto.service';
+import { FriendsService } from '../friends/friends.service';
+import { MatchingService } from '../matching/matching.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { PrismaService, type Db } from '../prisma/prisma.service';
+
+const DAY = 86_400_000;
+const SPOTLIGHT_OFFER_DAYS = 3;
+/** How long a sent Spotlight runs. One member at a time: the next can start when it ends. */
+const SPOTLIGHT_RUN_DAYS = 7;
+/** A Spotlight still in play: offered and waiting for a yes, or sent and still running. */
+const liveSpotlight = (now: Date) => ({
+  OR: [
+    { status: 'PROPOSED' as const, expiresAt: { gt: now } },
+    { status: 'SENT' as const, sentAt: { gt: new Date(now.getTime() - SPOTLIGHT_RUN_DAYS * DAY) } },
+  ],
+});
+/** When a live Spotlight stops being live. */
+const spotlightEnds = (s: { status: string; expiresAt: Date; sentAt: Date | null }) =>
+  s.status === 'SENT' && s.sentAt ? new Date(s.sentAt.getTime() + SPOTLIGHT_RUN_DAYS * DAY) : s.expiresAt;
+/** Someone who said no to joining a circle isn't asked again for this long. */
+const REINVITE_AFTER_DECLINE_DAYS = 90;
+/** Open "bring in" asks one member can have at a time. */
+const MAX_OPEN_BRING_INS = 10;
+/** One visitor pass per person per circle in this many days. */
+const VISIT_AGAIN_DAYS = 30;
+/** How many circles one coordinator can run (ADR 0033). */
+const MAX_OWNED_CIRCLES = 5;
+/** Join requests waiting at once, per person. */
+const MAX_OPEN_JOIN_REQUESTS = 5;
+
+/** Automatic visitor passes one circle gives out per day. */
+const AUTO_VISITS_PER_DAY = 10;
+const DISCOVER_PAGE = 20;
+/** How an open single's card says where they came from (ADR 0034). */
+const OPEN_LABEL = 'Open on Alárinà';
+const FALLBACK_NAME = 'A friend';
+
+const notFound = () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', "We couldn't find that.");
+const conflict = (code: ErrorCode, message: string) => new AppError(HttpStatus.CONFLICT, code, message);
+
+/**
+ * A pass ask the member still sees as "Asked": waiting for the recommender, or made in the last
+ * few days. A "Not now" closes it without changing what the member sees (ADR 0031).
+ */
+function askShown(m: { passAskedAt: Date | null; passAskOpen: boolean }, now: Date): string | null {
+  if (!m.passAskedAt) return null;
+  return m.passAskOpen || now.getTime() - m.passAskedAt.getTime() < PASS_ASK_WAIT_DAYS * 86_400_000 ? m.passAskedAt.toISOString() : null;
+}
+const invalid = (message: string) =>
+  new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', message);
+
+/** The person behind a card, with the circle it came from. */
+interface Source {
+  userId: string;
+  /** null: an open single (ADR 0034). */
+  circleId: string | null;
+  vouch: CircleVouch | null;
+  ownerName: string;
+  newcomer?: boolean;
+}
+
+/** Joined in the last NEWCOMER_DAYS and didn't ask for a quiet entrance. */
+function isNewcomer(m: { joinedAt: Date | null; quietEntrance: boolean }, now: Date): boolean {
+  return !!m.joinedAt && !m.quietEntrance && now.getTime() - m.joinedAt.getTime() < NEWCOMER_DAYS * DAY;
+}
+
+/**
+ * Circles (ADR 0031). A recommender owns one circle; friends ask to join and the recommender
+ * decides. Members choose whether to be shown to friends the recommender gives a pass, and
+ * whether to receive Spotlights. "Interested" goes to the other person; only when both say yes
+ * does an introduction (CIRCLE_MATCH) and a conversation open. A "Not now" is never revealed.
+ *
+ * Every rule is enforced here from the session's user id: no route takes another person's
+ * permission, and matching rules (age, intentions, pairings, deal-breakers, blocks) always apply.
+ */
+/** A circle without its own name is "<coordinator>'s Singles Circle" (ADR 0032). */
+function nameOf(c: { name: string | null }, ownerName: string | null): string {
+  return c.name ?? `${ownerName ?? FALLBACK_NAME}'s Singles Circle`;
+}
+
+/** Only known cover keys leave the server (an old or unknown value reads as none). */
+function coverOf(v: string | null): CircleCoverKey | null {
+  return v && v in CIRCLE_COVERS ? (v as CircleCoverKey) : null;
+}
+
+@Injectable()
+export class CirclesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly crypto: CryptoService,
+    private readonly audit: AuditService,
+    private readonly consent: ConsentService,
+    private readonly matching: MatchingService,
+    private readonly conversations: ConversationsService,
+    private readonly notifications: NotificationsService,
+    private readonly friendships: FriendsService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  private get rules() {
+    return this.config.circles;
+  }
+
+  // ─── The recommender's own circle ─────────────────────────────────────────
+
+  async upsertMine(
+    ownerId: string,
+    dto: {
+      name?: string | null;
+      bio?: string | null;
+      listed?: boolean;
+      membersBrowse?: boolean;
+      state?: NigerianState | null;
+      cover?: CircleCoverKey | null;
+      visibility?: CircleVisibility;
+      visitorPasses?: VisitorPassMode;
+      requirements?: EntryRequirement[];
+      members?: { userId: string; vouch: CircleVouch }[];
+    },
+    requestId?: string,
+    circleId?: string,
+    fresh = false,
+  ): Promise<MyCircleView> {
+    let id: string | undefined = circleId;
+    await this.prisma.$transaction(async (tx) => {
+      const me = await tx.user.findUniqueOrThrow({ where: { id: ownerId }, select: { preferredName: true } });
+      if (!me.preferredName) {
+        throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'NAME_REQUIRED', 'Add the name your friends know you by first.');
+      }
+      const clean = (v: string | null | undefined) => (v == null ? v : v.replace(/\s+/g, ' ').trim() || null);
+      const name = clean(dto.name);
+      const existing = fresh ? null : await this.ownedCircle(tx, ownerId, circleId);
+      if (circleId && !existing) throw notFound();
+      if (fresh && (await tx.circle.count({ where: { ownerId } })) >= MAX_OWNED_CIRCLES) {
+        throw conflict('TOO_MANY_CIRCLES', `You can run up to ${MAX_OWNED_CIRCLES} circles.`);
+      }
+      if (existing) {
+        id = existing.id;
+        await tx.circle.update({
+          where: { id: existing.id },
+          data: {
+            // An empty name goes back to the default, which follows your name.
+            ...(dto.name !== undefined ? { name: name ?? null } : {}),
+            ...(dto.bio !== undefined ? { bio: clean(dto.bio) } : {}),
+            ...this.visibilityFields(dto),
+            ...(dto.membersBrowse !== undefined ? { membersBrowse: dto.membersBrowse } : {}),
+            ...(dto.visitorPasses !== undefined ? { visitorPasses: dto.visitorPasses } : {}),
+            ...(dto.requirements !== undefined ? { requirements: [...new Set(dto.requirements)] } : {}),
+            ...(dto.state !== undefined ? { state: dto.state } : {}),
+            ...(dto.cover !== undefined ? { cover: dto.cover } : {}),
+          },
+        });
+      } else {
+        // A circle never starts empty (ADR 0036): at least two friends, who each say yes themselves.
+        const picks = [...new Map((dto.members ?? []).filter((m) => m.userId !== ownerId).map((m) => [m.userId, m])).values()];
+        const friends = new Set(await this.friendIds(tx, ownerId));
+        if (picks.length < MIN_FRIENDS_TO_START || picks.some((m) => !friends.has(m.userId))) {
+          throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'FRIENDS_REQUIRED', `Pick at least ${MIN_FRIENDS_TO_START} friends to start a circle.`);
+        }
+        // Running a circle makes you a matchmaker (refer friends on, suggest introductions).
+        await tx.userRole.upsert({
+          where: { userId_role: { userId: ownerId, role: 'MATCHMAKER' } },
+          update: {},
+          create: { userId: ownerId, role: 'MATCHMAKER' },
+        });
+        const created = await tx.circle.create({
+          data: {
+            ownerId,
+            name: name ?? null,
+            bio: clean(dto.bio) ?? null,
+            ...this.visibilityFields({ visibility: dto.visibility, listed: dto.listed ?? false }),
+            membersBrowse: dto.membersBrowse ?? true,
+            visitorPasses: dto.visitorPasses ?? 'AUTO',
+            requirements: [...new Set(dto.requirements ?? [])],
+            state: dto.state ?? null,
+            cover: dto.cover ?? null,
+          },
+        });
+        id = created.id;
+        const invitedAt = new Date();
+        for (const m of picks) {
+          const row = await tx.circleMember.create({
+            data: { circleId: created.id, userId: m.userId, status: 'INVITED', vouch: m.vouch, invitedAt },
+          });
+          await this.notifications.record(tx, [m.userId], 'CIRCLE_UPDATE', row.id);
+          await this.log(tx, ownerId, 'circle.member_invited', row.id, requestId);
+        }
+      }
+      await this.log(tx, ownerId, existing ? 'circle.updated' : 'circle.created', id ?? ownerId, requestId);
+    });
+    return (await this.mine(ownerId, id))!;
+  }
+
+  /** Your circle view after acting on something in it (a member, a pass, a visit request). */
+  private async mineOf(ownerId: string, ref: { memberId?: string; passId?: string; visitId?: string }): Promise<MyCircleView> {
+    const row = ref.memberId
+      ? await this.prisma.circleMember.findUnique({ where: { id: ref.memberId }, select: { circleId: true } })
+      : ref.passId
+        ? await this.prisma.circlePass.findUnique({ where: { id: ref.passId }, select: { circleId: true } })
+        : await this.prisma.circleVisitRequest.findUnique({ where: { id: ref.visitId! }, select: { circleId: true } });
+    return (await this.mine(ownerId, row?.circleId))!;
+  }
+
+  /** One of your circles: the one asked for, or your first. */
+  private ownedCircle(db: Db, ownerId: string, circleId?: string) {
+    return db.circle.findFirst({ where: { ownerId, ...(circleId ? { id: circleId } : {}) }, orderBy: { createdAt: 'asc' } });
+  }
+
+  /** Every circle you coordinate, with what's waiting in each (ADR 0033). */
+  async owned(ownerId: string): Promise<OwnedCircleSummary[]> {
+    const circles = await this.prisma.circle.findMany({
+      where: { ownerId },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        owner: { select: { preferredName: true } },
+        _count: {
+          select: {
+            members: { where: { status: 'ACTIVE' } },
+            visitRequests: { where: { status: 'PENDING' } },
+          },
+        },
+        members: { where: { status: 'REQUESTED' }, select: { id: true } },
+      },
+    });
+    return circles.map((c) => ({
+      id: c.id,
+      name: nameOf(c, c.owner.preferredName),
+      custom: !!c.name,
+      cover: coverOf(c.cover),
+      visibility: c.visibility,
+      members: c._count.members,
+      open: c._count.members >= CIRCLE_OPENS_AT,
+      waiting: c.members.length + c._count.visitRequests,
+    }));
+  }
+
+  async mine(ownerId: string, circleId?: string, now = new Date()): Promise<MyCircleView | null> {
+    const circle = await this.prisma.circle.findFirst({
+      where: { ownerId, ...(circleId ? { id: circleId } : {}) },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        members: {
+          where: { status: { in: ['ACTIVE', 'REQUESTED'] } },
+          include: {
+            user: {
+              select: {
+                preferredName: true,
+                participantProfile: { select: { _count: { select: { photos: true } } } },
+              },
+            },
+            broughtBy: { select: { preferredName: true } },
+          },
+          orderBy: { requestedAt: 'desc' },
+        },
+        passes: { where: { revokedAt: null, expiresAt: { gt: now } }, include: { seeker: { select: { preferredName: true } } } },
+        spotlights: { where: liveSpotlight(now) },
+        visitRequests: { where: { status: 'PENDING' }, include: { seeker: { select: { preferredName: true } } }, orderBy: { createdAt: 'desc' } },
+      },
+    });
+    if (!circle) return null;
+    const requested = circle.members.filter((m) => m.status === 'REQUESTED').map((m) => m.userId);
+    const checks = await this.checksFor(this.prisma, [...requested, ...circle.visitRequests.map((v) => v.seekerId)], circle, now);
+    const visitorCards = new Map(
+      (await this.cards(circle.visitRequests.map((v) => ({ userId: v.seekerId, vouch: null, ownerName: '', circleId: circle.id })), now)).map((card) => [
+        card.userId,
+        { ...card, vouch: '' },
+      ]),
+    );
+    const active = circle.members.filter((m) => m.status === 'ACTIVE');
+    const ready = await this.matching.ready(this.prisma, now, active.map((m) => m.userId));
+    const seekerSpotlights = await this.prisma.spotlight.findMany({
+      where: { seekerId: { in: active.map((m) => m.userId) }, ...liveSpotlight(now) },
+    });
+    // One member in the Spotlight at a time: the next one can start when this one ends.
+    const circleBusy = circle.spotlights[0];
+    const nextSpotlightAt = circleBusy ? spotlightEnds(circleBusy) : null;
+    const matches = await this.prisma.interest.count({ where: { circleId: circle.id, proposalId: { not: null } } });
+    const photos = (m: (typeof circle.members)[number]) => m.user.participantProfile?._count.photos ?? 0;
+    // Applicants shared their card with the recommender when they applied.
+    const applicants = new Map(
+      (
+        await this.cards(
+          circle.members
+            .filter((m) => m.status === 'REQUESTED')
+            .map((m) => ({ userId: m.userId, vouch: null, ownerName: '', circleId: circle.id })),
+          now,
+        )
+      ).map((card) => [card.userId, { ...card, vouch: '' }]),
+    );
+
+    // Joining a circle shares your card and photos with its coordinator (ADR 0031).
+    const memberCards = new Map(
+      (await this.cards(active.map((m) => ({ userId: m.userId, vouch: m.vouch, ownerName: 'you', circleId: circle.id })), now)).map((card) => [
+        card.userId,
+        { ...card, vouch: card.vouch.startsWith('In ') ? 'In your circle' : card.vouch },
+      ]),
+    );
+
+    return {
+      circle: { id: circle.id, name: circle.name, bio: circle.bio, listed: circle.listed, state: circle.state, cover: coverOf(circle.cover), membersBrowse: circle.membersBrowse, visibility: circle.visibility, visitorPasses: circle.visitorPasses, requirements: circle.requirements },
+      members: active.map((m) => {
+        const pass = circle.passes.find((p) => p.seekerId === m.userId);
+        const own = seekerSpotlights.filter((s) => s.seekerId === m.userId);
+        const until = [...own.map(spotlightEnds), nextSpotlightAt]
+          .filter((d): d is Date => !!d && d > now)
+          .sort((a, b) => b.getTime() - a.getTime())[0];
+        return {
+          memberId: m.id,
+          userId: m.userId,
+          name: m.user.preferredName ?? FALLBACK_NAME,
+          vouch: m.vouch,
+          shown: m.showInCircle,
+          spotlightOptIn: m.spotlightOptIn,
+          ready: ready.has(m.userId),
+          photoCount: photos(m),
+          joinedAt: (m.joinedAt ?? m.requestedAt).toISOString(),
+          pass: pass ? { id: pass.id, expiresAt: pass.expiresAt.toISOString() } : null,
+          spotlightAvailableAt: until?.toISOString() ?? null,
+          spotlightPending: own.some((s) => s.status === 'PROPOSED' && s.circleId === circle.id),
+          spotlight: (() => {
+            const s = own.find((x) => x.circleId === circle.id && (x.status === 'PROPOSED' || x.status === 'SENT'));
+            return s ? { id: s.id, status: s.status as 'PROPOSED' | 'SENT' } : null;
+          })(),
+          passAsked: m.passAskOpen && !pass,
+          person: memberCards.get(m.userId) ?? null,
+        };
+      }),
+      requests: circle.members
+        .filter((m) => m.status === 'REQUESTED')
+        .map((m) => ({
+          memberId: m.id,
+          userId: m.userId,
+          name: m.user.preferredName ?? FALLBACK_NAME,
+          note: m.note,
+          requestedAt: m.requestedAt.toISOString(),
+          photoCount: photos(m),
+          relation: m.relation,
+          mutualFriend: m.mutualFriend,
+          person: applicants.get(m.userId) ?? null,
+          broughtBy: m.broughtById ? (m.broughtBy?.preferredName ?? FALLBACK_NAME) : null,
+          checks: checks.get(m.userId) ?? [],
+        })),
+      visitRequests: circle.visitRequests.map((v) => ({
+        id: v.id,
+        userId: v.seekerId,
+        name: v.seeker.preferredName ?? FALLBACK_NAME,
+        createdAt: v.createdAt.toISOString(),
+        checks: checks.get(v.seekerId) ?? [],
+        person: visitorCards.get(v.seekerId) ?? null,
+      })),
+      visitors: circle.passes
+        .filter((p) => p.visitor)
+        .map((p) => ({ passId: p.id, userId: p.seekerId, name: p.seeker.preferredName ?? FALLBACK_NAME, expiresAt: p.expiresAt.toISOString() })),
+      matchesBand: band(matches),
+      nextSpotlightAt: nextSpotlightAt && nextSpotlightAt > now ? nextSpotlightAt.toISOString() : null,
+    };
+  }
+
+  /** Approve or decline a join request. Approving records how the recommender knows them. */
+  async decide(
+    ownerId: string,
+    memberId: string,
+    decision: 'APPROVE' | 'DECLINE',
+    vouch: CircleVouch | undefined,
+    requestId?: string,
+  ): Promise<MyCircleView> {
+    let touched: string | undefined;
+    await this.prisma.$transaction(async (tx) => {
+      const m = await tx.circleMember.findFirst({
+        where: { id: memberId, status: 'REQUESTED', circle: { ownerId } },
+      });
+      if (!m) throw notFound();
+      // Someone who asked to join on their own may be a stranger: approving them needs no vouch.
+      if (decision === 'APPROVE' && !vouch && !(m.broughtById === null && m.relation === 'NOT_MET')) throw invalid('Say how you know them.');
+      await tx.circleMember.update({
+        where: { id: m.id },
+        data:
+          decision === 'APPROVE'
+            ? { status: 'ACTIVE', vouch, joinedAt: new Date(), decidedAt: new Date() }
+            : { status: 'DECLINED', decidedAt: new Date(), quietDecline: true },
+      });
+      if (decision === 'APPROVE') await this.notifications.record(tx, [m.userId], 'CIRCLE_UPDATE', m.id);
+      await this.log(tx, ownerId, decision === 'APPROVE' ? 'circle.member_approved' : 'circle.member_declined', m.id, requestId);
+      touched = m.circleId;
+    });
+    return (await this.mine(ownerId, touched))!;
+  }
+
+  /** Null when that was the last person, so the circle closed (ADR 0036) and you run no other. */
+  async removeMember(ownerId: string, memberId: string, reason: RemoveReason, requestId?: string, note?: string): Promise<MyCircleView | null> {
+    let closed = false;
+    await this.prisma.$transaction(async (tx) => {
+      const m = await tx.circleMember.findFirst({
+        where: { id: memberId, status: { in: ['ACTIVE', 'REQUESTED'] }, circle: { ownerId } },
+      });
+      if (!m) throw notFound();
+      await this.endMembership(tx, m.id, m.circleId, m.userId, 'REMOVED');
+      // The reason stays on the record (staff, audit); the person is never told it.
+      // A typed reason is encrypted: it can say something personal.
+      const typed = reason === 'OTHER' && note?.trim() ? { noteEncrypted: this.crypto.encrypt(note.trim()) } : {};
+      await this.log(tx, ownerId, 'circle.member_removed', m.id, requestId, { reason, ...typed });
+      for (const id of await closeEmptyCircles(tx, [m.circleId])) await this.log(tx, ownerId, 'circle.closed_empty', id, requestId);
+      closed = !(await tx.circle.count({ where: { id: m.circleId } }));
+    });
+    if (closed) return this.mine(ownerId);
+    return this.mineOf(ownerId, { memberId: memberId });
+  }
+
+  private async endMembership(tx: Db, id: string, circleId: string, userId: string, status: 'REMOVED' | 'LEFT') {
+    await tx.circleMember.update({
+      where: { id },
+      data: { status, showInCircle: false, spotlightOptIn: false, decidedAt: new Date() },
+    });
+    // Any pass they held for this circle ends with the membership.
+    await tx.circlePass.updateMany({
+      where: { circleId, seekerId: userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    await tx.spotlight.updateMany({
+      where: { circleId, seekerId: userId, status: 'PROPOSED' },
+      data: { status: 'EXPIRED' },
+    });
+  }
+
+  // ─── Passes ───────────────────────────────────────────────────────────────
+
+  /** Let a single friend in the circle look through it. Re-granting extends the pass. */
+  async grantPass(ownerId: string, memberId: string, requestId?: string): Promise<MyCircleView> {
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const m = await tx.circleMember.findFirst({
+        where: { id: memberId, status: 'ACTIVE', circle: { ownerId } },
+      });
+      if (!m) throw notFound();
+      if (!(await this.matching.ready(tx, now, [m.userId])).has(m.userId)) {
+        throw conflict('NOT_READY', 'They need to finish setting up their profile first.');
+      }
+      const expiresAt = new Date(now.getTime() + this.rules.passDays * DAY);
+      const current = await tx.circlePass.findFirst({
+        where: { circleId: m.circleId, seekerId: m.userId, revokedAt: null, expiresAt: { gt: now } },
+      });
+      if (current) {
+        await tx.circlePass.update({ where: { id: current.id }, data: { expiresAt } });
+      } else {
+        await tx.circlePass.create({ data: { circleId: m.circleId, seekerId: m.userId, expiresAt } });
+        await this.notifications.record(tx, [m.userId], 'CIRCLE_UPDATE', m.id);
+      }
+      if (m.passAskOpen) await tx.circleMember.update({ where: { id: m.id }, data: { passAskOpen: false } });
+      await this.log(tx, ownerId, 'circle.pass_granted', m.id, requestId);
+    });
+    return this.mineOf(ownerId, { memberId: memberId });
+  }
+
+  /**
+   * A member asks their recommender for a pass. Asking again while an ask stands does nothing
+   * (no second notification); after a few days they may ask again.
+   */
+  async askForPass(userId: string, circleId: string, requestId?: string): Promise<{ passAskedAt: string }> {
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `pass-ask:${userId}:${circleId}`);
+      const m = await tx.circleMember.findFirst({ where: { circleId, userId, status: 'ACTIVE' }, include: { circle: { select: { ownerId: true } } } });
+      if (!m) throw notFound();
+      const pass = await tx.circlePass.findFirst({ where: { circleId, seekerId: userId, revokedAt: null, expiresAt: { gt: now } } });
+      if (pass) throw conflict('PASS_ACTIVE', 'You already have a pass to this circle.');
+      if (!(await this.matching.ready(tx, now, [userId])).has(userId)) {
+        throw conflict('NOT_READY', 'Finish your profile first, so they can give you a pass.');
+      }
+      const standing = askShown(m, now);
+      if (standing) return { passAskedAt: standing };
+      await tx.circleMember.update({ where: { id: m.id }, data: { passAskedAt: now, passAskOpen: true } });
+      await this.notifications.record(tx, [m.circle.ownerId], 'CIRCLE_UPDATE', m.id);
+      await this.log(tx, userId, 'circle.pass_asked', m.id, requestId);
+      return { passAskedAt: now.toISOString() };
+    });
+  }
+
+  /** The recommender says "Not now" to a pass ask. The member is not told. */
+  async dismissPassAsk(ownerId: string, memberId: string, requestId?: string): Promise<MyCircleView> {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.circleMember.updateMany({
+        where: { id: memberId, status: 'ACTIVE', passAskOpen: true, circle: { ownerId } },
+        data: { passAskOpen: false },
+      });
+      if (!count) throw notFound();
+      await this.log(tx, ownerId, 'circle.pass_ask_dismissed', memberId, requestId);
+    });
+    return this.mineOf(ownerId, { memberId: memberId });
+  }
+
+  async revokePass(ownerId: string, passId: string, requestId?: string): Promise<MyCircleView> {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.circlePass.updateMany({
+        where: { id: passId, revokedAt: null, circle: { ownerId } },
+        data: { revokedAt: new Date() },
+      });
+      if (!count) throw notFound();
+      await this.log(tx, ownerId, 'circle.pass_revoked', passId, requestId);
+    });
+    return this.mineOf(ownerId, { passId: passId });
+  }
+
+  // ─── Spotlight ────────────────────────────────────────────────────────────
+
+  /** The recommender offers a Spotlight; nothing is sent until the friend agrees. */
+  async offerSpotlight(ownerId: string, memberId: string, requestId?: string): Promise<MyCircleView> {
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const m = await tx.circleMember.findFirst({
+        where: { id: memberId, status: 'ACTIVE', circle: { ownerId } },
+      });
+      if (!m) throw notFound();
+      await lockKey(tx, `spotlight:${m.circleId}`);
+      if (!(await this.matching.ready(tx, now, [m.userId])).has(m.userId)) {
+        throw conflict('NOT_READY', 'They need to finish setting up their profile first.');
+      }
+      // One member in the Spotlight at a time, per circle; and one Spotlight at a time per person.
+      const circleUsed = await tx.spotlight.count({ where: { circleId: m.circleId, ...liveSpotlight(now) } });
+      if (circleUsed) throw conflict('SPOTLIGHT_LIMIT', 'Someone is already in the Spotlight. Withdraw theirs to choose someone else.');
+      const seekerUsed = await tx.spotlight.count({ where: { seekerId: m.userId, ...liveSpotlight(now) } });
+      if (seekerUsed) throw conflict('SPOTLIGHT_LIMIT', 'They’re already in a Spotlight.');
+      await tx.spotlight.create({
+        data: {
+          circleId: m.circleId,
+          seekerId: m.userId,
+          expiresAt: new Date(now.getTime() + SPOTLIGHT_OFFER_DAYS * DAY),
+        },
+      });
+      await this.notifications.record(tx, [m.userId], 'CIRCLE_UPDATE', m.id);
+      await this.log(tx, ownerId, 'circle.spotlight_offered', m.id, requestId);
+    });
+    return this.mineOf(ownerId, { memberId: memberId });
+  }
+
+  /**
+   * The friend agrees: their profile goes, as an "Interested", to up to SPOTLIGHT_MAX members of
+   * the circle who opted in to Spotlights and who meet every matching rule both ways. Someone who
+   * already said "Interested" in the friend is matched straight away.
+   */
+  async acceptSpotlight(userId: string, spotlightId: string, requestId?: string): Promise<{ sent: number }> {
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      const s = await tx.spotlight.findFirst({
+        where: { id: spotlightId, seekerId: userId, status: 'PROPOSED', expiresAt: { gt: now } },
+        include: { circle: { include: { owner: { select: { preferredName: true } } } } },
+      });
+      if (!s) throw notFound();
+      await lockKey(tx, `spotlight:${s.circleId}`);
+      const member = await tx.circleMember.findFirst({
+        where: { circleId: s.circleId, userId, status: 'ACTIVE' },
+      });
+      if (!member) throw notFound();
+      await this.sharePhotos(tx, userId, requestId);
+      const pool = await tx.circleMember.findMany({
+        where: {
+          circleId: s.circleId,
+          status: 'ACTIVE',
+          spotlightOptIn: true,
+          userId: { notIn: [userId, s.circle.ownerId] },
+        },
+        select: { userId: true },
+      });
+      const eligible = await this.eligibleFor(tx, userId, pool.map((p) => p.userId), now);
+      // Random order so the same members are not always first.
+      const chosen = eligible.sort(() => Math.random() - 0.5).slice(0, this.rules.spotlightMax);
+      let sent = 0;
+      for (const toId of chosen) {
+        const res = await this.sendInterest(tx, userId, toId, s.circleId, 'SPOTLIGHT', now, s.circle.ownerId);
+        if (res) sent++;
+      }
+      await tx.spotlight.update({
+        where: { id: s.id },
+        data: { status: 'SENT', sentAt: now, sentCount: sent },
+      });
+      await this.log(tx, userId, 'circle.spotlight_sent', s.id, requestId, { sent });
+      return { sent };
+    });
+  }
+
+  /**
+   * The coordinator withdraws a Spotlight. Offered but not yet agreed: it simply ends. Already sent:
+   * every "Interested" it sent that hasn't been answered is taken back, so those members stop
+   * seeing it. A match already made stays: two people said yes, and that is theirs.
+   */
+  async withdrawSpotlight(ownerId: string, spotlightId: string, requestId?: string): Promise<MyCircleView> {
+    const now = new Date();
+    let circleId = '';
+    await this.prisma.$transaction(async (tx) => {
+      const s = await tx.spotlight.findFirst({
+        where: { id: spotlightId, status: { in: ['PROPOSED', 'SENT'] }, circle: { ownerId } },
+      });
+      if (!s) throw notFound();
+      circleId = s.circleId;
+      await lockKey(tx, `spotlight:${s.circleId}`);
+      let withdrawn = 0;
+      if (s.status === 'SENT' && s.sentAt) {
+        ({ count: withdrawn } = await tx.interest.updateMany({
+          where: { fromId: s.seekerId, circleId: s.circleId, source: 'SPOTLIGHT', status: 'PENDING', createdAt: { gte: s.sentAt } },
+          data: { status: 'EXPIRED', expiresAt: now },
+        }));
+      }
+      await tx.spotlight.update({ where: { id: s.id }, data: { status: 'EXPIRED', expiresAt: now } });
+      await this.log(tx, ownerId, 'circle.spotlight_withdrawn', s.id, requestId, { withdrawn });
+    });
+    return (await this.mine(ownerId, circleId))!;
+  }
+
+  async declineSpotlight(userId: string, spotlightId: string, requestId?: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.spotlight.updateMany({
+        where: { id: spotlightId, seekerId: userId, status: 'PROPOSED' },
+        data: { status: 'DECLINED' },
+      });
+      if (!count) throw notFound();
+      await this.log(tx, userId, 'circle.spotlight_declined', spotlightId, requestId);
+    });
+  }
+
+  // ─── Membership (the friend's side) ───────────────────────────────────────
+
+  async memberships(userId: string, now = new Date()): Promise<MembershipView[]> {
+    const rows = await this.prisma.circleMember.findMany({
+      where: {
+        userId,
+        OR: [
+          { status: { in: ['ACTIVE', 'REQUESTED', 'INVITED'] } },
+          // A coordinator's "Not now" looks like a request still waiting, for a while.
+          { status: 'DECLINED', quietDecline: true, decidedAt: { gt: new Date(now.getTime() - REINVITE_AFTER_DECLINE_DAYS * DAY) } },
+        ],
+      },
+      include: {
+        broughtBy: { select: { preferredName: true } },
+        circle: {
+          include: {
+            owner: { select: { preferredName: true } },
+            passes: { where: { seekerId: userId, revokedAt: null, expiresAt: { gt: now } } },
+            spotlights: { where: { seekerId: userId, status: 'PROPOSED', expiresAt: { gt: now } } },
+            _count: { select: { members: { where: { status: 'ACTIVE' } } } },
+          },
+        },
+      },
+      orderBy: { requestedAt: 'desc' },
+    });
+    // Faces for circles you hold a pass to: the same people Discover may show you (ADR 0031).
+    const isOpen = (m: (typeof rows)[number]) => m.circle._count.members >= CIRCLE_OPENS_AT;
+    const passCircles = rows
+      .filter((m) => m.status === 'ACTIVE' && isOpen(m) && (m.circle.membersBrowse || m.circle.passes.length))
+      .map((m) => m.circleId);
+    const blocked = passCircles.length
+      ? await this.prisma.block.findMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] }, select: { blockerId: true, blockedId: true } })
+      : [];
+    const blockedIds = new Set(blocked.flatMap((b) => [b.blockerId, b.blockedId]));
+    const faces = passCircles.length
+      ? await this.prisma.circleMember.findMany({
+          where: {
+            circleId: { in: passCircles },
+            status: 'ACTIVE',
+            showInCircle: true,
+            userId: { not: userId },
+            user: {
+              status: 'ACTIVE',
+              participantProfile: { status: 'ACTIVE', photos: { some: {} } },
+              consents: { some: { type: 'PROFILE_PHOTO_DISCLOSURE', status: 'GRANTED', withdrawnAt: null } },
+            },
+          },
+          select: { circleId: true, userId: true },
+          orderBy: { joinedAt: 'asc' },
+        })
+      : [];
+    // Only faces you could actually browse there: genotype and the other hard rules (ADR 0038).
+    const browsable = new Set(await this.eligibleFor(this.prisma, userId, [...new Set(faces.map((f) => f.userId))], now));
+    const preview = new Map<string, string[]>();
+    for (const f of faces) {
+      if (blockedIds.has(f.userId) || !browsable.has(f.userId)) continue;
+      const list = preview.get(f.circleId) ?? [];
+      if (list.length < 4) list.push(f.userId);
+      preview.set(f.circleId, list);
+    }
+    const friendRows = await this.prisma.friendship.findMany({
+      where: { status: 'ACCEPTED', OR: [{ lowId: userId }, { highId: userId }] },
+      select: { lowId: true, highId: true },
+    });
+    const friendIds = new Set(friendRows.map((f) => (f.lowId === userId ? f.highId : f.lowId)));
+    return rows.map((m) => {
+      const pass = m.circle.passes[0];
+      const offer = m.circle.spotlights[0];
+      return {
+        bio: m.circle.bio,
+        state: m.circle.state,
+        cover: coverOf(m.circle.cover),
+        membersBand: band(m.circle._count.members),
+        preview: (pass || m.circle.membersBrowse) && m.status === 'ACTIVE' ? (preview.get(m.circleId) ?? []) : [],
+        circleId: m.circleId,
+        circleName: nameOf(m.circle, m.circle.owner.preferredName),
+        ownerName: m.circle.owner.preferredName ?? FALLBACK_NAME,
+        ownerFriendId: friendIds.has(m.circle.ownerId) && !blockedIds.has(m.circle.ownerId) ? m.circle.ownerId : null,
+        // A coordinator's quiet "Not now" still reads as waiting.
+        status: m.status === 'DECLINED' ? 'REQUESTED' : m.status,
+        vouch: m.vouch,
+        showInCircle: m.showInCircle,
+        showToVisitors: m.showToVisitors,
+        spotlightOptIn: m.spotlightOptIn,
+        pass: pass ? { id: pass.id, expiresAt: pass.expiresAt.toISOString() } : null,
+        passAskedAt: m.status === 'ACTIVE' && !pass && !m.circle.membersBrowse ? askShown(m, now) : null,
+        spotlightOffer: offer ? { id: offer.id, expiresAt: offer.expiresAt.toISOString() } : null,
+        invite:
+          m.status === 'INVITED' ? { broughtBy: m.broughtById ? (m.broughtBy?.preferredName ?? FALLBACK_NAME) : null } : null,
+        browse: m.status === 'ACTIVE' && m.circle.membersBrowse && isOpen(m),
+        open: isOpen(m),
+      };
+    });
+  }
+
+  /**
+   * Ask to join a circle you can see (ADR 0033). Your card goes to the coordinator, who decides.
+   * A "Not now" is never shown: you keep seeing "asked". Repeats and recent noes look like success.
+   */
+  async requestToJoin(userId: string, circleId: string, dto: { note?: string | null }, requestId?: string): Promise<MembershipView[]> {
+    await this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `circle-member:${circleId}:${userId}`);
+      const circle = await tx.circle.findUnique({ where: { id: circleId } });
+      if (!circle || circle.ownerId === userId || !(await this.canSee(tx, userId, circle))) throw notFound();
+      const profile = await tx.participantProfile.findUnique({ where: { userId }, select: { status: true } });
+      if (profile?.status !== 'ACTIVE') {
+        throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'NOT_READY', 'Finish your profile first. Singles Circles are for people looking to meet someone.');
+      }
+      const missing = ((await this.checksFor(tx, [userId], circle, new Date())).get(userId) ?? []).filter((x) => !x.ok);
+      if (missing.length) {
+        throw new AppError(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          'REQUIREMENTS_NOT_MET',
+          `This circle asks for: ${missing.map((x) => REQUIREMENT_LABELS[x.key].toLowerCase()).join(', ')}.`,
+        );
+      }
+      const existing = await tx.circleMember.findUnique({ where: { circleId_userId: { circleId, userId } } });
+      if (existing && existing.status !== 'LEFT' && existing.status !== 'DECLINED') return;
+      if (existing && this.declinedRecently(existing)) return;
+      const open = await tx.circleMember.count({ where: { userId, status: 'REQUESTED', broughtById: null } });
+      if (open >= MAX_OPEN_JOIN_REQUESTS) throw conflict('TOO_MANY_REQUESTS', 'Wait for some of your requests to be answered first.');
+      // Asking shares your card and photos with the coordinator so they can decide.
+      await this.sharePhotos(tx, userId, requestId);
+      const known = await this.areFriends(tx, userId, circle.ownerId);
+      const now = new Date();
+      const note = dto.note?.replace(/\s+/g, ' ').trim() || null;
+      const data = { status: 'REQUESTED' as const, quietDecline: false, vouch: null, broughtById: null, relation: known ? ('FRIEND' as const) : ('NOT_MET' as const), note, requestedAt: now, invitedAt: null, decidedAt: null, joinedAt: null, showInCircle: true };
+      const row = existing
+        ? await tx.circleMember.update({ where: { id: existing.id }, data })
+        : await tx.circleMember.create({ data: { circleId, userId, ...data } });
+      await this.notifications.record(tx, [circle.ownerId], 'CIRCLE_UPDATE', row.id);
+      await this.log(tx, userId, 'circle.join_requested', row.id, requestId);
+    });
+    return this.memberships(userId);
+  }
+
+  /**
+   * The coordinator adds a friend straight in (ADR 0032). They've vouched, so once the friend says
+   * yes they're a member. Nothing happens until then.
+   */
+  async addMember(ownerId: string, friendId: string, vouch: CircleVouch, requestId?: string, only?: string): Promise<MyCircleView> {
+    let circleId = only;
+    await this.prisma.$transaction(async (tx) => {
+      const circle = await this.ownedCircle(tx, ownerId, only);
+      if (!circle) throw notFound();
+      circleId = circle.id;
+      if (friendId === ownerId || !(await this.areFriends(tx, ownerId, friendId))) throw notFound();
+      await lockKey(tx, `circle-member:${circle.id}:${friendId}`);
+      const existing = await tx.circleMember.findUnique({ where: { circleId_userId: { circleId: circle.id, userId: friendId } } });
+      if (existing?.status === 'ACTIVE' || existing?.status === 'INVITED') return;
+      if (existing?.status === 'REQUESTED') {
+        // They already said yes to being brought in: adding them is approving them.
+        await tx.circleMember.update({
+          where: { id: existing.id },
+          data: { status: 'ACTIVE', vouch, joinedAt: new Date(), decidedAt: new Date() },
+        });
+        await this.notifications.record(tx, [friendId], 'CIRCLE_UPDATE', existing.id);
+        await this.log(tx, ownerId, 'circle.member_approved', existing.id, requestId);
+        return;
+      }
+      // Said no recently: not asked again so soon. Same answer as success. (The coordinator's own
+      // earlier "Not now" doesn't stop them changing their mind.)
+      if (existing && !existing.quietDecline && this.declinedRecently(existing)) return;
+      const data = { status: 'INVITED' as const, quietDecline: false, vouch, broughtById: null, invitedAt: new Date(), decidedAt: null, joinedAt: null };
+      const row = existing
+        ? await tx.circleMember.update({ where: { id: existing.id }, data })
+        : await tx.circleMember.create({ data: { circleId: circle.id, userId: friendId, ...data } });
+      await this.notifications.record(tx, [friendId], 'CIRCLE_UPDATE', row.id);
+      await this.log(tx, ownerId, 'circle.member_invited', row.id, requestId);
+    });
+    return (await this.mine(ownerId, circleId))!;
+  }
+
+  // ─── Asked by a friend (ADR 0044) ─────────────────────────────────────────
+
+  /**
+   * The coordinator's yes to "Give them a pass": a 24-hour visitor pass to their circle. Nothing
+   * happens (quietly) if they're already in it, already hold a pass, or either has blocked the other.
+   */
+  async passFromReferral(tx: Db, ownerId: string, circleId: string, userId: string, requestId?: string): Promise<void> {
+    const circle = await tx.circle.findFirst({ where: { id: circleId, ownerId } });
+    if (!circle) throw notFound();
+    if (await this.matching.isBlocked(tx, ownerId, userId)) return;
+    const now = new Date();
+    const member = await tx.circleMember.findUnique({ where: { circleId_userId: { circleId, userId } } });
+    if (member?.status === 'ACTIVE') return;
+    const current = await tx.circlePass.findFirst({ where: { circleId, seekerId: userId, revokedAt: null, expiresAt: { gt: now } } });
+    if (current) return;
+    await tx.circlePass.create({ data: { circleId, seekerId: userId, visitor: true, expiresAt: new Date(now.getTime() + VISITOR_PASS_HOURS * 3_600_000) } });
+    await this.notifications.record(tx, [userId], 'CIRCLE_UPDATE', circleId);
+    await this.log(tx, ownerId, 'circle.visit_granted', circleId, requestId, { fromReferral: true });
+  }
+
+  /**
+   * The coordinator's yes to "Invite them to join": an invitation they accept or decline themselves,
+   * vouched "through a friend". Quietly nothing if they're already in or invited, said no recently,
+   * or either has blocked the other.
+   */
+  async inviteFromReferral(tx: Db, ownerId: string, circleId: string, userId: string, requestId?: string): Promise<void> {
+    const circle = await tx.circle.findFirst({ where: { id: circleId, ownerId } });
+    if (!circle) throw notFound();
+    if (await this.matching.isBlocked(tx, ownerId, userId)) return;
+    await lockKey(tx, `circle-member:${circleId}:${userId}`);
+    const existing = await tx.circleMember.findUnique({ where: { circleId_userId: { circleId, userId } } });
+    if (existing?.status === 'ACTIVE' || existing?.status === 'INVITED') return;
+    if (existing && existing.status !== 'REQUESTED' && this.declinedRecently(existing)) return;
+    const data = { status: 'INVITED' as const, quietDecline: false, vouch: 'THROUGH_FRIEND' as const, broughtById: null, invitedAt: new Date(), decidedAt: null, joinedAt: null };
+    const row = existing
+      ? await tx.circleMember.update({ where: { id: existing.id }, data })
+      : await tx.circleMember.create({ data: { circleId, userId, ...data } });
+    await this.notifications.record(tx, [userId], 'CIRCLE_UPDATE', row.id);
+    await this.log(tx, ownerId, 'circle.member_invited', row.id, requestId, { fromReferral: true });
+  }
+
+  /**
+   * Friends a member could bring into a circle they're in. It never says whether a friend is
+   * single or has a profile: anyone asked decides for themselves.
+   */
+  async bringInCandidates(userId: string, circleId: string): Promise<BringInCandidate[]> {
+    const circle = await this.memberCircle(this.prisma, userId, circleId);
+    const friendIds = (await this.friendIds(this.prisma, userId)).filter((id) => id !== circle.ownerId);
+    if (!friendIds.length) return [];
+    const [people, rows] = await Promise.all([
+      this.prisma.user.findMany({ where: { id: { in: friendIds }, status: 'ACTIVE' }, select: { id: true, preferredName: true } }),
+      this.prisma.circleMember.findMany({ where: { circleId, userId: { in: friendIds } }, select: { userId: true, status: true, broughtById: true } }),
+    ]);
+    const byId = new Map(rows.map((m) => [m.userId, m]));
+    return people
+      .map((p): BringInCandidate => {
+        const m = byId.get(p.id);
+        // Only what the member can already know: someone's in (they'd see them), or they asked.
+        const status = m?.status === 'ACTIVE' ? 'MEMBER' : m && m.broughtById === userId && m.status !== 'LEFT' && m.status !== 'REMOVED' ? 'ASKED' : null;
+        return { userId: p.id, name: p.preferredName ?? FALLBACK_NAME, status };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /**
+   * A member brings a friend in (ADR 0032). The friend is asked first; only if they say yes does
+   * their card go to the coordinator, who decides. The member is never told how either went.
+   */
+  async bringIn(userId: string, circleId: string, friendId: string, requestId?: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const circle = await this.memberCircle(tx, userId, circleId);
+      if (friendId === userId || friendId === circle.ownerId || !(await this.areFriends(tx, userId, friendId))) throw notFound();
+      await lockKey(tx, `circle-member:${circleId}:${friendId}`);
+      const open = await tx.circleMember.count({ where: { broughtById: userId, status: 'INVITED' } });
+      if (open >= MAX_OPEN_BRING_INS) throw conflict('TOO_MANY_REQUESTS', 'Wait for some of your friends to answer first.');
+      const existing = await tx.circleMember.findUnique({ where: { circleId_userId: { circleId, userId: friendId } } });
+      // Already in, already asked, removed by the coordinator, or said no lately: nothing to send,
+      // and the same answer as success so none of that is spelled out.
+      if (existing && (existing.status !== 'LEFT' && existing.status !== 'DECLINED')) return;
+      if (existing && this.declinedRecently(existing)) return;
+      const data = { status: 'INVITED' as const, vouch: null, broughtById: userId, invitedAt: new Date(), decidedAt: null, joinedAt: null };
+      const row = existing
+        ? await tx.circleMember.update({ where: { id: existing.id }, data })
+        : await tx.circleMember.create({ data: { circleId, userId: friendId, ...data } });
+      await this.notifications.record(tx, [friendId], 'CIRCLE_UPDATE', row.id);
+      await this.log(tx, userId, 'circle.brought_in', row.id, requestId);
+    });
+  }
+
+  /**
+   * Say yes to a circle invite. Only singles with a matchmaking profile can be members. Brought in
+   * by a member: your card goes to the coordinator, who decides. Added by the coordinator: you're in.
+   */
+  async acceptInvite(
+    userId: string,
+    circleId: string,
+    dto: { showInCircle?: boolean; quietEntrance?: boolean },
+    requestId?: string,
+  ): Promise<MembershipView[]> {
+    await this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `participant:${userId}`);
+      const m = await tx.circleMember.findFirst({ where: { circleId, userId, status: 'INVITED' }, include: { circle: true } });
+      if (!m) throw notFound();
+      const profile = await tx.participantProfile.findUnique({ where: { userId }, select: { status: true } });
+      if (profile?.status !== 'ACTIVE') {
+        throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'NOT_READY', 'Finish your profile first. Singles Circles are for people looking to meet someone.');
+      }
+      const missing = ((await this.checksFor(tx, [userId], m.circle, new Date())).get(userId) ?? []).filter((x) => !x.ok);
+      if (missing.length) {
+        throw new AppError(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          'REQUIREMENTS_NOT_MET',
+          `This circle asks for: ${missing.map((x) => REQUIREMENT_LABELS[x.key].toLowerCase()).join(', ')}.`,
+        );
+      }
+      // Being in a circle shares your card and photos (with the coordinator, then members).
+      await this.sharePhotos(tx, userId, requestId);
+      const show = dto.showInCircle !== false;
+      const now = new Date();
+      if (m.vouch) {
+        await tx.circleMember.update({
+          where: { id: m.id },
+          data: { status: 'ACTIVE', joinedAt: now, decidedAt: now, showInCircle: show, quietEntrance: dto.quietEntrance === true },
+        });
+        // Invited by email (ADR 0037): saying yes also makes you friends with the coordinator.
+        const emailed = await tx.invitation.count({ where: { acceptedUserId: userId, status: 'ACCEPTED', nomination: { circleId, nominatorId: m.circle.ownerId } } });
+        if (emailed) await this.friendships.fromInvitation(tx, m.circle.ownerId, userId);
+        await this.notifications.record(tx, [m.circle.ownerId], 'CIRCLE_UPDATE', m.id);
+        await this.log(tx, userId, 'circle.invite_accepted', m.id, requestId);
+      } else {
+        await tx.circleMember.update({
+          where: { id: m.id },
+          data: { status: 'REQUESTED', requestedAt: now, showInCircle: show, quietEntrance: dto.quietEntrance === true },
+        });
+        await this.notifications.record(tx, [m.circle.ownerId], 'CIRCLE_UPDATE', m.id);
+        await this.log(tx, userId, 'circle.invite_accepted', m.id, requestId);
+      }
+    });
+    return this.memberships(userId);
+  }
+
+  /** Say no to a circle invite. Nobody is told; you won't be asked into this circle again soon. */
+  async declineInvite(userId: string, circleId: string, requestId?: string): Promise<MembershipView[]> {
+    await this.prisma.$transaction(async (tx) => {
+      const m = await tx.circleMember.findFirst({ where: { circleId, userId, status: 'INVITED' } });
+      if (!m) throw notFound();
+      await tx.circleMember.update({ where: { id: m.id }, data: { status: 'DECLINED', decidedAt: new Date() } });
+      await this.log(tx, userId, 'circle.invite_declined', m.id, requestId);
+    });
+    return this.memberships(userId);
+  }
+
+  private declinedRecently(m: { status: string; decidedAt: Date | null }): boolean {
+    return m.status === 'REMOVED' || (m.status === 'DECLINED' && !!m.decidedAt && m.decidedAt.getTime() > Date.now() - REINVITE_AFTER_DECLINE_DAYS * DAY);
+  }
+
+  /** A circle the user is an active member of. */
+  private async memberCircle(db: Db, userId: string, circleId: string) {
+    const m = await db.circleMember.findFirst({ where: { circleId, userId, status: 'ACTIVE' }, include: { circle: true } });
+    if (!m) throw notFound();
+    return m.circle;
+  }
+
+  private async areFriends(db: Db, a: string, b: string): Promise<boolean> {
+    const [lowId, highId] = a < b ? [a, b] : [b, a];
+    return (await db.friendship.count({ where: { lowId, highId, status: 'ACCEPTED' } })) > 0;
+  }
+
+  private async friendIds(db: Db, userId: string): Promise<string[]> {
+    const rows = await db.friendship.findMany({
+      where: { status: 'ACCEPTED', OR: [{ lowId: userId }, { highId: userId }] },
+      select: { lowId: true, highId: true },
+    });
+    return rows.map((f) => (f.lowId === userId ? f.highId : f.lowId));
+  }
+
+  /** PUBLIC: listed. FRIENDS / PRIVATE: not in Find a Circle. */
+  private visibilityFields(dto: { visibility?: CircleVisibility; listed?: boolean }) {
+    const visibility = dto.visibility ?? (dto.listed === true ? 'PUBLIC' : dto.listed === false ? 'FRIENDS' : undefined);
+    return visibility ? { visibility, listed: visibility === 'PUBLIC' } : {};
+  }
+
+  /**
+   * Whether someone outside a circle may see it exists: PUBLIC to anyone, FRIENDS to friends of
+   * the coordinator only (ADR 0033: never through a member, which would say they're single),
+   * PRIVATE to nobody outside.
+   */
+  async canSee(db: Db, userId: string, circle: { id: string; ownerId: string; visibility: CircleVisibility }): Promise<boolean> {
+    if (circle.visibility === 'PRIVATE') return false;
+    // A circle with fewer than two singles isn't open yet: nobody outside knows it exists (ADR 0036).
+    if ((await db.circleMember.count({ where: { circleId: circle.id, status: 'ACTIVE' } })) < CIRCLE_OPENS_AT) return false;
+    if (circle.visibility === 'PUBLIC') return true;
+    return this.areFriends(db, userId, circle.ownerId);
+  }
+
+  /** The coordinator's entry requirements, checked for each person. Only ✓ or ✗ leaves here. */
+  private async checksFor(
+    db: Db,
+    userIds: string[],
+    circle: { requirements: EntryRequirement[]; state: NigerianState | null },
+    now: Date,
+  ): Promise<Map<string, RequirementCheck[]>> {
+    const out = new Map<string, RequirementCheck[]>();
+    if (!userIds.length) return out;
+    const need = circle.requirements;
+    const [users, verified] = await Promise.all([
+      db.user.findMany({
+        where: { id: { in: userIds } },
+        select: {
+          id: true,
+          emailVerifiedAt: true,
+          participantProfile: { select: { status: true, state: true, intention: { select: { userId: true } }, _count: { select: { photos: true } } } },
+        },
+      }),
+      need.includes('ID_VERIFIED')
+        ? db.verificationRecord.findMany({ where: { userId: { in: userIds }, status: 'VERIFIED', expiresAt: { gt: now } }, select: { userId: true } })
+        : Promise.resolve([]),
+    ]);
+    const idOk = new Set(verified.map((v) => v.userId));
+    for (const u of users) {
+      const p = u.participantProfile;
+      const ok: Record<EntryRequirement, boolean> = {
+        EMAIL_VERIFIED: !!u.emailVerifiedAt,
+        ID_VERIFIED: idOk.has(u.id),
+        PROFILE_COMPLETE: p?.status === 'ACTIVE' && p._count.photos > 0,
+        INTENTION_SET: !!p?.intention,
+        SAME_STATE: !circle.state || p?.state === circle.state,
+      };
+      out.set(u.id, need.map((key) => ({ key, ok: ok[key] })));
+    }
+    return out;
+  }
+
+  /** What visiting a circle you're not in looks like for you right now. */
+  async visit(userId: string, circleId: string, now = new Date()): Promise<VisitView> {
+    return this.visitState(this.prisma, userId, circleId, now);
+  }
+
+  private async visitState(db: Db, userId: string, circleId: string, now: Date): Promise<VisitView> {
+    const circle = await db.circle.findUnique({ where: { id: circleId } });
+    if (!circle || circle.ownerId === userId || !(await this.canSee(db, userId, circle))) throw notFound();
+    const member = await db.circleMember.findFirst({ where: { circleId, userId, status: { in: ['ACTIVE', 'INVITED', 'REQUESTED'] } } });
+    if (member) throw notFound();
+    const [checks, pass, recent, asked, ready, today] = await Promise.all([
+      this.checksFor(db, [userId], circle, now).then((m) => m.get(userId) ?? []),
+      db.circlePass.findFirst({ where: { circleId, seekerId: userId, revokedAt: null, expiresAt: { gt: now } } }),
+      db.circlePass.count({ where: { circleId, seekerId: userId, visitor: true, grantedAt: { gt: new Date(now.getTime() - VISIT_AGAIN_DAYS * DAY) } } }),
+      db.circleVisitRequest.findFirst({ where: { circleId, seekerId: userId, createdAt: { gt: new Date(now.getTime() - VISIT_AGAIN_DAYS * DAY) } } }),
+      this.matching.ready(db, now, [userId]).then((r) => r.has(userId)),
+      db.circlePass.count({ where: { circleId, visitor: true, grantedAt: { gt: new Date(now.getTime() - DAY) } } }),
+    ]);
+    // A "Not now" on an ask looks just like an ask still waiting.
+    const askedShown = !!asked && asked.status !== 'GRANTED';
+    const blocked: VisitView['blocked'] = pass
+      ? null
+      : circle.visitorPasses === 'OFF'
+        ? 'OFF'
+        : !ready
+          ? 'NOT_READY'
+          : checks.some((x) => !x.ok)
+            ? 'REQUIREMENTS'
+            : recent || askedShown
+              ? 'RECENT'
+              : circle.visitorPasses === 'AUTO' && today >= AUTO_VISITS_PER_DAY
+                ? 'FULL'
+                : null;
+    return { circleId, mode: circle.visitorPasses, checks, pass: pass ? { expiresAt: pass.expiresAt.toISOString() } : null, asked: askedShown && !pass, blocked };
+  }
+
+  /**
+   * Ask to visit (ADR 0032). Automatic: a 24-hour pass straight away. Ask me: the coordinator sees
+   * your profile and decides; "Not now" is never shown to you.
+   */
+  async requestVisit(userId: string, circleId: string, requestId?: string): Promise<VisitView> {
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `circle-visit:${circleId}`);
+      const state = await this.visitState(tx, userId, circleId, now);
+      if (state.pass || state.asked) return;
+      if (state.blocked) {
+        throw conflict('VISIT_NOT_POSSIBLE', state.blocked === 'REQUIREMENTS' ? "You don't meet this circle's requirements yet." : state.blocked === 'NOT_READY' ? 'Finish your profile first.' : 'Visiting isn’t open right now.');
+      }
+      const circle = await tx.circle.findUniqueOrThrow({ where: { id: circleId } });
+      if (circle.visitorPasses === 'AUTO') {
+        await this.sharePhotos(tx, userId, requestId);
+        await tx.circlePass.create({ data: { circleId, seekerId: userId, visitor: true, expiresAt: new Date(now.getTime() + VISITOR_PASS_HOURS * 3_600_000) } });
+        await this.log(tx, userId, 'circle.visit_granted', circleId, requestId, { automatic: true });
+      } else {
+        // Asking shares your card and photos with the coordinator.
+        await this.sharePhotos(tx, userId, requestId);
+        const req = await tx.circleVisitRequest.create({ data: { circleId, seekerId: userId } });
+        await this.notifications.record(tx, [circle.ownerId], 'CIRCLE_UPDATE', req.id);
+        await this.log(tx, userId, 'circle.visit_requested', circleId, requestId);
+      }
+    });
+    return this.visit(userId, circleId);
+  }
+
+  /** The coordinator answers a visit request. "Not now" is silent. */
+  async decideVisit(ownerId: string, requestIdParam: string, approve: boolean, requestId?: string): Promise<MyCircleView> {
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const req = await tx.circleVisitRequest.findFirst({ where: { id: requestIdParam, status: 'PENDING', circle: { ownerId } } });
+      if (!req) throw notFound();
+      await tx.circleVisitRequest.update({ where: { id: req.id }, data: { status: approve ? 'GRANTED' : 'DISMISSED', decidedAt: now } });
+      if (approve) {
+        await tx.circlePass.create({ data: { circleId: req.circleId, seekerId: req.seekerId, visitor: true, expiresAt: new Date(now.getTime() + VISITOR_PASS_HOURS * 3_600_000) } });
+        await this.notifications.record(tx, [req.seekerId], 'CIRCLE_UPDATE', req.id);
+      }
+      await this.log(tx, ownerId, approve ? 'circle.visit_granted' : 'circle.visit_dismissed', req.id, requestId);
+    });
+    return this.mineOf(ownerId, { visitId: requestIdParam });
+  }
+
+  /**
+   * Circles you can browse in Discover: ones you're a member of (unless the coordinator turned
+   * members browsing off) and ones you hold a pass for.
+   */
+  private async browsable(db: Db, userId: string, now: Date) {
+    const [memberOf, passes] = await Promise.all([
+      db.circleMember.findMany({
+        where: { userId, status: 'ACTIVE', circle: { membersBrowse: true } },
+        include: { circle: { include: { owner: { select: { preferredName: true } }, _count: { select: { members: { where: { status: 'ACTIVE' } } } } } } },
+        orderBy: { joinedAt: 'desc' },
+      }),
+      db.circlePass.findMany({
+        where: { seekerId: userId, revokedAt: null, expiresAt: { gt: now } },
+        include: { circle: { include: { owner: { select: { preferredName: true } }, _count: { select: { members: { where: { status: 'ACTIVE' } } } } } } },
+        orderBy: { grantedAt: 'desc' },
+      }),
+    ]).then(([m, p]) => {
+      // Only circles that are open: before two singles are in, there's nobody to meet.
+      const open = (c: { _count: { members: number } }) => c._count.members >= CIRCLE_OPENS_AT;
+      return [m.filter((x) => open(x.circle)), p.filter((x) => open(x.circle))] as const;
+    });
+    type Browsable = { id: string; kind: 'MEMBER' | 'PASS' | 'VISITOR'; circle: (typeof passes)[number]['circle']; expiresAt: Date | null };
+    const out: Browsable[] = memberOf.map((m) => ({ id: m.id, kind: 'MEMBER', circle: m.circle, expiresAt: null }));
+    for (const p of passes) {
+      if (!out.some((o) => o.circle.id === p.circleId)) out.push({ id: p.id, kind: p.visitor ? 'VISITOR' : 'PASS', circle: p.circle, expiresAt: p.expiresAt });
+    }
+    return out;
+  }
+
+  /**
+   * The member's own choices. Being shown in a circle shares their photos and card with the people
+   * the recommender lets in, so it needs at least one photo and records photo-sharing consent.
+   */
+  async updateMembership(
+    userId: string,
+    circleId: string,
+    dto: { showInCircle?: boolean; showToVisitors?: boolean; spotlightOptIn?: boolean },
+    requestId?: string,
+  ): Promise<MembershipView[]> {
+    await this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `participant:${userId}`);
+      const m = await tx.circleMember.findFirst({ where: { circleId, userId, status: 'ACTIVE' } });
+      if (!m) throw notFound();
+      if (dto.showInCircle === true || dto.spotlightOptIn === true || dto.showToVisitors === true) {
+        await this.sharePhotos(tx, userId, requestId);
+      }
+      await tx.circleMember.update({
+        where: { id: m.id },
+        data: {
+          ...(dto.showInCircle !== undefined ? { showInCircle: dto.showInCircle } : {}),
+          ...(dto.showToVisitors !== undefined ? { showToVisitors: dto.showToVisitors } : {}),
+          ...(dto.spotlightOptIn !== undefined ? { spotlightOptIn: dto.spotlightOptIn } : {}),
+        },
+      });
+      await this.log(tx, userId, 'circle.membership_updated', m.id, requestId, {
+        showInCircle: dto.showInCircle ?? null,
+        showToVisitors: dto.showToVisitors ?? null,
+        spotlightOptIn: dto.spotlightOptIn ?? null,
+      });
+    });
+    return this.memberships(userId);
+  }
+
+  async leave(userId: string, circleId: string, requestId?: string): Promise<MembershipView[]> {
+    await this.prisma.$transaction(async (tx) => {
+      const m = await tx.circleMember.findFirst({
+        where: { circleId, userId, status: { in: ['ACTIVE', 'REQUESTED', 'INVITED'] } },
+      });
+      if (!m) throw notFound();
+      await this.endMembership(tx, m.id, circleId, userId, 'LEFT');
+      await this.log(tx, userId, 'circle.left', m.id, requestId);
+      for (const id of await closeEmptyCircles(tx, [circleId])) await this.log(tx, userId, 'circle.closed_empty', id, requestId);
+    });
+    return this.memberships(userId);
+  }
+
+  // ─── Directory ────────────────────────────────────────────────────────────
+
+  /**
+   * Recommenders who chose to be listed, busiest first. Sizes and matches are bands; members are
+   * never named or counted exactly.
+   */
+  /**
+   * Friends' circles (ADR 0031): listed circles, other than yours and ones you're already in or
+   * have asked to join, run by someone you know or where someone you know is shown. "Someone you
+   * know" is a recommender whose circle you're in, a member of your own circle, or someone you
+   * matched with. Counts only: it never says which friend is where.
+   */
+  /**
+   * Your people: recommenders whose circle you're in, and friends in your own circle. Their
+   * circle comes with it when you're in it or it's listed; who is in it only ever shows through
+   * a pass (Discover).
+   */
+  async friends(userId: string, only?: string, now = new Date()): Promise<FriendView[]> {
+    const [friendships, inCircles, myCircle, blocks] = await Promise.all([
+      this.prisma.friendship.findMany({
+        where: { status: 'ACCEPTED', OR: [{ lowId: userId }, { highId: userId }] },
+        select: { lowId: true, highId: true, acceptedAt: true, createdAt: true },
+      }),
+      this.prisma.circleMember.findMany({ where: { userId, status: 'ACTIVE' }, select: { circleId: true, circle: { select: { ownerId: true } } } }),
+      this.prisma.circleMember.findMany({ where: { status: 'ACTIVE', circle: { ownerId: userId } }, select: { userId: true } }),
+      this.prisma.block.findMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] }, select: { blockerId: true, blockedId: true } }),
+    ]);
+    const blocked = new Set(blocks.flatMap((b) => [b.blockerId, b.blockedId]));
+    const since = new Map(friendships.map((f) => [f.lowId === userId ? f.highId : f.lowId, f.acceptedAt ?? f.createdAt]));
+    const recommenders = new Set(inCircles.map((m) => m.circle.ownerId));
+    const mine = new Set(myCircle.map((m) => m.userId));
+    let ids = [...since.keys()].filter((id) => !blocked.has(id));
+    if (only) ids = ids.filter((id) => id === only);
+    if (!ids.length) return [];
+    // Friends who are in the same circle as you (as members).
+    const sameCircle = new Set(
+      (
+        await this.prisma.circleMember.findMany({
+          where: { userId: { in: ids }, status: 'ACTIVE', circleId: { in: inCircles.map((m) => m.circleId) } },
+          select: { userId: true },
+        })
+      ).map((m) => m.userId),
+    );
+
+    const people = await this.prisma.user.findMany({
+      where: { id: { in: ids }, status: 'ACTIVE' },
+      select: {
+        id: true,
+        preferredName: true,
+        shareWithFriends: true,
+        participantProfile: {
+          select: {
+            status: true,
+            dateOfBirthEncrypted: true,
+            state: true,
+            area: true,
+            bio: true,
+            preferences: { select: { interests: true } },
+            _count: { select: { photos: true } },
+          },
+        },
+        consents: { where: { type: 'PROFILE_PHOTO_DISCLOSURE', status: 'GRANTED', withdrawnAt: null }, select: { id: true }, take: 1 },
+        circles: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            _count: { select: { members: { where: { status: 'ACTIVE' } } } },
+            members: { where: { userId }, select: { status: true, passAskedAt: true, passAskOpen: true } },
+            passes: { where: { seekerId: userId, revokedAt: null, expiresAt: { gt: now } }, select: { expiresAt: true }, take: 1 },
+          },
+        },
+      },
+    });
+    // A friend may run several circles (ADR 0033): show the one you're part of, else the first
+    // one they let friends see. Circles they're merely a member of are never shown.
+    const pick = (cs: (typeof people)[number]['circles']) =>
+      cs.find((c) => ['ACTIVE', 'REQUESTED', 'INVITED'].includes(c.members[0]?.status ?? '')) ?? cs.find((c) => c.visibility !== 'PRIVATE') ?? null;
+    const left = people.some((p) => pick(p.circles)?.passes.length) ? new Map((await this.discover(userId, undefined, now)).passes.map((p) => [p.circleId, p.left])) : new Map<string, number>();
+
+    return people
+      .map((p): FriendView => {
+        const c = pick(p.circles);
+        const status = c?.members[0]?.status;
+        const yours = status === 'ACTIVE' ? 'MEMBER' : status === 'REQUESTED' ? 'REQUESTED' : status === 'INVITED' ? 'INVITED' : null;
+        const pass = yours === 'MEMBER' ? c?.passes[0] : undefined;
+        const pp = p.participantProfile;
+        const shared = p.shareWithFriends && pp?.status === 'ACTIVE';
+        return {
+          userId: p.id,
+          name: p.preferredName ?? FALLBACK_NAME,
+          how: [
+            ...(recommenders.has(p.id) ? (['YOUR_RECOMMENDER'] as const) : []),
+            ...(mine.has(p.id) ? (['IN_YOUR_CIRCLE'] as const) : []),
+            ...(sameCircle.has(p.id) ? (['SAME_CIRCLE'] as const) : []),
+          ],
+          since: since.get(p.id)!.toISOString(),
+          // Same rule as the photo route: a coordinator who isn't single can still have a photo.
+          photo: (mine.has(p.id) || p.shareWithFriends) && !!pp && pp.status !== 'WITHDRAWN' && pp._count.photos > 0 && p.consents.length > 0,
+          // Friends see who you are, never what you're looking for (ADR 0032).
+          profile:
+            shared && pp
+              ? {
+                  age: pp.dateOfBirthEncrypted ? ageOn(this.crypto.decrypt(pp.dateOfBirthEncrypted), now) : null,
+                  location: pp.state ? locationLabel(pp.state, (pp.area ?? null) as City | null) : null,
+                  bio: pp.bio,
+                  interests: ((pp.preferences?.interests ?? []) as InterestKey[]).map((k) => INTERESTS[k]).filter(Boolean),
+                  photoCount: p.consents.length ? pp._count.photos : 0,
+                }
+              : null,
+          circle:
+            c && (c.visibility !== 'PRIVATE' || yours)
+              ? {
+                  id: c.id,
+                  name: nameOf(c, p.preferredName),
+                  bio: c.bio,
+                  cover: coverOf(c.cover),
+                  state: c.state,
+                  membersBand: band(c._count.members),
+                  yours,
+                  pass: pass ? { expiresAt: pass.expiresAt.toISOString() } : null,
+                  passAskedAt: yours === 'MEMBER' && !pass && c.members[0] ? askShown(c.members[0], now) : null,
+                  left: pass ? (left.get(c.id) ?? 0) : null,
+                }
+              : null,
+        };
+      })
+      .sort((a, b) => Number(!!b.circle?.pass) - Number(!!a.circle?.pass) || Number(!!b.circle) - Number(!!a.circle) || a.name.localeCompare(b.name));
+  }
+
+  async friend(userId: string, friendId: string): Promise<FriendView> {
+    const [f] = await this.friends(userId, friendId);
+    if (!f) throw notFound();
+    return f;
+  }
+
+  /**
+   * Circles your friends coordinate (ADR 0033). Being a member of a circle is never shown to
+   * friends: it would quietly say someone is single.
+   */
+  async network(userId: string): Promise<DirectoryEntry[]> {
+    const friends = new Set(await this.friendIds(this.prisma, userId));
+    friends.delete(userId);
+    if (!friends.size) return [];
+    const ids = [...friends];
+    const circles = await this.prisma.circle.findMany({
+      where: {
+        visibility: { in: ['FRIENDS', 'PUBLIC'] },
+        owner: { status: 'ACTIVE' },
+        members: { none: { userId, status: { in: ['ACTIVE', 'REQUESTED', 'INVITED'] } } },
+        ownerId: { in: ids },
+      },
+      include: {
+        owner: { select: { preferredName: true } },
+        _count: { select: { members: { where: { status: 'ACTIVE' } } } },
+      },
+      take: 100,
+    });
+    return circles
+      .filter((c) => c._count.members >= CIRCLE_OPENS_AT)
+      .map((c) => ({
+        circleId: c.id,
+        name: nameOf(c, c.owner.preferredName),
+        ownerName: c.owner.preferredName ?? FALLBACK_NAME,
+        bio: c.bio,
+        state: c.state,
+        cover: coverOf(c.cover),
+        membersBand: band(c._count.members),
+        matchesBand: null,
+        yours: null,
+        ownerKnown: true,
+      }))
+      .sort((a, b) => a.ownerName.localeCompare(b.ownerName));
+  }
+
+  async directory(userId: string, state?: NigerianState): Promise<DirectoryEntry[]> {
+    const circles = await this.prisma.circle.findMany({
+      where: {
+        OR: [{ listed: true, owner: { status: 'ACTIVE' } }, { ownerId: userId }],
+        ...(state ? { state } : {}),
+      },
+      include: {
+        owner: { select: { preferredName: true } },
+        _count: { select: { members: { where: { status: 'ACTIVE' } } } },
+        members: { where: { userId }, select: { status: true } },
+      },
+      take: 200,
+    });
+    const matchCounts = await this.prisma.interest.groupBy({
+      by: ['circleId'],
+      where: { circleId: { in: circles.map((c) => c.id) }, proposalId: { not: null } },
+      _count: { _all: true },
+    });
+    const matches = new Map(matchCounts.map((m) => [m.circleId, m._count._all]));
+    return circles
+      .filter((c) => c.ownerId === userId || c._count.members >= CIRCLE_OPENS_AT)
+      .map((c) => {
+        const mine = c.members[0]?.status;
+        return {
+          entry: {
+            circleId: c.id,
+            name: nameOf(c, c.owner.preferredName),
+            ownerName: c.owner.preferredName ?? FALLBACK_NAME,
+            bio: c.bio,
+            state: c.state,
+            cover: coverOf(c.cover),
+            membersBand: band(c._count.members),
+            matchesBand: band(matches.get(c.id) ?? 0),
+            yours:
+              c.ownerId === userId
+                ? ('OWNER' as const)
+                : mine === 'ACTIVE'
+                  ? ('MEMBER' as const)
+                  : mine === 'REQUESTED'
+                    ? ('REQUESTED' as const)
+                    : null,
+          },
+          rank: (matches.get(c.id) ?? 0) * 10 + c._count.members,
+        };
+      })
+      .sort((a, b) => b.rank - a.rank)
+      .map((x) => x.entry);
+  }
+
+  // ─── Discover (a pass holder looking through circles) ─────────────────────
+
+  /** People in the circles you hold a pass for; `only` limits the cards to one of them. */
+  async discover(userId: string, only?: string, now = new Date()): Promise<DiscoverView> {
+    const circles = await this.browsable(this.prisma, userId, now);
+    const interestsLeft = Math.max(0, this.rules.interestsPerDay - (await this.sentToday(this.prisma, userId, now)));
+    const view = {
+      passes: circles.map((c) => ({
+        id: c.id,
+        kind: c.kind,
+        circleId: c.circle.id,
+        circleName: nameOf(c.circle, c.circle.owner.preferredName),
+        ownerName: c.circle.owner.preferredName ?? FALLBACK_NAME,
+        cover: coverOf(c.circle.cover),
+        expiresAt: c.expiresAt?.toISOString() ?? null,
+        left: 0,
+      })),
+      circleId: only && circles.some((c) => c.circle.id === only) ? only : null,
+      cards: [] as PersonCard[],
+      interestsLeft,
+      open: await this.matching.isOpen(this.prisma, userId, now),
+    };
+    if (!circles.length) {
+      if (view.open) view.cards = await this.openCards(userId, new Set(), now);
+      return view;
+    }
+
+    const members = await this.prisma.circleMember.findMany({
+      where: {
+        circleId: { in: circles.map((c) => c.circle.id) },
+        status: 'ACTIVE',
+        showInCircle: true,
+        userId: { not: userId },
+      },
+      select: { userId: true, circleId: true, vouch: true, joinedAt: true, quietEntrance: true, showToVisitors: true },
+    });
+    const visiting = new Set(circles.filter((c) => c.kind === 'VISITOR').map((c) => c.circle.id));
+    const seen = new Set(
+      (
+        await this.prisma.interest.findMany({
+          where: { OR: [{ fromId: userId }, { toId: userId }] },
+          select: { fromId: true, toId: true },
+        })
+      ).map((i) => (i.fromId === userId ? i.toId : i.fromId)),
+    );
+    const owners = new Set(circles.map((c) => c.circle.ownerId));
+    const ownerName = new Map(circles.map((c) => [c.circle.id, c.circle.owner.preferredName ?? FALLBACK_NAME]));
+    const open = members.filter((m) => !seen.has(m.userId) && !owners.has(m.userId) && (!visiting.has(m.circleId) || m.showToVisitors));
+    const eligible = new Set(await this.eligibleFor(this.prisma, userId, [...new Set(open.map((m) => m.userId))], now));
+    for (const p of view.passes) p.left = open.filter((m) => m.circleId === p.circleId && eligible.has(m.userId)).length;
+    // Newcomers first (ADR 0032), newest first; then everyone else as before.
+    open.sort((a, b) => {
+      const na = isNewcomer(a, now);
+      const nb = isNewcomer(b, now);
+      if (na !== nb) return na ? -1 : 1;
+      return na ? b.joinedAt!.getTime() - a.joinedAt!.getTime() : 0;
+    });
+    const sources = new Map<string, Source>();
+    for (const m of open) {
+      if (!eligible.has(m.userId) || (view.circleId && m.circleId !== view.circleId)) continue;
+      // One card per person even if they are in several of the circles.
+      if (sources.has(m.userId)) continue;
+      sources.set(m.userId, {
+        userId: m.userId,
+        circleId: m.circleId,
+        vouch: m.vouch,
+        ownerName: ownerName.get(m.circleId)!,
+        newcomer: isNewcomer(m, now),
+      });
+    }
+    const picked = [...sources.values()].slice(0, DISCOVER_PAGE);
+    view.cards = await this.cards(picked, now);
+    // Then open singles (ADR 0034), unless the view is limited to one circle.
+    if (view.open && !view.circleId && view.cards.length < DISCOVER_PAGE) {
+      const skip = new Set([...seen, ...sources.keys()]);
+      view.cards.push(...(await this.openCards(userId, skip, now)).slice(0, DISCOVER_PAGE - view.cards.length));
+    }
+    return view;
+  }
+
+  /**
+   * The best fit for `userId` among the people they can see in `circleId` right now (the same
+   * cards Discover would show them: shown in the circle, every hard rule met, not yet answered).
+   * Null when there's nobody, or the circle isn't one they can browse.
+   */
+  async bestFit(userId: string, circleId: string, now = new Date()): Promise<BestFit | null> {
+    const view = await this.discover(userId, circleId, now);
+    if (view.circleId !== circleId) return null;
+    const cards = view.cards.filter((c) => c.circleId === circleId);
+    if (!cards.length) return null;
+    const ranked = await this.matching.rank(this.prisma, userId, cards.map((c) => c.userId), now);
+    const top = ranked[0];
+    if (!top) return null;
+    return { card: cards.find((c) => c.userId === top.id)!, reasons: top.reasons.slice(0, 3), others: cards.length - 1 };
+  }
+
+  /** Open singles who fit, best fit first, minus anyone already answered (ADR 0034). */
+  private async openCards(userId: string, skip: Set<string>, now: Date): Promise<PersonCard[]> {
+    const ids = await this.matching.openCandidates(this.prisma, userId, now);
+    if (!ids.length) return [];
+    const answered = new Set(
+      (
+        await this.prisma.interest.findMany({
+          where: { OR: [{ fromId: userId, toId: { in: ids } }, { toId: userId, fromId: { in: ids } }] },
+          select: { fromId: true, toId: true },
+        })
+      ).map((i) => (i.fromId === userId ? i.toId : i.fromId)),
+    );
+    const fresh = ids.filter((id) => !skip.has(id) && !answered.has(id)).slice(0, DISCOVER_PAGE * 2);
+    // Never alongside an open introduction between the two.
+    const eligible = new Set(await this.eligibleFor(this.prisma, userId, fresh, now));
+    const picked = fresh.filter((id) => eligible.has(id)).slice(0, DISCOVER_PAGE);
+    return this.cards(picked.map((id) => ({ userId: id, circleId: null, vouch: null, ownerName: '' })), now);
+  }
+
+  /** "Interested" or "Not now" on a card from a pass. */
+  async act(
+    userId: string,
+    subjectId: string,
+    circleId: string | null,
+    action: 'INTERESTED' | 'NOT_NOW',
+    requestId?: string,
+  ): Promise<InterestResult> {
+    if (!circleId) return this.actOpen(userId, subjectId, action, requestId);
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `interest:${pairKey(userId, subjectId)}`);
+      const access = (await this.browsable(tx, userId, now)).find((c) => c.circle.id === circleId);
+      const shown = await tx.circleMember.count({
+        where: { circleId, userId: subjectId, status: 'ACTIVE', showInCircle: true, ...(access?.kind === 'VISITOR' ? { showToVisitors: true } : {}) },
+      });
+      if (!access || !shown || subjectId === access.circle.ownerId) throw notFound();
+      if (await tx.interest.findUnique({ where: { fromId_toId: { fromId: userId, toId: subjectId } } })) {
+        return { matched: false, proposalId: null, conversationId: null };
+      }
+      if (action === 'NOT_NOW') {
+        await tx.interest.create({
+          data: { fromId: userId, toId: subjectId, circleId, source: 'PASS', status: 'PASSED', expiresAt: now },
+        });
+        return { matched: false, proposalId: null, conversationId: null };
+      }
+      if ((await this.sentToday(tx, userId, now)) >= this.rules.interestsPerDay) {
+        throw conflict('DAILY_LIMIT', "That's all for today. Take your time — more tomorrow.");
+      }
+      if (!(await this.eligibleFor(tx, userId, [subjectId], now)).length) throw notFound();
+      await this.sharePhotos(tx, userId, requestId);
+      const res = await this.sendInterest(tx, userId, subjectId, circleId, 'PASS', now, access.circle.ownerId);
+      await this.log(tx, userId, 'interest.sent', subjectId, requestId);
+      return res ?? { matched: false, proposalId: null, conversationId: null };
+    });
+  }
+
+  /** "Interested" or "Not now" on an open single (ADR 0034): both must still be open and a fit. */
+  private async actOpen(userId: string, subjectId: string, action: 'INTERESTED' | 'NOT_NOW', requestId?: string): Promise<InterestResult> {
+    const now = new Date();
+    const none: InterestResult = { matched: false, proposalId: null, conversationId: null };
+    return this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `interest:${pairKey(userId, subjectId)}`);
+      if (!(await this.matching.openPair(tx, userId, subjectId, now))) throw notFound();
+      if (await tx.interest.findUnique({ where: { fromId_toId: { fromId: userId, toId: subjectId } } })) return none;
+      if (action === 'NOT_NOW') {
+        await tx.interest.create({ data: { fromId: userId, toId: subjectId, circleId: null, source: 'OPEN', status: 'PASSED', expiresAt: now } });
+        return none;
+      }
+      if ((await this.sentToday(tx, userId, now)) >= this.rules.interestsPerDay) {
+        throw conflict('DAILY_LIMIT', "That's all for today. Take your time — more tomorrow.");
+      }
+      if (!(await this.eligibleFor(tx, userId, [subjectId], now)).length) throw notFound();
+      await this.sharePhotos(tx, userId, requestId);
+      const res = await this.sendInterest(tx, userId, subjectId, null, 'OPEN', now, null);
+      await this.log(tx, userId, 'interest.sent', subjectId, requestId, { source: 'OPEN' });
+      return res ?? none;
+    });
+  }
+
+  /**
+   * Second thoughts: people you said "Not now" to recently, still in a circle you hold a pass
+   * for, shown and a fit. Newest first. Only you ever see this list.
+   */
+  async notNows(userId: string, now = new Date()): Promise<PersonCard[]> {
+    const since = new Date(now.getTime() - UNDO_NOT_NOW_HOURS * 3_600_000);
+    const browse = await this.browsable(this.prisma, userId, now);
+    const visiting = new Set(browse.filter((c) => c.kind === 'VISITOR').map((c) => c.circle.id));
+    const rows = await this.prisma.interest.findMany({
+      where: {
+        fromId: userId,
+        status: 'PASSED',
+        createdAt: { gt: since },
+        OR: [{ circleId: { in: browse.map((c) => c.circle.id) } }, { circleId: null, source: 'OPEN' }],
+      },
+      include: { circle: { include: { owner: { select: { preferredName: true } } } } },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
+    if (!rows.length) return [];
+    const inCircles = rows.filter((r) => r.circleId);
+    const members = !inCircles.length ? [] : await this.prisma.circleMember.findMany({
+      where: {
+        OR: inCircles.map((r) => ({
+          circleId: r.circleId!,
+          userId: r.toId,
+          status: 'ACTIVE' as const,
+          showInCircle: true,
+          ...(visiting.has(r.circleId!) ? { showToVisitors: true } : {}),
+        })),
+      },
+      select: { circleId: true, userId: true, vouch: true },
+    });
+    const openIds = new Set(rows.some((r) => !r.circleId) ? await this.matching.openCandidates(this.prisma, userId, now) : []);
+    const shown = rows.filter((r) => (r.circleId ? members.some((m) => m.circleId === r.circleId && m.userId === r.toId) : openIds.has(r.toId)));
+    const eligible = new Set(await this.eligibleFor(this.prisma, userId, shown.map((r) => r.toId), now));
+    const picked = shown
+      .filter((r) => eligible.has(r.toId))
+      .map((r) => ({
+        userId: r.toId,
+        circleId: r.circleId,
+        vouch: members.find((m) => m.circleId === r.circleId && m.userId === r.toId)?.vouch ?? null,
+        ownerName: r.circle?.owner.preferredName ?? '',
+      }));
+    return this.cards(picked, now);
+  }
+
+  /** Take back a recent "Not now": the person shows up in Discover again. Nobody is told. */
+  async undoNotNow(userId: string, subjectId: string, requestId?: string): Promise<void> {
+    const since = new Date(Date.now() - UNDO_NOT_NOW_HOURS * 3_600_000);
+    await this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `interest:${pairKey(userId, subjectId)}`);
+      const { count } = await tx.interest.deleteMany({
+        where: { fromId: userId, toId: subjectId, status: 'PASSED', createdAt: { gt: since } },
+      });
+      if (!count) throw notFound();
+      await this.log(tx, userId, 'interest.not_now_undone', subjectId, requestId);
+    });
+  }
+
+  /** "Interested" in people who are waiting on you. */
+  async incoming(userId: string, now = new Date()): Promise<IncomingInterest[]> {
+    let rows = await this.prisma.interest.findMany({
+      where: { toId: userId, status: 'PENDING', expiresAt: { gt: now } },
+      include: { circle: { include: { owner: { select: { preferredName: true } } } } },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    if (!rows.length) return [];
+    // An interest sent before either changed an answer (genotype, age range …) no longer shows.
+    const still = new Set(await this.eligibleFor(this.prisma, userId, [...new Set(rows.map((r) => r.fromId))], now));
+    rows = rows.filter((r) => still.has(r.fromId));
+    if (!rows.length) return [];
+    const viaCircle = rows.filter((r) => r.circleId);
+    const vouches = !viaCircle.length ? [] : await this.prisma.circleMember.findMany({
+      where: { OR: viaCircle.map((r) => ({ circleId: r.circleId!, userId: r.fromId })) },
+      select: { circleId: true, userId: true, vouch: true },
+    });
+    const vouchOf = (r: (typeof rows)[number]) =>
+      vouches.find((v) => v.circleId === r.circleId && v.userId === r.fromId)?.vouch ?? null;
+    const cards = await this.cards(
+      rows.map((r) => ({
+        userId: r.fromId,
+        circleId: r.circleId,
+        vouch: vouchOf(r),
+        ownerName: r.circle ? (r.circle.owner.preferredName ?? FALLBACK_NAME) : '',
+      })),
+      now,
+    );
+    const byUser = new Map(cards.map((c) => [c.userId, c]));
+    return rows.flatMap((r) => {
+      const person = byUser.get(r.fromId);
+      if (!person) return [];
+      return [{ id: r.id, person, source: r.source, circleName: r.circle ? nameOf(r.circle, r.circle.owner.preferredName) : OPEN_LABEL, createdAt: r.createdAt.toISOString() }];
+    });
+  }
+
+  async respond(userId: string, interestId: string, accept: boolean, requestId?: string): Promise<InterestResult> {
+    const now = new Date();
+    const found = await this.prisma.interest.findFirst({ where: { id: interestId, toId: userId } });
+    if (!found) throw notFound();
+    return this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `interest:${pairKey(found.fromId, userId)}`);
+      const i = await tx.interest.findFirst({
+        where: { id: interestId, toId: userId, status: 'PENDING', expiresAt: { gt: now } },
+        include: { circle: { select: { ownerId: true } } },
+      });
+      if (!i) throw conflict('INTEREST_CLOSED', 'This has ended.');
+      if (!accept) {
+        await tx.interest.update({ where: { id: i.id }, data: { status: 'DECLINED', respondedAt: now } });
+        await this.log(tx, userId, 'interest.declined', i.id, requestId);
+        return { matched: false, proposalId: null, conversationId: null };
+      }
+      if (!(await this.eligibleFor(tx, userId, [i.fromId], now)).length) {
+        // Something changed (a block, a preference, they left). Quietly end it.
+        await tx.interest.update({ where: { id: i.id }, data: { status: 'EXPIRED', respondedAt: now } });
+        throw conflict('INTEREST_CLOSED', 'This has ended.');
+      }
+      const res = await this.match(tx, i.id, i.fromId, userId, i.circle?.ownerId ?? null, now, requestId);
+      await this.log(tx, userId, 'interest.accepted', i.id, requestId);
+      return res;
+    });
+  }
+
+  // ─── Internals ────────────────────────────────────────────────────────────
+
+  /**
+   * Being shown in a circle, saying "Interested" or agreeing to a Spotlight shows your card and
+   * photos to someone, so it needs a complete profile and a photo, and records photo-sharing
+   * consent (the apps say so beside the button).
+   */
+  private async sharePhotos(tx: Db, userId: string, requestId?: string) {
+    const profile = await tx.participantProfile.findUnique({
+      where: { userId },
+      select: { status: true, _count: { select: { photos: true } } },
+    });
+    if (profile?.status !== 'ACTIVE') throw conflict('PROFILE_INCOMPLETE', 'Finish your profile first.');
+    if (!profile._count.photos) throw conflict('PHOTO_REQUIRED', 'Add a photo first.');
+    await tx.disclosurePermission.upsert({
+      where: { userId_field: { userId, field: 'PHOTO' } },
+      create: { userId, field: 'PHOTO', level: 'AFTER_MUTUAL' },
+      update: { level: 'AFTER_MUTUAL' },
+    });
+    await this.consent.grant(tx, userId, 'PROFILE_PHOTO_DISCLOSURE', 'WEB_SETTINGS', requestId);
+  }
+
+  private async sentToday(db: Db, userId: string, now: Date): Promise<number> {
+    return db.interest.count({
+      where: {
+        fromId: userId,
+        source: 'PASS',
+        status: { not: 'PASSED' },
+        createdAt: { gt: new Date(now.getTime() - DAY) },
+      },
+    });
+  }
+
+  /**
+   * Sends one "Interested" from `fromId` to `toId`, or matches straight away if `toId` is already
+   * waiting on `fromId`. Returns null when an interest between them already exists.
+   */
+  private async sendInterest(
+    tx: Db,
+    fromId: string,
+    toId: string,
+    circleId: string | null,
+    source: 'PASS' | 'SPOTLIGHT' | 'OPEN',
+    now: Date,
+    ownerId: string | null,
+  ): Promise<InterestResult | null> {
+    const [mine, theirs] = await Promise.all([
+      tx.interest.findUnique({ where: { fromId_toId: { fromId, toId } } }),
+      tx.interest.findUnique({ where: { fromId_toId: { fromId: toId, toId: fromId } } }),
+    ]);
+    if (mine) return null;
+    if (theirs?.status === 'PENDING' && theirs.expiresAt > now) {
+      await tx.interest.create({
+        data: { fromId, toId, circleId, source, status: 'ACCEPTED', expiresAt: now, respondedAt: now },
+      });
+      return this.match(tx, theirs.id, toId, fromId, ownerId, now);
+    }
+    const i = await tx.interest.create({
+      data: {
+        fromId,
+        toId,
+        circleId,
+        source,
+        status: 'PENDING',
+        expiresAt: new Date(now.getTime() + this.rules.interestTtlDays * DAY),
+      },
+    });
+    await this.notifications.record(tx, [toId], 'INTEREST_RECEIVED', i.id);
+    return { matched: false, proposalId: null, conversationId: null };
+  }
+
+  /**
+   * Both said yes: a confirmed CIRCLE_MATCH introduction, with the recommender recorded as the
+   * initiator (provenance only — it grants them nothing), and a private conversation.
+   */
+  private async match(
+    tx: Db,
+    interestId: string,
+    a: string,
+    b: string,
+    ownerId: string | null,
+    now: Date,
+    requestId?: string,
+  ): Promise<InterestResult> {
+    // An open match (ADR 0034) has no recommender, so no initiator is recorded.
+    const proposal = await tx.introductionProposal.create({
+      data: {
+        type: ownerId ? 'CIRCLE_MATCH' : 'OPEN_MATCH',
+        status: 'CONFIRMED',
+        pairKey: pairKey(a, b),
+        initiatorNamed: true,
+        createdAt: now,
+        activatedAt: now,
+        confirmedAt: now,
+        expiresAt: now,
+        parties: {
+          create: [a, b].map((userId) => ({ userId, addedById: ownerId, response: 'APPROVED' as const, respondedAt: now })),
+        },
+        ...(ownerId ? { facilitators: { create: { userId: ownerId, role: 'INITIATOR' as const } } } : {}),
+      },
+    });
+    await tx.interest.update({
+      where: { id: interestId },
+      data: { status: 'ACCEPTED', respondedAt: now, proposalId: proposal.id },
+    });
+    for (const u of [a, b]) {
+      await this.consent.grant(tx, u, 'INTRODUCTION_DISCLOSURE', 'WEB_SETTINGS', requestId);
+    }
+    const conversation = await this.conversations.openFor(tx, proposal.id, [a, b]);
+    await this.notifications.record(tx, [a, b], 'INTRODUCTION_CONFIRMED', proposal.id);
+    await this.log(tx, b, 'introduction.confirmed', proposal.id, requestId, { type: ownerId ? 'CIRCLE_MATCH' : 'OPEN_MATCH' });
+    return { matched: true, proposalId: proposal.id, conversationId: conversation.id };
+  }
+
+  /**
+   * Of `candidates`, those `userId` may be shown or matched with: both ready (complete, available,
+   * not restricted), every hard rule met both ways (gender pairings, age, intentions,
+   * deal-breakers, location), no block, and not already introduced or in an open introduction.
+   */
+  /** Used by the companion too (ADR 0039). */
+  async eligibleFor(db: Db, userId: string, candidates: string[], now: Date): Promise<string[]> {
+    if (!candidates.length || !this.config.participation.allowedPairings.length) return [];
+    const ready = await this.matching.ready(db, now, [userId, ...candidates]);
+    const me = ready.get(userId);
+    if (!me) return [];
+    const [blocks, proposals] = await Promise.all([
+      db.block.findMany({
+        where: {
+          OR: [
+            { blockerId: userId, blockedId: { in: candidates } },
+            { blockedId: userId, blockerId: { in: candidates } },
+          ],
+        },
+        select: { blockerId: true, blockedId: true },
+      }),
+      db.introductionProposal.findMany({
+        where: {
+          pairKey: { in: candidates.map((c) => pairKey(userId, c)) },
+          status: { in: ['QUEUED', 'AWAITING_RESPONSES', 'CONFIRMED'] },
+        },
+        select: { pairKey: true },
+      }),
+    ]);
+    const blocked = new Set(blocks.map((b) => (b.blockerId === userId ? b.blockedId : b.blockerId)));
+    const open = new Set(proposals.map((p) => p.pairKey));
+    return candidates.filter((c) => {
+      const them = ready.get(c);
+      if (!them || blocked.has(c) || open.has(pairKey(userId, c))) return false;
+      return checkEligibility(me.profile, them.profile, this.config.participation.allowedPairings).length === 0;
+    });
+  }
+
+  /** Cards for people the caller is allowed to see (callers check that first). */
+  private async cards(sources: Source[], now: Date): Promise<PersonCard[]> {
+    if (!sources.length) return [];
+    const profiles = await this.prisma.participantProfile.findMany({
+      where: { userId: { in: sources.map((s) => s.userId) } },
+      include: {
+        user: { select: { preferredName: true } },
+        intention: { select: { intention: true } },
+        preferences: { select: { interests: true } },
+        photos: { where: { OR: [{ position: 0 }, { discover: true }] }, select: { position: true }, orderBy: { position: 'asc' } },
+        _count: { select: { photos: true } },
+      },
+    } satisfies Prisma.ParticipantProfileFindManyArgs);
+    const byId = new Map(profiles.map((p) => [p.userId, p]));
+    return sources.flatMap((s) => {
+      const p = byId.get(s.userId);
+      if (!p) return [];
+      return [
+        {
+          userId: s.userId,
+          firstName: p.user.preferredName ?? FALLBACK_NAME,
+          age: p.dateOfBirthEncrypted ? ageOn(this.crypto.decrypt(p.dateOfBirthEncrypted), now) : null,
+          location: p.state ? locationLabel(p.state, (p.area ?? null) as City | null) : null,
+          intention: p.intention ? INTENTION_SHORT[p.intention.intention] : null,
+          bio: p.bio,
+          interests: ((p.preferences?.interests ?? []) as InterestKey[]).map((k) => INTERESTS[k]).filter(Boolean),
+          vouch: s.circleId ? vouchLine(s.vouch, s.ownerName) : OPEN_LABEL,
+          photoCount: p._count.photos,
+          photos: p.photos.map((x) => x.position).slice(0, DISCOVER_PHOTOS),
+          circleId: s.circleId,
+          newcomer: s.newcomer ? { welcomedBy: s.ownerName } : null,
+        },
+      ];
+    });
+  }
+
+  private async log(
+    tx: Db,
+    userId: string,
+    action: string,
+    targetId: string,
+    requestId?: string,
+    metadata?: Prisma.InputJsonObject,
+  ) {
+    await this.audit.record(
+      { actorType: 'USER', actorUserId: userId, action, targetType: 'circle', targetId, requestId, metadata },
+      tx,
+    );
+  }
+}

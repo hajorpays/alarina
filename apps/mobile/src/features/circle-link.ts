@@ -1,0 +1,35 @@
+import type { CircleLinkView } from '@alarina/shared';
+import { api, errorMessage } from '@/lib/api';
+import { WEB_URL } from '@/lib/config';
+import { shareMessage } from '@/lib/share';
+import { confirm } from '@/ui/action-sheet';
+import { haptic } from '@/ui/primitives';
+import { toast } from '@/ui/toast-store';
+
+/**
+ * Share a link to join a circle (ADR 0041). It opens the app, or the app store page for someone
+ * new. The coordinator's link brings people straight in; a member's goes to the coordinator.
+ */
+export async function shareCircleLink(circleId: string): Promise<void> {
+  try {
+    const link = await api<CircleLinkView>(`/circles/${circleId}/link`, { method: 'POST' });
+    const url = `${WEB_URL}/c/${link.token}`;
+    const r = await shareMessage(`Join my circle on Alárinà: ${url}`);
+    if (r === 'copied') toast.success('Link copied. Paste it to a friend.');
+  } catch (e) {
+    toast.error(errorMessage(e));
+  }
+}
+
+/** Every link you shared for this circle stops working. Asks first. */
+export function stopCircleLinks(circleId: string): void {
+  haptic.tap();
+  confirm('Stop your links?', 'Links you’ve already shared stop working. Anyone who joined stays in.', 'Stop Links', () => {
+    api(`/circles/${circleId}/link`, { method: 'DELETE' })
+      .then(() => {
+        haptic.success();
+        toast.success('Your links have stopped working.');
+      })
+      .catch((e: unknown) => toast.error(errorMessage(e)));
+  });
+}

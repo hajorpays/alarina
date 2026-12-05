@@ -1,0 +1,42 @@
+# ADR 0039 — Companion, word for the day, and goal-first guided setup
+
+**Status:** Accepted · **Date:** 2026-12-04
+
+## Decision
+
+**The companion.**
+- Every member has a companion with a Nigerian name of the opposite gender:
+  - **Obi** ("heart", Igbo) for women;
+  - **Phebe** ("bright one", Romans 16:1–2) for men, and for anyone whose gender isn't known,
+    including matchmakers, who aren't asked. Renamed from Ife on 2026-12-05 at the product
+    owner's request; the character and her gele are unchanged.
+- It is a flat vector speech-bubble character (`apps/mobile/src/ui/mascot.tsx`). Alárinà means "go-between". It uses no images and no emoji people.
+
+**The word for the day.**
+- Original lines, cited like verses ("Alárinà 1:4"), are in `packages/shared/src/companion.ts`. They are grouped in seven chapters and tagged for everyone, women or men. The lines encouraging women to make the first move are tagged for women.
+- When the app opens, no more than every 4 hours, `GET /companion` returns a random word, one nudge, and a status line. It is not shown during setup or link flows.
+
+**Sharing.**
+- Only the word card is captured as an image and shared.
+- The nudge can name a friend, so it is never part of the shared image.
+
+**Nudges.**
+- A nudge never names or describes a member.
+- It gives counts of people the viewer could see anyway: every hard rule, genotype included, is applied first. The only name it uses is a friend who coordinates a circle the viewer can already see.
+- For example: "Two new men joined Toyosi's circle this week. Ask Toyosi for a pass. Don't be shy."
+- In order:
+  1. people waiting on an "Interested";
+  2. new people in a friend's circle;
+  3. new people in your own browsable circle;
+  4. add a friend or find a circle.
+
+**The status line** ("how you're doing") uses only the member's own activity: matches, "Interested" sent this week, friends and circles.
+
+**Guided setup (`/journey`).**
+- New members get the goal first: find someone, help friends (matchmaker only, a short path), or both.
+- After that it is one question per screen with a progress bar, and the companion speaks on each screen, using the member's name and earlier answers.
+- The promise screen explains privacy and collects the two participation consents, separately.
+- Genotype has its own consent and disclaimer, and can be skipped.
+- Faith is still never prompted (ADR 0004).
+- Answers save as the member goes, so coming back resumes at the first unanswered question.
+- The existing step editors remain for changes from You.

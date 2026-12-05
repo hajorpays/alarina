@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
   // Self-contained server bundle for the Docker image (set in apps/web/Dockerfile). Off by default
   // because it creates symlinks, which Windows blocks without Developer Mode.
   output: process.env.NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
+  // Optional separate build folder, so a second local copy (pointed at another API) can run
+  // beside an existing `next start` without overwriting its `.next`.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   poweredByHeader: false,
   reactStrictMode: true,
   transpilePackages: ['@alarina/shared'],
