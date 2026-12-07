@@ -4,6 +4,8 @@ import {
   invitationEmail,
   invitationLink,
   invitationSmsText,
+  profileDraftEmail,
+  setUpLink,
 } from '@alarina/shared';
 import { APP_CONFIG, type AppConfig } from '../config/env';
 import { CryptoService } from '../crypto/crypto.service';
@@ -43,7 +45,19 @@ export class InvitationDeliveryService {
   }
 
   deliverEmail(job: InvitationSmsJob): Promise<DeliveryOutcome> {
-    return this.deliver(job, 'EMAIL', async ({ contact, sender, anonymous, nomineeName, link }) => {
+    return this.deliver(job, 'EMAIL', async ({ contact, sender, anonymous, nomineeName, link, token, nominationId }) => {
+      // A circle invite carrying a profile the coordinator set up (ADR 0055) has its own email.
+      const draft = await this.prisma.profileDraft.findUnique({
+        where: { nominationId },
+        include: { circle: { select: { name: true, owner: { select: { preferredName: true } } } }, nomination: { select: { messageEncrypted: true } } },
+      });
+      if (draft) {
+        const circleName = draft.circle.name ?? `${draft.circle.owner.preferredName ?? sender}'s Singles Circle`;
+        const message = draft.nomination?.messageEncrypted ? this.crypto.decrypt(draft.nomination.messageEncrypted) : null;
+        const content = profileDraftEmail(sender, nomineeName, circleName, setUpLink(this.config.webBaseUrl, token), this.config.invitations.ttlDays, message);
+        await this.email.send({ to: contact, tag: 'set-up', ...content });
+        return;
+      }
       const content = invitationEmail(
         sender,
         nomineeName,
@@ -65,6 +79,8 @@ export class InvitationDeliveryService {
       anonymous: boolean;
       nomineeName: string;
       link: string;
+      token: string;
+      nominationId: string;
     }) => Promise<void>,
   ): Promise<DeliveryOutcome> {
     const inv = await this.prisma.invitation.findUnique({
@@ -100,6 +116,8 @@ export class InvitationDeliveryService {
       anonymous: n.hideNominator,
       nomineeName: n.nomineeNameEncrypted ? this.crypto.decrypt(n.nomineeNameEncrypted) : 'there',
       link: invitationLink(this.config.webBaseUrl, token),
+      token,
+      nominationId: n.id,
     });
 
     // Conditional update keeps concurrent/duplicate runs from regressing state.

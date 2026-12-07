@@ -68,6 +68,7 @@ function MemberLayout() {
       <Stack.Screen name="friends/add" options={{ title: 'Add Friends', ...pushed }} />
       <Stack.Screen name="circle/pick" options={{ title: 'Choose a Friend', ...pushed }} />
       <Stack.Screen name="circle/offer-pass" options={{ title: 'Pass for a Friend', ...pushed }} />
+      <Stack.Screen name="circle/set-up" options={{ title: 'Set Up a Friend', ...pushed }} />
       <Stack.Screen name="introductions" options={{ title: 'Introductions', ...pushed }} />
       <Stack.Screen name="introduction/[id]" options={{ title: 'Introduction', ...pushed }} />
       <Stack.Screen name="privacy" options={{ title: 'Privacy and Data', ...pushed }} />

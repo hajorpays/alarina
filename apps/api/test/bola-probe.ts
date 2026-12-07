@@ -48,6 +48,7 @@ const BODIES: Record<string, object> = {
   'PUT /api/v1/conversations/:id/messages/:messageId/reaction': { emoji: '❤️' },
   'POST /api/v1/help/requests/:id/messages': { message: 'hello' },
   'POST /api/v1/admin/help/:id/reply': { message: 'hello' },
+  'POST /api/v1/circles/mine/set-ups/:id/send': { name: 'Tolu', email: 'tolu.probe@example.com' },
 };
 
 /** Query strings some routes need to get past validation. */
@@ -65,6 +66,9 @@ const STRANGER_MAY: Record<string, string> = {
   'GET /api/v1/circles/:circleId/visit': 'open public circle',
   'POST /api/v1/circles/:circleId/visit': 'open public circle',
   'POST /api/v1/circles/:circleId/join': 'open public circle (a request the coordinator decides)',
+  // The same card the directory shows (name, coordinator, bio, member band) for a listed circle;
+  // unlisted, private and friends-only circles answer 404 (CirclesService.summary).
+  'GET /api/v1/circles/:circleId/summary': 'listed circle card, as in the directory',
 };
 
 export interface ProbeHit {

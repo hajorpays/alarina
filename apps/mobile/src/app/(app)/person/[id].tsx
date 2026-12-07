@@ -27,7 +27,9 @@ export default function Person() {
   const { id, from, interestId } = useLocalSearchParams<{ id: string; from?: 'discover' | 'likes' | 'circle'; interestId?: string }>();
   const person = personById(id);
   // Opened from a circle's member list (ADR 0053): you can message them, whatever you said before.
-  const member = memberEntry(id);
+  // A profile shown before its owner joined (ADR 0055) can't be messaged yet.
+  const entry = memberEntry(id);
+  const member = entry?.card.setUpBy ? undefined : entry;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [match, setMatch] = useState<{ person: PersonCard; conversationId: string | null } | null>(null);

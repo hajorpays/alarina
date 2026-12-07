@@ -134,6 +134,11 @@ model User {
   friendshipsAsked     Friendship[]              @relation("FriendAsker")
   broughtIntoCircles   CircleMember[]            @relation("CircleBroughtBy")
   circleVisits         CircleVisitRequest[]      @relation("VisitSeeker")
+  /// A profile a friend set up and this person agreed to show by email, before they signed up
+  /// (ADR 0055). No session has ever been started. Cleared on their first sign-in.
+  hostedAt             DateTime?                 @map("hosted_at") @db.Timestamptz(3)
+  profileDraftsMade    ProfileDraft[]            @relation("DraftCoordinator")
+  hostedBy             ProfileDraft?             @relation("DraftHosted")
 
   @@map("users")
 }
@@ -321,6 +326,8 @@ enum ConsentSource {
   INVITATION_ACCEPTANCE
   GUEST_NOMINATION
   GUEST_RECOMMENDATION
+  /// Answered on the email page for a profile a friend set up (ADR 0055).
+  HOSTED_PROFILE
 }
 
 /// Granular, versioned consent ledger (CLAUDE.md §6.3). A new row is written for every
@@ -444,6 +451,7 @@ model Nomination {
   circle     Circle?             @relation(fields: [circleId], references: [id], onDelete: Cascade)
   invitation Invitation?
   proposed   IntroductionParty[]
+  draft      ProfileDraft?
 
   @@index([nominatorId, createdAt])
   @@index([contactHash, createdAt])
@@ -1676,6 +1684,7 @@ model Circle {
   owner         User                 @relation("CircleOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   members       CircleMember[]
   emailInvites  Nomination[]
+  profileDrafts ProfileDraft[]
   passes        CirclePass[]
   visitRequests CircleVisitRequest[]
   interests     Interest[]
@@ -2091,4 +2100,40 @@ model HelpMessage {
 
   @@index([requestId, createdAt])
   @@map("help_messages")
+}
+
+/// A friend's profile a coordinator set up (ADR 0055): one face photo, sent with a circle email
+/// invite. Nobody else sees it until the friend says yes on the email page; then `hostedUserId`
+/// is the hosted account shown in that circle until `expiresAt`.
+model ProfileDraft {
+  id              String    @id @default(uuid()) @db.Uuid
+  coordinatorId   String    @map("coordinator_id") @db.Uuid
+  circleId        String    @map("circle_id") @db.Uuid
+  /// Set when sent; the invite carries the name, email, note, link and limits.
+  nominationId    String?   @unique @map("nomination_id") @db.Uuid
+  /// AES-256-GCM ciphertext of the sanitised JPEG (base64), as profile_photos.
+  photoEncrypted  String    @map("photo_encrypted")
+  photoWidth      Int       @map("photo_width")
+  photoHeight     Int       @map("photo_height")
+  hostedUserId    String?   @unique @map("hosted_user_id") @db.Uuid
+  shownAt         DateTime? @map("shown_at") @db.Timestamptz(3)
+  /// The end of the 30 days a hosted profile is shown.
+  expiresAt       DateTime? @map("expires_at") @db.Timestamptz(3)
+  /// They signed up: the hosted account became theirs.
+  claimedAt       DateTime? @map("claimed_at") @db.Timestamptz(3)
+  /// "No thanks" or "Hide my profile". The coordinator keeps seeing "Waiting" until the invite expires.
+  closedAt        DateTime? @map("closed_at") @db.Timestamptz(3)
+  lastDigestAt    DateTime? @map("last_digest_at") @db.Timestamptz(3)
+  /// SHA-256 of the link in the latest interest email (the invite's own link keeps working too).
+  manageTokenHash String?   @unique @map("manage_token_hash")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  coordinator User        @relation("DraftCoordinator", fields: [coordinatorId], references: [id], onDelete: Cascade)
+  circle      Circle      @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  nomination  Nomination? @relation(fields: [nominationId], references: [id], onDelete: Cascade)
+  hostedUser  User?       @relation("DraftHosted", fields: [hostedUserId], references: [id], onDelete: SetNull)
+
+  @@index([coordinatorId, createdAt])
+  @@index([circleId])
+  @@map("profile_drafts")
 }

@@ -56,5 +56,6 @@
 | [0052](0052-rich-chats-view-once-media.md) | Rich chats: view-once photos and videos (screenshots blocked or announced), voice notes at 1×/1.5×/2×, replies, reactions, stars, archive, delete for me / everyone (48 h), disappearing messages; reports keep their own media copy | Accepted |
 | [0053](0053-circle-members-help-and-verified-chats.md) | A verified ID for every chat; circle member list and circle chats; Browse shows only people you haven't answered; report friends and fellow members; Help to the team (also via the companion) and twice-weekly companion check-ins | Accepted |
 | [0054](0054-no-staff-in-the-app-brevo-smtp.md) | Staff don't use the phone app (sessions refused, screens removed; a web admin dashboard comes later); email through Brevo's SMTP relay from alarina@aysynclabs.com, never to reserved test domains | Accepted |
+| [0055](0055-coordinators-set-up-a-friends-profile.md) | A coordinator sets up a friend's profile (one face photo, name, email); the friend says yes by email without the app, answering only what the hard rules need; shown in that one circle for 30 days, labelled, never messageable; daily interest email that never names anyone; Hide deletes at once; signing up makes it theirs | Accepted |
 
 All numeric limits in these ADRs are **initial configurable defaults**, not hard-coded constants.

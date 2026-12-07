@@ -84,6 +84,7 @@ describe('Rich chats', () => {
       .set('Content-Type', type)
       .send(body);
 
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- tests read the API's JSON loosely
   const messages = async (who: Who, id: string) => (await who.a.get(`/conversations/${id}/messages`).expect(200)).body.messages;
 
   it('a view-once photo opens once for the recipient, never for the sender or outsiders, then is deleted', async () => {

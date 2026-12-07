@@ -78,7 +78,12 @@ export class NotificationsService {
         ? this.config.notify.messageDelayMinutes
         : this.config.notify.delayMinutes;
     const dueAt = new Date(Date.now() + delay * MINUTE);
+    // A profile shown before its owner joined (ADR 0055) gets only the daily interest email.
+    const hosted = new Set(
+      (await db.user.findMany({ where: { id: { in: [...new Set(userIds)] }, hostedAt: { not: null } }, select: { id: true } })).map((u) => u.id),
+    );
     for (const userId of new Set(userIds)) {
+      if (hosted.has(userId)) continue;
       const pending = await db.notification.findFirst({
         where: { userId, kind, refId: refId ?? null, status: 'PENDING' },
         select: { id: true },

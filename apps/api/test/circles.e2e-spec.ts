@@ -1,3 +1,4 @@
+import { CompanionService } from '../src/circles/companion.service';
 import { CryptoService } from '../src/crypto/crypto.service';
 import { fakeJpeg } from './jpeg-fixtures';
 import { api, createTestApp, H, onboard, resetDb, signInNamed, type TestContext } from './helpers';
@@ -240,8 +241,12 @@ describe('Circles', () => {
     expect(sent.map((x) => `${x.ask}:${x.status}`).sort()).toEqual(['JOIN:SUGGESTED', 'PASS:SUGGESTED']);
 
     // The coordinator's companion checks in about someone new in their circle, by first name.
-    const ci = (await s.r.a.get('/companion/check-in').expect(200)).body;
-    expect(ci.checkIn).toMatchObject({ kind: 'NEW_IN_YOUR_CIRCLE', action: { href: '/introduce' } });
+    // Twice a week the companion's "how are you finding things?" comes first (ADR 0053), so look
+    // on a day that isn't one of those (two of them are never three days in a row).
+    const companion = ctx.app.get(CompanionService);
+    const days = [0, 1, -1].map((d) => new Date(Date.now() + d * 86_400_000));
+    const checks = await Promise.all(days.map((d) => companion.checkIn(s.r.id, d)));
+    expect(checks.find((x) => x.checkIn?.kind !== 'CARE')?.checkIn).toMatchObject({ kind: 'NEW_IN_YOUR_CIRCLE', action: { href: '/introduce' } });
   }, 180_000);
 
   it('lets a member ask for a pass; "Not now" is never shown to them', async () => {

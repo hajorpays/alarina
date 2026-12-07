@@ -1,8 +1,19 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, LinearTransition, useReducedMotion } from 'react-native-reanimated';
-import { VOUCH_LABELS, type BringInCandidate, type CircleVouch, type FriendView, type MyCircleView } from '@alarina/shared';
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  LinearTransition,
+  useReducedMotion,
+} from 'react-native-reanimated';
+import {
+  VOUCH_LABELS,
+  type BringInCandidate,
+  type CircleVouch,
+  type FriendView,
+  type MyCircleView,
+} from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { minePath } from '@/features/active-circle';
 import { shareCircleLink, stopCircleLinks } from '@/features/circle-link';
@@ -32,13 +43,24 @@ export default function BringIn() {
   const { circleId } = useLocalSearchParams<{ circleId?: string }>();
   const coordinator = !circleId;
   const [own, setOwn] = useState<string>();
-  const { data, setData, error, setError, refreshing, refresh, reload } = useLoad(async (): Promise<BringInCandidate[]> => {
-    if (circleId) return api<BringInCandidate[]>(`/circles/${circleId}/bring-in`);
-    const [mine, friends] = await Promise.all([api<{ circle: MyCircleView | null }>(minePath()).then((r) => r.circle), api<FriendView[]>('/circles/friends')]);
-    setOwn(mine?.circle.id);
-    const inside = new Set([...(mine?.members ?? []), ...(mine?.requests ?? [])].map((m) => m.userId));
-    return friends.map((f) => ({ userId: f.userId, name: f.name, status: inside.has(f.userId) ? 'MEMBER' : null }));
-  });
+  const { data, setData, error, setError, refreshing, refresh, reload } = useLoad(
+    async (): Promise<BringInCandidate[]> => {
+      if (circleId) return api<BringInCandidate[]>(`/circles/${circleId}/bring-in`);
+      const [mine, friends] = await Promise.all([
+        api<{ circle: MyCircleView | null }>(minePath()).then((r) => r.circle),
+        api<FriendView[]>('/circles/friends'),
+      ]);
+      setOwn(mine?.circle.id);
+      const inside = new Set(
+        [...(mine?.members ?? []), ...(mine?.requests ?? [])].map((m) => m.userId),
+      );
+      return friends.map((f) => ({
+        userId: f.userId,
+        name: f.name,
+        status: inside.has(f.userId) ? 'MEMBER' : null,
+      }));
+    },
+  );
   const [busy, setBusy] = useState<string>();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string>();
@@ -57,7 +79,11 @@ export default function BringIn() {
     setBusy(who.userId);
     setError(undefined);
     try {
-      if (circleId) await api(`/circles/${circleId}/bring-in`, { method: 'POST', body: { userId: who.userId } });
+      if (circleId)
+        await api(`/circles/${circleId}/bring-in`, {
+          method: 'POST',
+          body: { userId: who.userId },
+        });
       else await api(minePath('/members'), { method: 'POST', body: { userId: who.userId, vouch } });
       haptic.success();
       setOpen(undefined);
@@ -70,20 +96,47 @@ export default function BringIn() {
     }
   }
 
-  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="people" />;
+  if (!data)
+    return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="people" />;
   const candidates = data.filter((x) => x.status !== 'MEMBER');
   const inside = data.filter((x) => x.status === 'MEMBER');
   const asked = data.filter((x) => x.status === 'ASKED').length;
 
   return (
-    <RefreshScroll onRefresh={refresh} refreshing={refreshing} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: space.lg, paddingBottom: 80, gap: space.lg }}>
+    <RefreshScroll
+      onRefresh={refresh}
+      refreshing={refreshing}
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      style={{ flex: 1, backgroundColor: c.background }}
+      contentContainerStyle={{ padding: space.lg, paddingBottom: 80, gap: space.lg }}
+    >
       <Stack.Screen options={{ title: coordinator ? 'Add a Friend' : 'Bring a Friend In' }} />
 
       {/* Hero: a clean card with the friends you could bring, fanned out. */}
-      <View style={{ borderRadius: radius.card, borderCurve: 'continuous', padding: space.xl, gap: space.lg, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator }}>
+      <View
+        style={{
+          borderRadius: radius.card,
+          borderCurve: 'continuous',
+          padding: space.xl,
+          gap: space.lg,
+          backgroundColor: c.surface,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: c.separator,
+        }}
+      >
         <View style={{ flexDirection: 'row', height: 52 }}>
           {candidates.slice(0, 4).map((x, i) => (
-            <Animated.View key={x.userId} entering={reduce ? undefined : FadeIn.delay(i * 70).duration(180)} style={{ marginLeft: i ? -14 : 0, borderRadius: 26, borderWidth: 3, borderColor: c.surface }}>
+            <Animated.View
+              key={x.userId}
+              entering={reduce ? undefined : FadeIn.delay(i * 70).duration(180)}
+              style={{
+                marginLeft: i ? -14 : 0,
+                borderRadius: 26,
+                borderWidth: 3,
+                borderColor: c.surface,
+              }}
+            >
               <PersonPhoto userId={x.userId} style={{ width: 46, height: 46, borderRadius: 23 }} />
             </Animated.View>
           ))}
@@ -94,11 +147,16 @@ export default function BringIn() {
           ) : null}
         </View>
         <View style={{ gap: 6 }}>
-          <Text weight="800" style={{ fontSize: 26, lineHeight: 31, letterSpacing: -0.4, fontFamily: rounded }}>
+          <Text
+            weight="800"
+            style={{ fontSize: 26, lineHeight: 31, letterSpacing: -0.4, fontFamily: rounded }}
+          >
             {coordinator ? 'Who would you vouch for?' : 'Know someone single?'}
           </Text>
           <Text variant="subheadline" color="secondaryLabel">
-            {coordinator ? 'They get an invite and join once they say yes.' : 'They’re asked first. Then the coordinator decides.'}
+            {coordinator
+              ? 'They get an invite and join once they say yes.'
+              : 'They’re asked first. Then the coordinator decides.'}
           </Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -107,11 +165,15 @@ export default function BringIn() {
         </View>
       </View>
 
+      {coordinator ? <SetUpCard /> : null}
+
       {error ? <Banner message={error} /> : null}
 
       {candidates.length ? (
         <View style={{ gap: space.sm }}>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', marginHorizontal: space.xs }}>
+          <View
+            style={{ flexDirection: 'row', alignItems: 'baseline', marginHorizontal: space.xs }}
+          >
             <Text variant="title3" weight="800" style={{ flex: 1, fontFamily: rounded }}>
               Your friends
             </Text>
@@ -123,23 +185,25 @@ export default function BringIn() {
           </View>
           <SearchField value={q} onChange={setQ} placeholder="Search friends" />
           {q.trim() && !candidates.some((x) => matches(x.name, q)) ? <NoResults query={q} /> : null}
-          {candidates.filter((x) => matches(x.name, q)).map((x, i) => (
-            <FriendCard
-              key={x.userId}
-              x={x}
-              index={i}
-              coordinator={coordinator}
-              expanded={open === x.userId}
-              busy={busy === x.userId}
-              disabled={!!busy}
-              onPress={() => {
-                haptic.tap();
-                if (coordinator) setOpen((o) => (o === x.userId ? undefined : x.userId));
-                else void send(x);
-              }}
-              onVouch={(v) => void send(x, v)}
-            />
-          ))}
+          {candidates
+            .filter((x) => matches(x.name, q))
+            .map((x, i) => (
+              <FriendCard
+                key={x.userId}
+                x={x}
+                index={i}
+                coordinator={coordinator}
+                expanded={open === x.userId}
+                busy={busy === x.userId}
+                disabled={!!busy}
+                onPress={() => {
+                  haptic.tap();
+                  if (coordinator) setOpen((o) => (o === x.userId ? undefined : x.userId));
+                  else void send(x);
+                }}
+                onVouch={(v) => void send(x, v)}
+              />
+            ))}
         </View>
       ) : (
         <AllIn
@@ -152,7 +216,14 @@ export default function BringIn() {
         />
       )}
 
-      {candidates.length ? <LinkCard coordinator={coordinator} busy={sharing} onShare={share} onStop={() => circle && stopCircleLinks(circle)} /> : null}
+      {candidates.length ? (
+        <LinkCard
+          coordinator={coordinator}
+          busy={sharing}
+          onShare={share}
+          onStop={() => circle && stopCircleLinks(circle)}
+        />
+      ) : null}
 
       <Pressable
         onPress={() => {
@@ -160,7 +231,18 @@ export default function BringIn() {
           router.push('/friends/add');
         }}
         accessibilityRole="button"
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.card - 4, borderCurve: 'continuous', borderWidth: 1.5, borderStyle: 'dashed', borderColor: `${c.tint}66`, backgroundColor: pressed ? c.tintedFill : 'transparent' })}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.md,
+          padding: space.md,
+          borderRadius: radius.card - 4,
+          borderCurve: 'continuous',
+          borderWidth: 1.5,
+          borderStyle: 'dashed',
+          borderColor: `${c.tint}66`,
+          backgroundColor: pressed ? c.tintedFill : 'transparent',
+        })}
       >
         <Icon name="plus" size={23} color={c.tint} />
         <View style={{ flex: 1 }}>
@@ -175,11 +257,29 @@ export default function BringIn() {
       </Pressable>
 
       {inside.length ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.xs }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.sm,
+            paddingHorizontal: space.xs,
+          }}
+        >
           <View style={{ flexDirection: 'row' }}>
             {inside.slice(0, 5).map((x, i) => (
-              <View key={x.userId} style={{ marginLeft: i ? -8 : 0, borderRadius: 14, borderWidth: 2, borderColor: c.background }}>
-                <PersonPhoto userId={x.userId} style={{ width: 24, height: 24, borderRadius: 12 }} />
+              <View
+                key={x.userId}
+                style={{
+                  marginLeft: i ? -8 : 0,
+                  borderRadius: 14,
+                  borderWidth: 2,
+                  borderColor: c.background,
+                }}
+              >
+                <PersonPhoto
+                  userId={x.userId}
+                  style={{ width: 24, height: 24, borderRadius: 12 }}
+                />
               </View>
             ))}
           </View>
@@ -192,11 +292,75 @@ export default function BringIn() {
   );
 }
 
-/** Share a link to join: it opens the app, or the app store for someone new. */
-function LinkCard({ coordinator, busy, onShare, onStop }: { coordinator: boolean; busy: boolean; onShare: () => void; onStop: () => void }) {
+/** Set up a friend's profile for them (ADR 0055): for the shy friend who'd never sign up alone. */
+function SetUpCard() {
   const c = useColors();
   return (
-    <View style={{ padding: space.lg, gap: space.md, borderRadius: radius.card - 4, borderCurve: 'continuous', backgroundColor: c.surface }}>
+    <Pressable
+      onPress={() => {
+        haptic.tap();
+        router.push('/circle/set-up');
+      }}
+      accessibilityRole="button"
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.md,
+        padding: space.lg,
+        borderRadius: radius.card - 4,
+        borderCurve: 'continuous',
+        backgroundColor: c.tint,
+        transform: [{ scale: pressed ? 0.98 : 1 }],
+      })}
+    >
+      <View
+        style={{
+          width: 46,
+          height: 46,
+          borderRadius: 23,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: 'rgba(255,255,255,0.22)',
+        }}
+      >
+        <Icon name="camera" size={21} color={c.onTint} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="headline" weight="800" style={{ color: c.onTint }}>
+          Set up a friend’s profile
+        </Text>
+        <Text variant="footnote" style={{ color: c.onTint, opacity: 0.85 }}>
+          Not on Alárinà yet? Add their photo — they say yes by email.
+        </Text>
+      </View>
+      <Icon name="chevron" size={13} color={c.onTint} />
+    </Pressable>
+  );
+}
+
+/** Share a link to join: it opens the app, or the app store for someone new. */
+function LinkCard({
+  coordinator,
+  busy,
+  onShare,
+  onStop,
+}: {
+  coordinator: boolean;
+  busy: boolean;
+  onShare: () => void;
+  onStop: () => void;
+}) {
+  const c = useColors();
+  return (
+    <View
+      style={{
+        padding: space.lg,
+        gap: space.md,
+        borderRadius: radius.card - 4,
+        borderCurve: 'continuous',
+        backgroundColor: c.surface,
+      }}
+    >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
         <Icon name="link" size={22} color={c.tint} duo />
         <View style={{ flex: 1 }}>
@@ -204,12 +368,24 @@ function LinkCard({ coordinator, busy, onShare, onStop }: { coordinator: boolean
             Not on Alárinà yet?
           </Text>
           <Text variant="footnote" color="secondaryLabel">
-            {coordinator ? 'Send a link. They join once they’re set up.' : 'Send a link. The coordinator approves who joins.'}
+            {coordinator
+              ? 'Send a link. They join once they’re set up.'
+              : 'Send a link. The coordinator approves who joins.'}
           </Text>
         </View>
       </View>
-      <Button title={busy ? 'Getting your link…' : 'Share a Link'} icon="share" disabled={busy} onPress={onShare} />
-      <Pressable onPress={onStop} hitSlop={8} accessibilityRole="button" style={{ alignSelf: 'center' }}>
+      <Button
+        title={busy ? 'Getting your link…' : 'Share a Link'}
+        icon="share"
+        disabled={busy}
+        onPress={onShare}
+      />
+      <Pressable
+        onPress={onStop}
+        hitSlop={8}
+        accessibilityRole="button"
+        style={{ alignSelf: 'center' }}
+      >
         <Text variant="footnote" weight="600" color="secondaryLabel">
           Stop links I’ve shared
         </Text>
@@ -219,32 +395,79 @@ function LinkCard({ coordinator, busy, onShare, onStop }: { coordinator: boolean
 }
 
 /** Nobody left to add: say so warmly, show who's in, and offer the link for everyone else. */
-function AllIn({ everyone, coordinator, people, busy, onShare, onStop }: { everyone: boolean; coordinator: boolean; people: BringInCandidate[]; busy: boolean; onShare: () => void; onStop: () => void }) {
+function AllIn({
+  everyone,
+  coordinator,
+  people,
+  busy,
+  onShare,
+  onStop,
+}: {
+  everyone: boolean;
+  coordinator: boolean;
+  people: BringInCandidate[];
+  busy: boolean;
+  onShare: () => void;
+  onStop: () => void;
+}) {
   const c = useColors();
   const reduce = useReducedMotion();
   return (
-    <Animated.View entering={reduce ? undefined : FadeInDown.duration(360)} style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xl, paddingHorizontal: space.lg, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface }}>
+    <Animated.View
+      entering={reduce ? undefined : FadeInDown.duration(360)}
+      style={{
+        alignItems: 'center',
+        gap: space.md,
+        paddingVertical: space.xl,
+        paddingHorizontal: space.lg,
+        borderRadius: radius.card,
+        borderCurve: 'continuous',
+        backgroundColor: c.surface,
+      }}
+    >
       {people.length ? (
         <View style={{ flexDirection: 'row', marginBottom: space.xs }}>
           {people.slice(0, 5).map((x, i) => (
-            <Animated.View key={x.userId} entering={reduce ? undefined : FadeIn.delay(i * 60).duration(180)} style={{ marginLeft: i ? -12 : 0, borderRadius: 26, borderWidth: 3, borderColor: c.surface }}>
+            <Animated.View
+              key={x.userId}
+              entering={reduce ? undefined : FadeIn.delay(i * 60).duration(180)}
+              style={{
+                marginLeft: i ? -12 : 0,
+                borderRadius: 26,
+                borderWidth: 3,
+                borderColor: c.surface,
+              }}
+            >
               <PersonPhoto userId={x.userId} style={{ width: 46, height: 46, borderRadius: 23 }} />
             </Animated.View>
           ))}
         </View>
       ) : (
-        <Icon name={everyone ? 'checkCircle' : 'people'} size={40} color={everyone ? c.green : c.tint} duo bounce />
+        <Icon
+          name={everyone ? 'checkCircle' : 'people'}
+          size={40}
+          color={everyone ? c.green : c.tint}
+          duo
+          bounce
+        />
       )}
       <View style={{ alignItems: 'center', gap: 4 }}>
         <Text variant="title3" weight="800" align="center" style={{ fontFamily: rounded }}>
           {everyone ? 'All your friends are in' : 'No friends here yet'}
         </Text>
         <Text variant="subheadline" color="secondaryLabel" align="center" style={{ maxWidth: 290 }}>
-          {coordinator ? 'Know someone else single? Send them a link. They join once they’re set up.' : 'Know someone else single? Send them a link. The coordinator approves who joins.'}
+          {coordinator
+            ? 'Know someone else single? Send them a link. They join once they’re set up.'
+            : 'Know someone else single? Send them a link. The coordinator approves who joins.'}
         </Text>
       </View>
       <View style={{ alignSelf: 'stretch', marginTop: space.sm }}>
-        <Button title={busy ? 'Getting your link…' : 'Share a Link'} icon="share" disabled={busy} onPress={onShare} />
+        <Button
+          title={busy ? 'Getting your link…' : 'Share a Link'}
+          icon="share"
+          disabled={busy}
+          onPress={onShare}
+        />
       </View>
       <Pressable onPress={onStop} hitSlop={8} accessibilityRole="button">
         <Text variant="footnote" weight="600" color="secondaryLabel">
@@ -258,7 +481,17 @@ function AllIn({ everyone, coordinator, people, busy, onShare, onStop }: { every
 function HeroChip({ icon, label }: { icon: IconName; label: string }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 28, paddingHorizontal: 11, borderRadius: 14, backgroundColor: c.fill }}>
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        height: 28,
+        paddingHorizontal: 11,
+        borderRadius: 14,
+        backgroundColor: c.fill,
+      }}
+    >
       <Icon name={icon} size={11} color={c.tint} />
       <Text variant="caption1" weight="700" color="secondaryLabel">
         {label}
@@ -294,15 +527,54 @@ function FriendCard({
     <Animated.View
       entering={reduce ? undefined : FadeInDown.delay(Math.min(index, 8) * 45).duration(360)}
       layout={reduce ? undefined : LinearTransition.duration(200)}
-      style={{ borderRadius: radius.card - 2, borderCurve: 'continuous', backgroundColor: c.surface, borderWidth: expanded ? 1.5 : StyleSheet.hairlineWidth, borderColor: expanded ? c.tint : c.separator, overflow: 'hidden' }}
+      style={{
+        borderRadius: radius.card - 2,
+        borderCurve: 'continuous',
+        backgroundColor: c.surface,
+        borderWidth: expanded ? 1.5 : StyleSheet.hairlineWidth,
+        borderColor: expanded ? c.tint : c.separator,
+        overflow: 'hidden',
+      }}
     >
-      <Pressable onPress={onPress} disabled={asked || disabled} accessibilityRole="button" accessibilityLabel={asked ? `${x.name}, asked` : `${coordinator ? 'Add' : 'Ask'} ${x.name}`} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: 10, paddingRight: space.md, backgroundColor: pressed ? c.surfacePressed : 'transparent' })}>
-        <PersonPhoto userId={x.userId} style={{ width: 54, height: 54, borderRadius: 18, borderCurve: 'continuous' }} />
-        <Text variant="headline" weight="700" numberOfLines={1} style={{ flex: 1, fontFamily: rounded }}>
+      <Pressable
+        onPress={onPress}
+        disabled={asked || disabled}
+        accessibilityRole="button"
+        accessibilityLabel={asked ? `${x.name}, asked` : `${coordinator ? 'Add' : 'Ask'} ${x.name}`}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.md,
+          padding: 10,
+          paddingRight: space.md,
+          backgroundColor: pressed ? c.surfacePressed : 'transparent',
+        })}
+      >
+        <PersonPhoto
+          userId={x.userId}
+          style={{ width: 54, height: 54, borderRadius: 18, borderCurve: 'continuous' }}
+        />
+        <Text
+          variant="headline"
+          weight="700"
+          numberOfLines={1}
+          style={{ flex: 1, fontFamily: rounded }}
+        >
           {x.name}
         </Text>
         {asked ? (
-          <Animated.View entering={reduce ? undefined : FadeIn.duration(180)} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: `${c.green}1F` }}>
+          <Animated.View
+            entering={reduce ? undefined : FadeIn.duration(180)}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+              height: 32,
+              paddingHorizontal: 12,
+              borderRadius: 16,
+              backgroundColor: `${c.green}1F`,
+            }}
+          >
             <Icon name="check" size={12} color={c.green} />
             <Text variant="footnote" weight="800" style={{ color: c.green }}>
               Invited
@@ -310,16 +582,37 @@ function FriendCard({
           </Animated.View>
         ) : (
           // Flat iOS-style capsule (the whole row is the button): a soft coral wash, coral label.
-          <View style={{ height: 34, paddingHorizontal: 14, borderRadius: 17, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: expanded ? c.fill : c.tintedFill }}>
-            <Icon name={expanded ? 'close' : 'plus'} size={11} color={expanded ? c.secondaryLabel : c.tint} />
-            <Text variant="subheadline" weight="600" style={{ color: expanded ? c.secondaryLabel : c.tint }}>
+          <View
+            style={{
+              height: 34,
+              paddingHorizontal: 14,
+              borderRadius: 17,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+              backgroundColor: expanded ? c.fill : c.tintedFill,
+            }}
+          >
+            <Icon
+              name={expanded ? 'close' : 'plus'}
+              size={11}
+              color={expanded ? c.secondaryLabel : c.tint}
+            />
+            <Text
+              variant="subheadline"
+              weight="600"
+              style={{ color: expanded ? c.secondaryLabel : c.tint }}
+            >
               {busy ? '…' : expanded ? 'Close' : coordinator ? 'Add' : 'Ask'}
             </Text>
           </View>
         )}
       </Pressable>
       {expanded ? (
-        <Animated.View entering={reduce ? undefined : FadeIn.duration(220)} style={{ padding: space.md, paddingTop: 2, gap: space.sm }}>
+        <Animated.View
+          entering={reduce ? undefined : FadeIn.duration(220)}
+          style={{ padding: space.md, paddingTop: 2, gap: space.sm }}
+        >
           <Text variant="footnote" weight="600" color="secondaryLabel">
             How do you know {x.name}? Members see this.
           </Text>
@@ -333,7 +626,15 @@ function FriendCard({
                 }}
                 disabled={busy}
                 accessibilityRole="button"
-                style={({ pressed }) => ({ flex: 1, gap: space.sm, padding: space.md, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: pressed ? c.tintedFill : c.fill, transform: [{ scale: pressed ? 0.97 : 1 }] })}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  gap: space.sm,
+                  padding: space.md,
+                  borderRadius: radius.lg,
+                  borderCurve: 'continuous',
+                  backgroundColor: pressed ? c.tintedFill : c.fill,
+                  transform: [{ scale: pressed ? 0.97 : 1 }],
+                })}
               >
                 <Icon name={v.icon} size={20} color={c.tint} />
                 <Text variant="subheadline" weight="700">

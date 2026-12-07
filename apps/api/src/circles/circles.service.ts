@@ -672,8 +672,11 @@ export class CirclesService {
     await this.prisma.$transaction(async (tx) => {
       const m = await tx.circleMember.findFirst({
         where: { id: memberId, status: 'ACTIVE', circle: { ownerId } },
+        include: { user: { select: { hostedAt: true } } },
       });
       if (!m) throw notFound();
+      // A profile shown before its owner joined (ADR 0055) stays in the circle only.
+      if (m.user.hostedAt) throw conflict('NOT_READY', 'They need to join Alárinà first.');
       await lockKey(tx, `spotlight:${m.circleId}`);
       if (!(await this.matching.ready(tx, now, [m.userId])).has(m.userId)) {
         throw conflict('NOT_READY', 'They need to finish setting up their profile first.');
@@ -2247,7 +2250,7 @@ export class CirclesService {
     const profiles = await this.prisma.participantProfile.findMany({
       where: { userId: { in: sources.map((s) => s.userId) } },
       include: {
-        user: { select: { preferredName: true } },
+        user: { select: { preferredName: true, hostedAt: true } },
         intention: { select: { intention: true } },
         preferences: { select: { interests: true } },
         photos: { where: { OR: [{ position: 0 }, { discover: true }] }, select: { position: true }, orderBy: { position: 'asc' } },
@@ -2279,11 +2282,13 @@ export class CirclesService {
           prompts: p.prompts.filter((x) => x.prompt in PROFILE_PROMPTS).map((x) => ({ prompt: x.prompt as ProfilePromptKey, answer: x.answer })),
           verified: verified.has(s.userId),
           interests: ((p.preferences?.interests ?? []) as InterestKey[]).map((k) => INTERESTS[k]).filter(Boolean),
-          vouch: s.circleId ? vouchLine(s.vouch, s.ownerName) : OPEN_LABEL,
+          vouch: s.circleId ? (p.user.hostedAt ? `Profile set up by ${s.ownerName}` : vouchLine(s.vouch, s.ownerName)) : OPEN_LABEL,
           photoCount: p._count.photos,
           photos: p.photos.map((x) => x.position).slice(0, DISCOVER_PHOTOS),
           circleId: s.circleId,
           newcomer: s.newcomer ? { welcomedBy: s.ownerName } : null,
+          // Shown with their yes before they joined the app: honest about who chose the photo.
+          setUpBy: p.user.hostedAt && s.circleId ? s.ownerName : null,
         },
       ];
     });

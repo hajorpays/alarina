@@ -128,6 +128,8 @@ export interface PersonCard {
   circleId: string | null;
   /** Joined this circle in the last few days (and didn't choose a quiet entrance). */
   newcomer: { welcomedBy: string } | null;
+  /** A profile their friend set up, shown with their yes before they joined the app (ADR 0055). */
+  setUpBy: string | null;
 }
 
 /**
@@ -638,3 +640,59 @@ export interface CirclePeopleView {
   /** People you haven't answered yet: what Browse would show. */
   fresh: number;
 }
+
+// ─── A friend's profile, set up by the coordinator (ADR 0055) ────────────────
+
+/** Days a profile the friend agreed to by email stays shown without them signing up. */
+export const HOSTED_PROFILE_DAYS = 30;
+
+/** What the coordinator sees: never a "no". */
+export type ProfileDraftStatus = 'WAITING' | 'SHOWN' | 'JOINED';
+
+export interface ProfileDraftView {
+  id: string;
+  name: string | null;
+  status: ProfileDraftStatus;
+  createdAt: string;
+}
+
+export interface SendProfileDraft {
+  name: string;
+  email: string;
+  /** A short note to the friend, shown in the email. */
+  message?: string;
+}
+
+/** The email page (`/s/<token>`). */
+export interface SetUpView {
+  firstName: string;
+  coordinatorName: string;
+  circleName: string;
+  circleState: NigerianState | null;
+  message: string | null;
+  /** OPEN: waiting for their answer. SHOWN: agreed, shown in the circle. CLOSED: over. */
+  status: 'OPEN' | 'SHOWN' | 'CLOSED';
+  shownUntil: string | null;
+  /** People who said Interested and are waiting. Only while SHOWN. */
+  interested: number;
+}
+
+/** Their own answers on the email page: only what the hard rules need. */
+export interface ShowMyProfile {
+  token: string;
+  confirmAdultAndSingle: true;
+  gender: 'WOMAN' | 'MAN';
+  dateOfBirth: string;
+  state: NigerianState;
+  intention: RelationshipIntention;
+  ageMin: number;
+  ageMax: number;
+  hasChildren: boolean;
+  wantsChildren: 'YES' | 'NO' | 'UNSURE';
+  smoking: 'NEVER' | 'SOMETIMES' | 'REGULARLY';
+  drinking: 'NEVER' | 'SOCIALLY' | 'REGULARLY';
+  acceptTerms: true;
+}
+
+/** SHOWN, or OPEN_APP: the address already has an account, so they answer in the app. */
+export type ShowMyProfileResult = { outcome: 'SHOWN'; shownUntil: string } | { outcome: 'OPEN_APP' };

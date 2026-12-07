@@ -6,12 +6,14 @@ import { CircleLinksService } from './circle-links.service';
 import { CompanionService } from './companion.service';
 import { CirclesController, DiscoverController } from './circles.controller';
 import { CirclesService } from './circles.service';
+import { ProfileDraftsService } from './profile-drafts.service';
+import { SetUpsController } from './set-ups.controller';
 
-/** Circles, passes, "Interested" and Spotlights (ADR 0031). */
+/** Circles, passes, "Interested" and Spotlights (ADR 0031); friends' profiles set up by coordinators (ADR 0055). */
 @Module({
   imports: [ParticipantsModule, NominationsModule],
-  controllers: [CirclesController, DiscoverController],
-  providers: [CirclesService, CircleEmailInvitesService, CircleLinksService, CompanionService],
-  exports: [CirclesService],
+  controllers: [CirclesController, DiscoverController, SetUpsController],
+  providers: [CirclesService, CircleEmailInvitesService, CircleLinksService, CompanionService, ProfileDraftsService],
+  exports: [CirclesService, ProfileDraftsService],
 })
 export class CirclesModule {}

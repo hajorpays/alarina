@@ -207,3 +207,74 @@ export interface CreateGuestNominationResponse {
   nomination: NominationSummary;
   manageUrl: string;
 }
+
+/** `/s/<token>`: the page for a profile a friend set up (ADR 0055). */
+export function setUpLink(webBaseUrl: string, token: string): string {
+  return `${webBaseUrl.replace(/\/$/, '')}/s/${token}`;
+}
+
+/** The email for a profile a coordinator set up (ADR 0055). Says what happens, and what doesn't. */
+export function profileDraftEmail(
+  coordinator: string,
+  name: string,
+  circleName: string,
+  link: string,
+  expiresInDays: number,
+  message?: string | null,
+): EmailContent {
+  const subject = `${coordinator} set up a profile for you`;
+  const text = [
+    `Hi ${name},`,
+    '',
+    `${coordinator} set up a profile for you on Alárinà, to be shown in ${circleName}.`,
+    ...(message ? ['', `“${message}” — ${coordinator}`] : []),
+    '',
+    `Nothing is shown to anyone unless you say yes. See it and choose here: ${link}`,
+    '',
+    `You can show it without an account, set up the app yourself, or say no thanks. ${coordinator} isn't told which you chose.`,
+    `The link works for ${expiresInDays} days. Please don't forward it — it's yours alone.`,
+    '',
+    '— Alárinà',
+  ].join('\n');
+  const html = emailHtml({
+    preheader: 'Nothing is shown unless you say yes.',
+    eyebrow: 'Set up by a friend',
+    title: `${coordinator} set up a profile for you`,
+    body: [
+      `Hi ${name},`,
+      `${coordinator} thinks you'd be great in ${circleName} and set up a profile for you.`,
+      ...(message ? [`“${message}”`] : []),
+      'Nothing is shown to anyone unless you say yes.',
+    ],
+    button: { label: 'See my profile', href: link },
+    note: `You can show it without an account, set up the app yourself, or say no thanks. ${coordinator} isn't told which you chose. The link is yours alone; please don't forward it.`,
+    footer: 'Rather not get emails like this? Open the link and choose “No thanks”.',
+  });
+  return { subject, text, html };
+}
+
+/** At most once a day while a hosted profile is shown (ADR 0055). Never names anyone. */
+export function hostedInterestEmail(name: string, count: number, circleName: string, link: string): EmailContent {
+  const people = count === 1 ? '1 person' : `${count} people`;
+  const verb = count === 1 ? 'is' : 'are';
+  const subject = `${people} in ${circleName} ${verb} interested`;
+  const text = [
+    `Hi ${name},`,
+    '',
+    `${people} in ${circleName} ${verb} interested in you. Get the Alárinà app and sign in with this email to see who, and answer if you like.`,
+    '',
+    `Get the app, or hide your profile: ${link}`,
+    '',
+    '— Alárinà',
+  ].join('\n');
+  const html = emailHtml({
+    preheader: 'Get the app to see who.',
+    eyebrow: 'Someone is interested',
+    title: `${people} ${verb} interested`,
+    body: [`Hi ${name},`, `${people} in ${circleName} ${verb} interested in you. Get the app and sign in with this email to see who.`],
+    button: { label: 'See who', href: link },
+    note: 'Only you get this email. Changed your mind? Open the link and hide your profile — it is removed at once.',
+    footer: 'You get this because you chose to show a profile a friend set up for you.',
+  });
+  return { subject, text, html };
+}

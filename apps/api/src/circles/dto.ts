@@ -1,6 +1,6 @@
 import { ApiPropertyOptional, ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, Equals, IsArray, ValidateNested, IsBoolean, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, Equals, IsArray, ValidateNested, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 import { PASS_OFFER_DAYS, LIKE_COMMENT_MAX, REMOVE_NOTE_MAX, REMOVE_REASONS, type RemoveReason, ENTRY_REQUIREMENTS, type EntryRequirement, CIRCLE_COVER_KEYS, JOIN_INTRO_MAX, JOIN_INTRO_MIN, STATE_KEYS, type CircleCoverKey, type CircleJoinRelation, type JoinApplication, type NigerianState } from '@alarina/shared';
 
 export class UpsertCircleDto {
@@ -299,4 +299,97 @@ export class ClaimCircleInviteDto {
   @IsString()
   @Matches(/^[A-Za-z0-9_-]{43}$/)
   token: string;
+}
+
+// ─── A friend's profile, set up by the coordinator (ADR 0055) ────────────────
+
+export class SendProfileDraftDto {
+  @ApiProperty({ example: 'Tolu' })
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @Matches(/^\p{L}[\p{L}\p{M}' .-]{0,39}$/u, { message: 'Enter a first name (up to 40 letters)' })
+  name: string;
+
+  @ApiProperty({ example: 'tolu@example.com' })
+  @IsString()
+  @MaxLength(254)
+  email: string;
+
+  @ApiPropertyOptional({ maxLength: 200 })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(200)
+  message?: string;
+}
+
+const SET_UP_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+export class SetUpTokenDto {
+  @ApiProperty()
+  @Matches(SET_UP_TOKEN, { message: 'Invalid link' })
+  token: string;
+}
+
+export class HideSetUpDto extends SetUpTokenDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  doNotContactAgain?: boolean;
+}
+
+export class ShowMyProfileDto extends SetUpTokenDto {
+  @ApiProperty()
+  @Equals(true)
+  confirmAdultAndSingle: true;
+
+  @ApiProperty({ enum: ['WOMAN', 'MAN'] })
+  @IsIn(['WOMAN', 'MAN'])
+  gender: 'WOMAN' | 'MAN';
+
+  @ApiProperty({ example: '1996-04-13' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Enter your date of birth' })
+  dateOfBirth: string;
+
+  @ApiProperty()
+  @IsIn(STATE_KEYS)
+  state: NigerianState;
+
+  @ApiProperty({ enum: ['MARRIAGE_ORIENTED', 'SERIOUS_RELATIONSHIP', 'OPEN_TO_EXPLORING'] })
+  @IsIn(['MARRIAGE_ORIENTED', 'SERIOUS_RELATIONSHIP', 'OPEN_TO_EXPLORING'])
+  intention: 'MARRIAGE_ORIENTED' | 'SERIOUS_RELATIONSHIP' | 'OPEN_TO_EXPLORING';
+
+  @ApiProperty()
+  @Type(() => Number)
+  @IsInt()
+  @Min(18)
+  @Max(80)
+  ageMin: number;
+
+  @ApiProperty()
+  @Type(() => Number)
+  @IsInt()
+  @Min(18)
+  @Max(80)
+  ageMax: number;
+
+  @ApiProperty()
+  @IsBoolean()
+  hasChildren: boolean;
+
+  @ApiProperty({ enum: ['YES', 'NO', 'UNSURE'] })
+  @IsIn(['YES', 'NO', 'UNSURE'])
+  wantsChildren: 'YES' | 'NO' | 'UNSURE';
+
+  @ApiProperty({ enum: ['NEVER', 'SOMETIMES', 'REGULARLY'] })
+  @IsIn(['NEVER', 'SOMETIMES', 'REGULARLY'])
+  smoking: 'NEVER' | 'SOMETIMES' | 'REGULARLY';
+
+  @ApiProperty({ enum: ['NEVER', 'SOCIALLY', 'REGULARLY'] })
+  @IsIn(['NEVER', 'SOCIALLY', 'REGULARLY'])
+  drinking: 'NEVER' | 'SOCIALLY' | 'REGULARLY';
+
+  @ApiProperty()
+  @Equals(true)
+  acceptTerms: true;
 }

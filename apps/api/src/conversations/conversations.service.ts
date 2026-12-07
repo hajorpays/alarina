@@ -173,6 +173,8 @@ export class ConversationsService {
    * circle; an ended one picks up again, a blocked one never does.
    */
   async openCircleChat(tx: Db, circleId: string, userId: string, otherId: string): Promise<string> {
+    // Nobody can message a profile shown before its owner joined the app (ADR 0055).
+    if (await tx.user.count({ where: { id: { in: [userId, otherId] }, hostedAt: { not: null } } })) throw notFound();
     const key = pairKey(userId, otherId);
     await lockKey(tx, `circle-chat:${key}`);
     const existing = await tx.conversation.findUnique({ where: { circleKey: key } });

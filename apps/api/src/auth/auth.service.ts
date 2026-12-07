@@ -13,6 +13,7 @@ import { SessionService } from './session.service';
 import { resolveContact, type SignInContact } from './contact';
 import type { GoogleIdentity } from './google/google-provider';
 import { AppealsService } from '../operations/appeals.service';
+import { claimHostedAccount } from '../circles/hosted-claim';
 
 const INVALID_CODE = new AppError(
   HttpStatus.UNAUTHORIZED,
@@ -505,6 +506,11 @@ export class AuthService {
   ): Promise<string> {
     // Only accounts that have signed in before get an alert; a brand-new account doesn't.
     const before = await tx.session.count({ where: { userId } });
+    // A profile a friend set up and they agreed to by email becomes theirs (ADR 0055).
+    const claimedDraft = await claimHostedAccount(tx, userId);
+    if (claimedDraft) {
+      await this.audit.record({ actorType: 'USER', actorUserId: userId, action: 'circle.set_up_claimed', targetType: 'profile_draft', targetId: claimedDraft, requestId }, tx);
+    }
     const session = await this.sessions.create(userId, deviceLabel, tx);
     if (before > 0 && this.config.signInAlerts) {
       // After this transaction: the alert is best-effort and must never block or fail a sign-in.

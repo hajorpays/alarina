@@ -68,7 +68,8 @@ export class SuggestionsService {
   async people(matchmakerId: string): Promise<SuggestablePerson[]> {
     const [circle, trust, noms] = await Promise.all([
       this.prisma.circleMember.findMany({
-        where: { status: 'ACTIVE', circle: { ownerId: matchmakerId } },
+        // A profile shown before its owner joined (ADR 0055) is listed as the invite it came from.
+        where: { status: 'ACTIVE', circle: { ownerId: matchmakerId }, user: { hostedAt: null } },
         include: { user: { select: { preferredName: true } }, circle: { select: { name: true, owner: { select: { preferredName: true } } } } },
         orderBy: { joinedAt: 'desc' },
       }),
@@ -136,9 +137,12 @@ export class SuggestionsService {
     if (kind === 'circle') {
       const m = await db.circleMember.findFirst({
         where: { id, status: 'ACTIVE', circle: { ownerId: matchmakerId } },
-        include: { user: { select: { preferredName: true } } },
+        include: { user: { select: { preferredName: true, hostedAt: true } } },
       });
       if (!m) throw notOnList();
+      if (m.user.hostedAt) {
+        throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'NOT_JOINED', 'Only people already in your circle can be matched.');
+      }
       return { userId: m.userId, nominationId: null, name: m.user.preferredName ?? FALLBACK_NAME };
     }
     if (kind === 'trust') {

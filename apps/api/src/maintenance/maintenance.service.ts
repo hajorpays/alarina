@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/env';
 import { ChatActionsService } from '../conversations/chat-actions.service';
 import { CheckInsService } from '../conversations/check-ins.service';
+import { ProfileDraftsService } from '../circles/profile-drafts.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VerificationService } from '../verification/verification.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -10,6 +11,8 @@ const DAY_MS = 86_400_000;
 const CLOSED_UNACCEPTED = ['DECLINED', 'EXPIRED', 'WITHDRAWN'] as const;
 
 export interface MaintenanceResult {
+  /** Profiles friends set up (ADR 0055): interest emails sent, shown ones ended, unsent photos deleted. */
+  setUps: { digests: number; expired: number; unsent: number };
   invitationsExpired: number;
   nomineesRedacted: number;
   acceptedContactsRedacted: number;
@@ -57,6 +60,7 @@ export class MaintenanceService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly checkIns: CheckInsService,
     private readonly chat: ChatActionsService,
+    private readonly drafts: ProfileDraftsService,
   ) {}
 
   async run(now = new Date()): Promise<MaintenanceResult> {
@@ -224,6 +228,7 @@ export class MaintenanceService {
       trustInvitesPurged: trustInvites.count,
       unjoinedSuggestionsDeleted: unjoinedSuggestions.count,
       checkInsClosed: await this.checkIns.sweep(now),
+      setUps: await this.drafts.sweep(now),
       messagesDisappeared: chatSweep.disappeared,
       chatMediaPurged: chatSweep.mediaPurged,
       reportMediaPurged: reportMedia.count,

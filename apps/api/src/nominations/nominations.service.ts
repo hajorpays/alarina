@@ -53,6 +53,8 @@ export class NominationsService {
     requestId?: string,
     /** An invite into the nominator's own circle (ADR 0037): email only, always named. */
     circleId?: string,
+    /** Runs in the same transaction once the nomination exists (ADR 0055 links its profile draft). */
+    afterCreate?: (tx: Db, nominationId: string) => Promise<void>,
   ): Promise<CreateNominationResponse> {
     const byEmail = dto.channel === 'EMAIL';
     // A shared link (ADR 0045): no contact at all. The nominator sends it from their own phone.
@@ -176,6 +178,7 @@ export class NominationsService {
         },
         include: { invitation: true },
       });
+      if (afterCreate) await afterCreate(tx, created.id);
       await this.audit.record(
         {
           actorType: 'USER',

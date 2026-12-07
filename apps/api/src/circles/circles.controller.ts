@@ -41,6 +41,7 @@ import type {
   MyCircleView,
   OwnedCircleSummary,
   CirclePeopleView,
+  ProfileDraftView,
 } from '@alarina/shared';
 import { CurrentAuth } from '../auth/decorators';
 import { requestIdOf, type AppRequest, type AuthContext } from '../common/request-context';
@@ -50,6 +51,8 @@ import { CircleEmailInvitesService } from './circle-email-invites.service';
 import { CircleLinksService } from './circle-links.service';
 import { CirclesService } from './circles.service';
 import { CompanionService } from './companion.service';
+import { ProfileDraftsService } from './profile-drafts.service';
+import { SendsEmail } from '../common/throttle';
 import {
   DecideRequestDto,
   DirectoryQueryDto,
@@ -69,6 +72,7 @@ import {
   CircleQueryDto,
   ClaimCircleInviteDto,
   RemoveMemberDto,
+  SendProfileDraftDto,
 } from './dto';
 
 const UUID = new ParseUUIDPipe();
@@ -81,7 +85,46 @@ export class CirclesController {
     private readonly circles: CirclesService,
     private readonly emailInvites: CircleEmailInvitesService,
     private readonly links: CircleLinksService,
+    private readonly drafts: ProfileDraftsService,
   ) {}
+
+  // ─── Set up a friend's profile (ADR 0055) ──────────────────────────────────
+
+  @Get('mine/set-ups')
+  @ApiOperation({ summary: 'Profiles you set up for friends: Waiting, Shown or Joined (never a "no").' })
+  setUps(@CurrentAuth() auth: AuthContext, @Query() q: CircleQueryDto): Promise<ProfileDraftView[]> {
+    return this.drafts.list(auth.userId, q.circle);
+  }
+
+  @Put('mine/set-ups/photo')
+  @Pausable('NOMINATIONS')
+  @Throttle({ default: { limit: 20, ttl: 60 * 60_000 } })
+  @ApiOperation({ summary: 'Step 1: a JPEG of your friend’s face. Seen by nobody until you send it and they say yes.' })
+  setUpPhoto(@CurrentAuth() auth: AuthContext, @Query() q: CircleQueryDto, @Req() req: AppRequest): Promise<{ id: string }> {
+    return this.drafts.addPhoto(auth.userId, req.body, q.circle, requestIdOf(req));
+  }
+
+  @Post('mine/set-ups/:id/send')
+  @HttpCode(HttpStatus.OK)
+  @SendsEmail()
+  @Pausable('NOMINATIONS')
+  @Throttle({ default: { limit: 10, ttl: 60 * 60_000 } })
+  @ApiOperation({ summary: 'Step 2: their name and email. They get an email and decide; nothing is shown before that.' })
+  setUpSend(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Body() dto: SendProfileDraftDto, @Req() req: AppRequest): Promise<ProfileDraftView[]> {
+    return this.drafts.send(auth.userId, id, dto, requestIdOf(req));
+  }
+
+  @Get('mine/set-ups/:id/photo')
+  @Header('Cache-Control', 'private, no-store')
+  async setUpPhotoView(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string): Promise<StreamableFile> {
+    return new StreamableFile(await this.drafts.coordinatorPhoto(auth.userId, id), { type: 'image/jpeg' });
+  }
+
+  @Delete('mine/set-ups/:id')
+  @ApiOperation({ summary: 'Take it back. A profile shown but not yet claimed is deleted.' })
+  setUpWithdraw(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Req() req: AppRequest): Promise<ProfileDraftView[]> {
+    return this.drafts.withdraw(auth.userId, id, requestIdOf(req));
+  }
 
   // ─── Your own circle (as its recommender) ──────────────────────────────────
 

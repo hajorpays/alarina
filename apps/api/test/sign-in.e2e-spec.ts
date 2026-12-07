@@ -108,13 +108,13 @@ describe('No passwords: email codes, Google, and staying signed in (ADR 0029, 00
       expect((await ctx.prisma.session.findFirstOrThrow({ where: { revokedAt: null } })).app).toBe(false);
     });
 
-    it('never keeps staff signed in', async () => {
+    it('never keeps staff signed in: the app refuses them and ends the session (ADR 0054)', async () => {
       const token = await appSignIn();
       const user = await ctx.prisma.user.findFirstOrThrow({ select: { id: true } });
       await ctx.prisma.userRole.create({ data: { userId: user.id, role: 'SUPPORT_AGENT' } });
-      await fromApp(token).expect(200);
+      const refused = await fromApp(token).expect(403);
+      expect(refused.body.code).toBe('STAFF_NOT_IN_APP');
       expect((await sessionOf()).app).toBe(false);
-      await ctx.prisma.session.updateMany({ data: { lastSeenAt: new Date(Date.now() - 2 * 60 * 60_000) } });
       await fromApp(token).expect(401);
     });
   });
