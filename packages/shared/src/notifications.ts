@@ -1,3 +1,4 @@
+import { emailHtml } from './email-layout';
 /** Out-of-app nudges (ADR 0019). */
 
 export const NOTIFICATION_KINDS = [
@@ -17,6 +18,8 @@ export const NOTIFICATION_KINDS = [
   'CIRCLE_UPDATE',
   /** A matchmaker asked "Can I check in?" (ADR 0043). */
   'CHECK_IN_REQUEST',
+  /** The Alárinà team replied to a help request (ADR 0053). */
+  'SUPPORT_REPLY',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -35,6 +38,7 @@ export const NOTIFICATION_CATEGORY: Record<NotificationKind, NotificationCategor
   INTEREST_RECEIVED: 'introductions',
   CIRCLE_UPDATE: 'account',
   CHECK_IN_REQUEST: 'messages',
+  SUPPORT_REPLY: 'account',
 };
 
 export interface NotificationPreferencesView {
@@ -82,11 +86,14 @@ export function notificationEmail(webBaseUrl: string): {
   return {
     subject: 'You have an update on Alárinà',
     text: `You have an update on Alárinà.\n\nSee it here: ${url}\n\nYou can change which updates you get in your Alárinà settings.\n\n— Alárinà`,
-    html: simpleEmailHtml(
-      'You have an update',
-      'Sign in to see it. You can change which updates you get in your settings.',
-      { label: 'Open Alárinà', href: url },
-    ),
+    html: emailHtml({
+      preheader: 'Something new is waiting for you in Alárinà.',
+      eyebrow: 'New update',
+      title: 'You have an update',
+      body: ['Something new is waiting for you. Open Alárinà to see it.'],
+      button: { label: 'Open Alárinà', href: url },
+      footer: 'You can choose which updates you get in Alárinà › You › Notifications.',
+    }),
   };
 }
 
@@ -99,17 +106,21 @@ export function signInCodeEmail(
   return {
     subject: `${code} is your Alárinà code`,
     text: `Your Alárinà code is ${code}. It expires in ${minutes} minutes.\n\nNever share this code. Alárinà will never ask you for it.\n\nIf you didn't ask for a code, you can ignore this email.\n\n— Alárinà`,
-    html: simpleEmailHtml(
+    html: emailHtml({
+      preheader: `Your code expires in ${minutes} minutes.`,
+      eyebrow: title === 'Your sign-in code' ? 'Sign-in code' : 'Confirmation code',
       title,
-      `It expires in ${minutes} minutes. Never share this code — Alárinà will never ask you for it. If you didn't ask for a code, you can ignore this email.`,
-      undefined,
       code,
-    ),
+      codeNote: `Expires in ${minutes} minutes`,
+      body: ['Enter this code in Alárinà to continue.'],
+      note: 'Never share this code. Alárinà will never ask you for it.',
+      footer: "Didn't ask for a code? You can safely ignore this email.",
+    }),
   };
 }
 
 /**
- * Sent when an account is signed in again on a new session, so a stolen password is noticed.
+ * Sent when an account is signed in again on a new session, so a sign-in by someone else is noticed.
  * Discreet like every other email: nothing about dating, only the device and the time.
  */
 export function newSignInEmail(device: string, when: string): { subject: string; text: string; html: string } {
@@ -119,13 +130,17 @@ export function newSignInEmail(device: string, when: string): { subject: string;
 
 If this was you, there's nothing to do.
 
-If it wasn't, open Alárinà, go to You, sign out of every device, and change your password.
+If it wasn't, open Alárinà, go to You, sign out of every device, and change your email password.
 
 — Alárinà`,
-    html: simpleEmailHtml(
-      'New sign-in to your account',
-      `Your account was just signed in on ${device}, ${when}. If this was you, there's nothing to do. If it wasn't, open Alárinà, go to You, sign out of every device, and change your password.`,
-    ),
+    html: emailHtml({
+      preheader: `Your account was signed in on ${device}.`,
+      eyebrow: 'Security',
+      title: 'New sign-in to your account',
+      body: [`Your account was just signed in on ${device}, ${when}.`, "If this was you, there's nothing to do."],
+      note: "Wasn't you? Open Alárinà, go to You › Sign out of every device, then change your email password.",
+      footer: 'We send this whenever your account is signed in somewhere new.',
+    }),
   };
 }
 
@@ -137,30 +152,15 @@ export function guestManageEmail(link: string): { subject: string; text: string;
   return {
     subject: 'Your Alárinà link',
     text: `Your invitation has been sent.\n\nThis private link shows whether it has been answered, and lets you withdraw it:\n${link}\n\nKeep it to yourself: anyone with the link can see this.\n\n— Alárinà`,
-    html: simpleEmailHtml(
-      'Your invitation has been sent',
-      'This private link shows whether it has been answered, and lets you withdraw it. Keep it to yourself: anyone with the link can see this.',
-      { label: 'Check on it', href: link },
-    ),
+    html: emailHtml({
+      preheader: 'Your private link to check on it.',
+      eyebrow: 'Sent',
+      title: 'Your invitation has been sent',
+      body: ['This private link shows whether it has been answered, and lets you withdraw it.'],
+      button: { label: 'Check on it', href: link },
+      note: 'Keep this link to yourself: anyone with it can see this page.',
+    }),
   };
-}
-
-function simpleEmailHtml(
-  title: string,
-  body: string,
-  button?: { label: string; href: string },
-  code?: string,
-): string {
-  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  return `<!doctype html><html lang="en"><body style="margin:0;background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1d1d1f">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:20px;padding:32px">
-<tr><td style="font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#6e6e73">Alárinà</td></tr>
-<tr><td style="padding-top:12px;font-size:24px;line-height:1.25;font-weight:700">${esc(title)}</td></tr>
-${code ? `<tr><td style="padding-top:20px;font-size:34px;font-weight:700;letter-spacing:.18em">${esc(code)}</td></tr>` : ''}
-<tr><td style="padding-top:12px;font-size:17px;line-height:1.5">${esc(body)}</td></tr>
-${button ? `<tr><td style="padding-top:24px"><a href="${esc(button.href)}" style="display:inline-block;background:#14213d;color:#ffffff;text-decoration:none;font-size:17px;font-weight:600;padding:14px 24px;border-radius:999px">${esc(button.label)}</a></td></tr>` : ''}
-</table></td></tr></table></body></html>`;
 }
 
 // ─── Lagos time (West Africa Time, UTC+1, no daylight saving) ──────────────

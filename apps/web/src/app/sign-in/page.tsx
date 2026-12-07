@@ -15,8 +15,6 @@ export default async function SignInPage({
   const params = await searchParams;
   const next = safeNext(params.next);
   const googleError = typeof params.google === 'string' ? params.google : undefined;
-  const initialPurpose =
-    params.mode === 'reset' ? 'reset' : params.mode === 'create' ? 'create' : 'signin';
   return (
     <>
       <SiteHeader />
@@ -40,7 +38,6 @@ export default async function SignInPage({
             showDevHint={process.env.NODE_ENV === 'development'}
             next={next}
             googleError={googleError}
-            initialPurpose={initialPurpose}
           />
         </div>
       </FlowShell>

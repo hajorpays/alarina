@@ -157,7 +157,7 @@ export default function Refer() {
             <Section title="For who?" trailing={people.length ? `${who.length} of ${MAX_PEOPLE_PER_ASK}` : undefined}>
               {people.length ? (
                 <>
-                  {people.length > 3 ? <SearchField value={peopleQuery} onChange={setPeopleQuery} placeholder="Search people" /> : null}
+                  {people.length ? <SearchField value={peopleQuery} onChange={setPeopleQuery} placeholder="Search people" /> : null}
                   {shown.length ? (
                     <View style={{ gap: space.sm }}>
                       {shown.map((p) => (
@@ -181,7 +181,7 @@ export default function Refer() {
             <Section title="Which circle?">
               {data.circles.length ? (
                 <>
-                  {data.circles.length > 4 ? <SearchField value={query} onChange={setQuery} placeholder="Search circles or recommenders" /> : null}
+                  {data.circles.length ? <SearchField value={query} onChange={setQuery} placeholder="Search circles or recommenders" /> : null}
                   <CircleList circles={data.circles.filter((x) => matches(`${x.name} ${x.ownerName}`, query))} query={query} selected={circle} onPick={(id) => setCircle((k) => (k === id ? null : id))} />
                 </>
               ) : (
@@ -298,8 +298,8 @@ function Empty({ icon, text, action }: { icon: IconName; text: string; action?: 
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.surface }}>
-      <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill }}>
-        <Icon name={icon} size={15} color={c.secondaryLabel} />
+      <View style={{ width: 28, alignItems: 'center' }}>
+        <Icon name={icon} size={20} color={c.label} weight="regular" />
       </View>
       <Text variant="subheadline" color="secondaryLabel" style={{ flex: 1 }}>
         {text}
@@ -621,7 +621,7 @@ function Received({
         <Text variant="title3" weight="800">
           Pass it on to
         </Text>
-        {circles.length > 4 ? <SearchField value={q} onChange={setQ} placeholder="Search circles or recommenders" /> : null}
+        {circles.length ? <SearchField value={q} onChange={setQ} placeholder="Search circles or recommenders" /> : null}
         <ScrollView style={{ maxHeight: 360 }}>
           <CircleList
             circles={circles.filter((x) => matches(`${x.name} ${x.ownerName}`, q))}

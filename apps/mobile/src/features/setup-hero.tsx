@@ -22,11 +22,11 @@ type Item = { step: StepKey; label: string; icon: IconName; hue: [string, string
 function itemsOf(view: ParticipantView): Item[] {
   const missing = new Set(view.missing);
   return [
-    { step: 'about', label: 'About you', icon: 'person', hue: ['#FF7A6E', '#F2454B'], done: !missing.has('basics') && !missing.has('matchingDetails') },
-    { step: 'intention', label: 'Intentions', icon: 'heart', hue: ['#9C8CFF', '#6A5AE0'], done: !missing.has('intention') },
-    { step: 'partner', label: 'Age and area', icon: 'location', hue: ['#5CB8FF', '#2E7BEF'], done: !missing.has('partner') },
-    { step: 'values', label: 'Lifestyle', icon: 'leaf', hue: ['#4FD8A4', '#1FA67A'], done: !missing.has('lifestyle') },
-    { step: 'photos', label: 'Your photos', icon: 'camera', hue: ['#FFB35C', '#F2774B'], done: view.photos.length > 0 },
+    { step: 'about', label: 'About you', icon: 'person', hue: ['#F2454B', '#F2454B'], done: !missing.has('basics') && !missing.has('matchingDetails') },
+    { step: 'intention', label: 'Intentions', icon: 'heart', hue: ['#F2454B', '#F2454B'], done: !missing.has('intention') },
+    { step: 'partner', label: 'Age and area', icon: 'location', hue: ['#F2454B', '#F2454B'], done: !missing.has('partner') },
+    { step: 'values', label: 'Lifestyle', icon: 'leaf', hue: ['#F2454B', '#F2454B'], done: !missing.has('lifestyle') },
+    { step: 'photos', label: 'Your photos', icon: 'camera', hue: ['#F2454B', '#F2454B'], done: view.photos.length > 0 },
   ];
 }
 
@@ -93,10 +93,10 @@ export function SetupHero({ view }: { view: ParticipantView }) {
           style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.975 : 1 }] })}
         >
           <LinearGradient
-            colors={['#FF5A5F', '#E8364F']}
+            colors={['#F2454B', '#F2454B']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            style={{ height: 60, borderRadius: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, boxShadow: '0 12px 30px rgba(242,69,75,0.35)' }}
+            style={{ height: 60, borderRadius: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}
           >
             <RNText style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '800', letterSpacing: -0.2, fontFamily: rounded }}>
               {doneCount === 0 ? 'Get Started' : next ? `Continue: ${next.label}` : 'Review and Finish'}
@@ -157,7 +157,7 @@ function HeroCard({ name, done, total }: { name: string | null; done: number; to
   const initial = (name?.[0] ?? '').toUpperCase();
   return (
     <View style={{ height: 212, borderRadius: 30, borderCurve: 'continuous', overflow: 'hidden', boxShadow: '0 18px 40px rgba(20,10,30,0.28)' }}>
-      <LinearGradient colors={['#1B1420', '#3A1825', '#7A1F33']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: '#1C1C1E' }]} />
       {[
         { src: MODELS[6], right: -22, top: 22, rot: '12deg' },
         { src: MODELS[1], right: 52, top: 58, rot: '-6deg' },
@@ -175,9 +175,9 @@ function HeroCard({ name, done, total }: { name: string | null; done: number; to
               <Circle cx={ring / 2} cy={ring / 2} r={r} stroke="rgba(255,255,255,0.14)" strokeWidth={stroke} fill="none" />
               <Circle cx={ring / 2} cy={ring / 2} r={r} stroke="#FF5A5F" strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={`${circ} ${circ}`} strokeDashoffset={circ * (1 - Math.max(progress, 0.04))} />
             </Svg>
-            <LinearGradient colors={['#FF7A6E', '#E8364F']} style={{ width: ring - 20, height: ring - 20, borderRadius: ring, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: ring - 20, height: ring - 20, borderRadius: ring, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F2454B' }}>
               {initial ? <RNText style={{ color: '#FFFFFF', fontSize: 24, fontWeight: '800', fontFamily: rounded }}>{initial}</RNText> : <Icon name="person" size={22} color="#FFFFFF" />}
-            </LinearGradient>
+            </View>
           </View>
           <View style={{ gap: 2 }}>
             <Text variant="caption1" weight="800" style={{ color: '#FF8A80', letterSpacing: 1.4, textTransform: 'uppercase' }}>

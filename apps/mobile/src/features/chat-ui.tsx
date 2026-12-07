@@ -1,14 +1,17 @@
-import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
-import type { MessageView } from '@alarina/shared';
+import { useEffect, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { scheduleOnRN } from 'react-native-worklets';
+import Animated, { FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import { DISAPPEAR_LABELS, type DisappearSeconds, type MessageKind, type MessageView } from '@alarina/shared';
 import { timeOfDay } from '@/lib/format';
 import { space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
-import { Icon } from '@/ui/icon';
-import { Text } from '@/ui/primitives';
+import { Icon, type IconName } from '@/ui/icon';
+import { haptic, Text } from '@/ui/primitives';
 
-export const MINE_GRADIENT = ['#FF7A59', '#F2454B', '#E23A6A'] as const;
+/** Your own chat bubbles: one solid colour, as in Messages. */
+export const MINE_GRADIENT = ['#F2454B', '#F2454B', '#F2454B'] as const;
 
 /** ✓ sent, ✓✓ read, or a clock while sending. */
 export function Ticks({ read, pending, size = 13, color }: { read?: boolean; pending?: boolean; size?: number; color?: string }) {
@@ -30,11 +33,82 @@ export function Ticks({ read, pending, size = 13, color }: { read?: boolean; pen
 /** `group`: a check-in, where read ticks aren't shown (there's more than one reader). */
 export type ChatMessage = MessageView & { pending?: boolean; group?: boolean };
 
+/** What a message is, in a few words (chat list, reply quotes, accessibility). */
+export function describe(m: { kind: MessageKind; text: string | null; deleted: boolean; mine?: boolean }, senderName?: string | null): string {
+  if (m.deleted) return m.mine ? 'You deleted this message' : 'This message was deleted';
+  switch (m.kind) {
+    case 'PHOTO':
+      return 'Photo';
+    case 'VIDEO':
+      return 'Video';
+    case 'VOICE':
+      return 'Voice note';
+    case 'SCREENSHOT':
+      return m.mine ? 'You took a screenshot' : `${senderName ?? 'They'} took a screenshot`;
+    case 'TIMER': {
+      const secs = Number(m.text) as DisappearSeconds;
+      const who = m.mine ? 'You' : (senderName ?? 'They');
+      return secs ? `${who} turned on disappearing messages: ${DISAPPEAR_LABELS[secs] ?? ''}` : `${who} turned off disappearing messages`;
+    }
+    default:
+      return m.text ?? '';
+  }
+}
+
+const KIND_ICON: Partial<Record<MessageKind, IconName>> = { PHOTO: 'photo', VIDEO: 'video', VOICE: 'mic' };
+export const kindIcon = (k: MessageKind) => KIND_ICON[k];
+
+/** "Amaka took a screenshot", "disappearing messages on": a centred line, not a bubble. */
+export function SystemLine({ m, name }: { m: ChatMessage; name: string | null }) {
+  const c = useColors();
+  return (
+    <View style={{ alignItems: 'center', marginVertical: space.sm, paddingHorizontal: space.xl }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: c.fill }}>
+        <Icon name={m.kind === 'SCREENSHOT' ? 'screenshot' : 'timer'} size={12} color={m.kind === 'SCREENSHOT' ? c.tint : c.secondaryLabel} />
+        <Text variant="caption1" weight="600" color="secondaryLabel" align="center" style={{ flexShrink: 1 }}>
+          {describe(m, m.senderName ?? name)}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** Up to 70pt of drag to the right; past REPLY_AT it's a reply. */
+const REPLY_AT = 56;
+
 /**
- * A message. Yours glow in coral, theirs sit on a clean card. Bubbles in a run hug each other
- * (the joining corners tighten), and the time shows once, under the last one.
+ * A message. Yours are solid, theirs sit on a clean card. Bubbles in a run hug each other (the
+ * joining corners tighten), and the time shows once, under the last one. Swipe right to reply,
+ * press and hold for more; in select mode a tap picks it.
  */
-export function Bubble({ m, first, last, fresh }: { m: ChatMessage; first: boolean; last: boolean; /** Just arrived while the chat is open. */ fresh?: boolean }) {
+export function Bubble({
+  m,
+  first,
+  last,
+  fresh,
+  media,
+  selecting,
+  selected,
+  onLongPress,
+  onReply,
+  onToggle,
+  onQuote,
+}: {
+  m: ChatMessage;
+  first: boolean;
+  last: boolean;
+  /** Just arrived while the chat is open. */
+  fresh?: boolean;
+  /** The photo, video or voice note, rendered by the screen. */
+  media?: ReactNode;
+  selecting?: boolean;
+  selected?: boolean;
+  onLongPress?: () => void;
+  onReply?: () => void;
+  onToggle?: () => void;
+  /** Tap a quoted reply to jump to it. */
+  onQuote?: (id: string) => void;
+}) {
   const c = useColors();
   const reduce = useReducedMotion();
   const mine = m.mine;
@@ -44,44 +118,137 @@ export function Bubble({ m, first, last, fresh }: { m: ChatMessage; first: boole
   const corners = mine
     ? { borderTopLeftRadius: R, borderBottomLeftRadius: R, borderTopRightRadius: first ? R : r, borderBottomRightRadius: last ? R : r }
     : { borderTopRightRadius: R, borderBottomRightRadius: R, borderTopLeftRadius: first ? R : r, borderBottomLeftRadius: last ? R : r };
+  const ink = mine ? c.background : c.label;
+  const canAct = !m.pending && !m.deleted;
+
+  const dx = useSharedValue(0);
+  const armed = useSharedValue(false);
+  const pan = usePanGesture({
+    enabled: !!onReply && canAct && !selecting,
+    activeOffsetX: 14,
+    failOffsetX: -10,
+    failOffsetY: [-10, 10],
+    onUpdate: (e) => {
+      'worklet';
+      const x = Math.max(0, Math.min(70, e.translationX * 0.6));
+      dx.set(x);
+      if (x >= REPLY_AT && !armed.get()) {
+        armed.set(true);
+        scheduleOnRN(haptic.tap);
+      } else if (x < REPLY_AT && armed.get()) armed.set(false);
+    },
+    onDeactivate: () => {
+      'worklet';
+      if (armed.get() && onReply) scheduleOnRN(onReply);
+      armed.set(false);
+      dx.set(withSpring(0, { damping: 18, stiffness: 260 }));
+    },
+  });
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: dx.get() }] }));
+  const hint = useAnimatedStyle(() => ({ opacity: Math.min(1, dx.get() / REPLY_AT), transform: [{ scale: 0.6 + Math.min(1, dx.get() / REPLY_AT) * 0.4 }] }));
+
+  const reactions = m.reactions ?? [];
+  const label = `${mine ? 'You' : (m.senderName ?? 'Them')}, ${meta}: ${describe(m)}${m.starred ? ', starred' : ''}${mine && !m.group ? (m.read ? ', read' : ', sent') : ''}`;
+
   return (
     <Animated.View
       entering={(m.pending || fresh) && !reduce ? FadeInDown.duration(200) : undefined}
-      style={{ alignItems: mine ? 'flex-end' : 'flex-start', marginTop: first ? space.md : 3, paddingHorizontal: space.lg }}
+      style={{ marginTop: first ? space.md : 3, backgroundColor: selected ? c.tintedFill : 'transparent' }}
     >
-      {/* In a group (a check-in), who said it. */}
-      {!mine && first && m.senderName ? (
-        <Text variant="caption1" weight="700" color="secondaryLabel" style={{ marginLeft: 8, marginBottom: 3 }}>
-          {m.senderName}
-        </Text>
-      ) : null}
-      <View
-        accessibilityLabel={`${mine ? 'You' : 'Them'}, ${meta}: ${m.text}${mine ? (m.read ? ', read' : ', sent') : ''}`}
-        style={[
-          {
-            maxWidth: '78%',
-            paddingHorizontal: 15,
-            paddingVertical: 10,
-            overflow: 'hidden',
-            borderCurve: 'continuous',
-            backgroundColor: mine ? c.label : c.surface,
-          },
-          corners,
-          mine ? null : { borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator },
-        ]}
-      >
-        <Text variant="body" style={{ lineHeight: 22, color: mine ? c.background : c.label }}>
-          {m.text}
-        </Text>
-      </View>
-      {last ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, marginHorizontal: 6 }}>
-          <Text variant="caption2" weight="600" color="tertiaryLabel">
-            {meta}
-          </Text>
-          {mine && !m.group ? <Ticks read={m.read} pending={m.pending} size={11} color={m.read ? c.label : undefined} /> : null}
-        </View>
-      ) : null}
+      <GestureDetector gesture={pan}>
+        <Pressable
+          onPress={selecting ? onToggle : undefined}
+          onLongPress={canAct && !selecting ? () => { haptic.impact(); onLongPress?.(); } : undefined}
+          delayLongPress={280}
+          accessibilityLabel={label}
+          accessibilityActions={canAct ? [{ name: 'longpress', label: 'More' }, ...(onReply ? [{ name: 'activate' as const, label: 'Reply' }] : [])] : undefined}
+          onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'longpress' ? onLongPress?.() : onReply?.())}
+          style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg }}
+        >
+          {selecting ? (
+            <View style={{ marginRight: space.md }}>
+              <Icon name={selected ? 'checkCircle' : 'selectCircle'} size={22} color={selected ? c.tint : c.tertiaryLabel} />
+            </View>
+          ) : null}
+          <Animated.View style={[{ position: 'absolute', left: space.lg - 4 }, hint]} pointerEvents="none">
+            <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill }}>
+              <Icon name="reply" size={14} color={c.secondaryLabel} />
+            </View>
+          </Animated.View>
+          <Animated.View style={[{ flex: 1, alignItems: mine ? 'flex-end' : 'flex-start' }, slide]}>
+            {/* In a group (a check-in), who said it. */}
+            {!mine && first && m.senderName ? (
+              <Text variant="caption1" weight="700" color="secondaryLabel" style={{ marginLeft: 8, marginBottom: 3 }}>
+                {m.senderName}
+              </Text>
+            ) : null}
+            <View
+              style={[
+                { maxWidth: '80%', paddingHorizontal: 14, paddingVertical: 10, overflow: 'hidden', borderCurve: 'continuous', backgroundColor: mine ? c.label : c.surface, opacity: m.deleted ? 0.75 : 1 },
+                corners,
+                mine ? null : { borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator },
+              ]}
+            >
+              {m.replyTo ? (
+                <Pressable
+                  onPress={() => m.replyTo && onQuote?.(m.replyTo.id)}
+                  disabled={!onQuote || selecting}
+                  accessibilityLabel={`Reply to ${m.replyTo.mine ? 'you' : (m.replyTo.senderName ?? 'them')}: ${describe({ ...m.replyTo, text: m.replyTo.text })}`}
+                  style={{ marginBottom: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 12, borderLeftWidth: 3, borderLeftColor: c.tint, backgroundColor: mine ? `${c.background}1F` : c.fill }}
+                >
+                  <Text variant="caption1" weight="700" style={{ color: mine ? c.background : c.tint }} numberOfLines={1}>
+                    {m.replyTo.mine ? 'You' : (m.replyTo.senderName ?? 'Them')}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    {kindIcon(m.replyTo.kind) && !m.replyTo.deleted ? <Icon name={kindIcon(m.replyTo.kind)!} size={11} color={mine ? `${c.background}B3` : c.secondaryLabel} /> : null}
+                    <Text variant="footnote" style={{ color: mine ? `${c.background}CC` : c.secondaryLabel, fontStyle: m.replyTo.deleted ? 'italic' : 'normal' }} numberOfLines={2}>
+                      {describe({ ...m.replyTo, text: m.replyTo.text })}
+                    </Text>
+                  </View>
+                </Pressable>
+              ) : null}
+              {m.deleted ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Icon name="block" size={13} color={mine ? `${c.background}B3` : c.secondaryLabel} />
+                  <Text variant="body" style={{ fontStyle: 'italic', color: mine ? `${c.background}CC` : c.secondaryLabel }}>
+                    {describe(m)}
+                  </Text>
+                </View>
+              ) : media ? (
+                media
+              ) : (
+                <Text variant="body" selectable={!selecting} style={{ lineHeight: 22, color: ink }}>
+                  {m.text}
+                </Text>
+              )}
+            </View>
+            {reactions.length ? (
+              <View style={{ flexDirection: 'row', gap: 3, marginTop: -6, marginHorizontal: 10, paddingHorizontal: 6, height: 24, borderRadius: 12, alignItems: 'center', backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator }}>
+                {reactions.map((x) => (
+                  <Text key={x.emoji} variant="caption1" accessibilityLabel={`${x.emoji} ${x.count}${x.mine ? ', including you' : ''}`}>
+                    {x.emoji}
+                    {x.count > 1 ? <Text variant="caption2" weight="700" color="secondaryLabel">{` ${x.count}`}</Text> : null}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+            {last ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, marginHorizontal: 6 }}>
+                {m.starred ? <Icon name="star" size={10} color={c.tertiaryLabel} /> : null}
+                {m.expiresAt ? <Icon name="timer" size={10} color={c.tertiaryLabel} /> : null}
+                <Text variant="caption2" weight="600" color="tertiaryLabel">
+                  {meta}
+                </Text>
+                {mine && !m.group && !m.deleted ? <Ticks read={m.read} pending={m.pending} size={11} color={m.read ? c.label : undefined} /> : null}
+              </View>
+            ) : m.starred ? (
+              <View style={{ marginTop: 2, marginHorizontal: 6 }}>
+                <Icon name="star" size={10} color={c.tertiaryLabel} />
+              </View>
+            ) : null}
+          </Animated.View>
+        </Pressable>
+      </GestureDetector>
     </Animated.View>
   );
 }

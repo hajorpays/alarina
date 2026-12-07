@@ -1,5 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsOptional,
@@ -26,6 +29,8 @@ import {
   type SafetyAction,
   type SafetyReasonCode,
   type WithdrawableConsent,
+  DISAPPEAR_OPTIONS,
+  MESSAGE_REACTIONS,
 } from '@alarina/shared';
 
 export class SendMessageDto {
@@ -35,18 +40,91 @@ export class SendMessageDto {
   // Allow a little slack for whitespace that is trimmed server-side.
   @MaxLength(MAX_MESSAGE_LENGTH + 200)
   text!: string;
+
+  @ApiPropertyOptional({ description: 'The message this answers (ADR 0052).' })
+  @IsOptional()
+  @IsUUID()
+  replyToId?: string;
+}
+
+/** Several messages or chats at once (select, then act). */
+export class MessageIdsDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @IsUUID('all', { each: true })
+  ids!: string[];
+}
+
+export class DeleteMessagesDto extends MessageIdsDto {
+  @ApiProperty({ description: 'Delete for everyone (your own, recent messages) or just for you.' })
+  @IsBoolean()
+  forEveryone!: boolean;
+}
+
+export class StarMessagesDto extends MessageIdsDto {
+  @ApiProperty()
+  @IsBoolean()
+  starred!: boolean;
+}
+
+export class ReactionDto {
+  @ApiProperty({ nullable: true, enum: MESSAGE_REACTIONS })
+  @ValidateIf((o: ReactionDto) => o.emoji !== null)
+  @IsIn(MESSAGE_REACTIONS)
+  emoji!: string | null;
+}
+
+export class TimerDto {
+  @ApiProperty({ enum: DISAPPEAR_OPTIONS })
+  @IsIn(DISAPPEAR_OPTIONS)
+  seconds!: number;
+}
+
+export class ConversationPrefsDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  archived?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  favourite?: boolean;
+}
+
+export class MediaQueryDto {
+  @ApiProperty({ enum: ['PHOTO', 'VIDEO', 'VOICE'] })
+  @IsIn(['PHOTO', 'VIDEO', 'VOICE'])
+  kind!: 'PHOTO' | 'VIDEO' | 'VOICE';
+
+  @ApiPropertyOptional({ description: 'Friends and check-ins only: false keeps a photo or video in the chat.' })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  viewOnce?: 'true' | 'false';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  replyTo?: string;
 }
 
 export class CreateReportDto {
-  @ApiPropertyOptional({ description: 'The introduction (match chats). Give this or conversationId.' })
-  @ValidateIf((o: CreateReportDto) => !o.conversationId)
+  @ApiPropertyOptional({ description: 'The introduction (match chats). Give one of introductionId, conversationId or userId.' })
+  @ValidateIf((o: CreateReportDto) => !o.conversationId && !o.userId)
   @IsUUID()
   introductionId?: string;
 
-  @ApiPropertyOptional({ description: 'A friend chat (ADR 0036). Give this or introductionId.' })
-  @ValidateIf((o: CreateReportDto) => !o.introductionId)
+  @ApiPropertyOptional({ description: 'A friend or circle chat (ADR 0036, 0053).' })
+  @ValidateIf((o: CreateReportDto) => !o.introductionId && !o.userId)
   @IsUUID()
   conversationId?: string;
+
+  @ApiPropertyOptional({ description: 'A person you know here: a friend, a fellow member or your coordinator (ADR 0053).' })
+  @ValidateIf((o: CreateReportDto) => !o.introductionId && !o.conversationId)
+  @IsUUID()
+  userId?: string;
 
   @ApiProperty({ enum: REPORT_CATEGORY_KEYS })
   @IsIn(REPORT_CATEGORY_KEYS)
@@ -64,6 +142,11 @@ export class CreateReportDto {
   @IsOptional()
   @IsBoolean()
   block?: boolean;
+
+  @ApiPropertyOptional({ description: 'A specific message being reported (e.g. a photo); its media is copied as evidence.' })
+  @IsOptional()
+  @IsUUID()
+  messageId?: string;
 }
 
 export class OpenCaseDto {

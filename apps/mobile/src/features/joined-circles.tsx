@@ -257,12 +257,12 @@ function Pill({ label, icon, disabled, onPress }: { label: string; icon: IconNam
       accessibilityLabel={label}
       style={({ pressed }) => ({ borderRadius: 22, shadowColor: c.tint, shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, opacity: disabled ? 0.6 : 1, transform: [{ scale: pressed ? 0.95 : 1 }] })}
     >
-      <LinearGradient colors={['#FF7A59', c.tint]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ height: 42, paddingHorizontal: 16, borderRadius: 21, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <View style={{ height: 42, paddingHorizontal: 16, borderRadius: 21, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.tint }}>
         <Text variant="subheadline" weight="800" style={{ color: '#FFFFFF' }}>
           {label}
         </Text>
         <Icon name={icon} size={12} color="#FFFFFF" />
-      </LinearGradient>
+      </View>
     </Pressable>
   );
 }

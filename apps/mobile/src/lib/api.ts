@@ -70,8 +70,9 @@ export async function api<T>(path: string, init: { method?: Method; body?: unkno
   if (res.status === 204) return undefined as T;
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
-    if (res.status === 401 && (token || IS_WEB)) onUnauthorized?.();
     const body = data as Partial<ApiErrorBody>;
+    // A staff account in the app (ADR 0054): the API has already ended the session.
+    if ((res.status === 401 && (token || IS_WEB)) || body.code === 'STAFF_NOT_IN_APP') onUnauthorized?.();
     throw new ApiError(
       res.status,
       body.code,
@@ -110,8 +111,9 @@ export async function uploadJpeg<T>(path: string, fileUri: string): Promise<T> {
   }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
-    if (res.status === 401 && (token || IS_WEB)) onUnauthorized?.();
     const body = data as Partial<ApiErrorBody>;
+    // A staff account in the app (ADR 0054): the API has already ended the session.
+    if ((res.status === 401 && (token || IS_WEB)) || body.code === 'STAFF_NOT_IN_APP') onUnauthorized?.();
     throw new ApiError(
       res.status,
       body.code,

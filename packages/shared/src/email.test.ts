@@ -58,7 +58,7 @@ describe('invitationEmail', () => {
     expect(x.subject).toBe('A friend sent you a private invitation');
     expect(x.text).toContain('They chose not to share their name.');
     expect(x.text).toContain('without them being told');
-    expect(x.html).toContain('they chose not to share their name');
+    expect(x.html.toLowerCase()).toContain('they chose not to share their name');
   });
 });
 

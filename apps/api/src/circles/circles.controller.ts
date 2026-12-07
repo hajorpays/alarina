@@ -19,6 +19,9 @@ import {
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type {
+  IncomingPassOffer,
+  PassLinkClaim,
+  PassLinkView,
   CompanionCheckInResponse,
   CompanionToday,
   BringInCandidate,
@@ -37,6 +40,7 @@ import type {
   PersonCard,
   MyCircleView,
   OwnedCircleSummary,
+  CirclePeopleView,
 } from '@alarina/shared';
 import { CurrentAuth } from '../auth/decorators';
 import { requestIdOf, type AppRequest, type AuthContext } from '../common/request-context';
@@ -55,6 +59,9 @@ import {
   DecideVisitDto,
   BringInDto,
   MemberRefDto,
+  OfferPassDto,
+  CreatePassLinkDto,
+  RespondPassOfferDto,
   RespondInterestDto,
   UpdateMembershipDto,
   UpsertCircleDto,
@@ -163,6 +170,28 @@ export class CirclesController {
     return this.links.claim(auth.userId, dto.token, requestIdOf(req));
   }
 
+  @Post('mine/pass-links')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 20, ttl: 60 * 60_000 } })
+  @ApiOperation({ summary: 'A one-use pass link for a friend not on Alárinà yet (ADR 0049).' })
+  createPassLink(@CurrentAuth() auth: AuthContext, @Body() dto: CreatePassLinkDto, @Req() req: AppRequest): Promise<PassLinkView> {
+    return this.links.createPassLink(auth.userId, dto.circleId, dto.days, requestIdOf(req));
+  }
+
+  @Delete('mine/pass-links/:linkId')
+  @ApiOperation({ summary: 'Stop a pass link nobody has opened yet.' })
+  revokePassLink(@CurrentAuth() auth: AuthContext, @Param('linkId', UUID) linkId: string, @Req() req: AppRequest): Promise<MyCircleView> {
+    return this.links.revokePassLink(auth.userId, linkId, requestIdOf(req));
+  }
+
+  @Post('pass-links/claim')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Open a pass link. Opening it is your yes; it starts once you are set up.' })
+  claimPassLink(@CurrentAuth() auth: AuthContext, @Body() dto: ClaimCircleInviteDto, @Req() req: AppRequest): Promise<PassLinkClaim> {
+    return this.links.claimPassLink(auth.userId, dto.token, requestIdOf(req));
+  }
+
   @Post('mine/email-invites/:id/withdraw')
   @HttpCode(HttpStatus.OK)
   emailInviteWithdraw(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Req() req: AppRequest): Promise<CircleEmailInvite[]> {
@@ -189,6 +218,33 @@ export class CirclesController {
   @ApiOperation({ summary: 'Let a single friend in your circle look through it for a while.' })
   grantPass(@CurrentAuth() auth: AuthContext, @Body() dto: MemberRefDto, @Req() req: AppRequest): Promise<MyCircleView> {
     return this.circles.grantPass(auth.userId, dto.memberId, requestIdOf(req));
+  }
+
+  @Post('mine/pass-offers')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 20, ttl: 60 * 60_000 } })
+  @ApiOperation({ summary: 'Offer a friend outside your circle a pass for 1, 3 or 7 days. It starts when they say yes.' })
+  offerPass(@CurrentAuth() auth: AuthContext, @Body() dto: OfferPassDto, @Req() req: AppRequest): Promise<MyCircleView> {
+    return this.circles.offerPass(auth.userId, dto.circleId, dto.friendId, dto.days, requestIdOf(req));
+  }
+
+  @Delete('mine/pass-offers/:offerId')
+  @ApiOperation({ summary: 'Take a pass offer back. If they said yes, the pass ends.' })
+  withdrawPassOffer(@CurrentAuth() auth: AuthContext, @Param('offerId', UUID) offerId: string, @Req() req: AppRequest): Promise<MyCircleView> {
+    return this.circles.withdrawPassOffer(auth.userId, offerId, requestIdOf(req));
+  }
+
+  @Get('pass-offers')
+  @ApiOperation({ summary: 'Passes friends offered you, waiting for your yes.' })
+  passOffers(@CurrentAuth() auth: AuthContext): Promise<IncomingPassOffer[]> {
+    return this.circles.passOffers(auth.userId);
+  }
+
+  @Post('pass-offers/:offerId/respond')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Say yes to a pass offer (it starts now) or "Not now" (never shown).' })
+  respondPassOffer(@CurrentAuth() auth: AuthContext, @Param('offerId', UUID) offerId: string, @Body() dto: RespondPassOfferDto, @Req() req: AppRequest): Promise<IncomingPassOffer[]> {
+    return this.circles.respondPassOffer(auth.userId, offerId, dto.accept, requestIdOf(req));
   }
 
   @Post('mine/pass-asks/:memberId/dismiss')
@@ -260,6 +316,12 @@ export class CirclesController {
     return this.circles.directory(auth.userId, q.state);
   }
 
+  @Get(':circleId/summary')
+  @ApiOperation({ summary: 'One circle you can see: yours, one you are part of, a listed one, or a friend’s that is not private. Anything else is 404.' })
+  summary(@CurrentAuth() auth: AuthContext, @Param('circleId', UUID) circleId: string): Promise<DirectoryEntry> {
+    return this.circles.summary(auth.userId, circleId);
+  }
+
   @Post(':circleId/join')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 10, ttl: 60 * 60_000 } })
@@ -280,6 +342,24 @@ export class CirclesController {
   @ApiOperation({ summary: 'Ask a friend into a circle you are in. They say yes first; then the coordinator decides.' })
   async bringIn(@CurrentAuth() auth: AuthContext, @Param('circleId', UUID) circleId: string, @Body() dto: BringInDto, @Req() req: AppRequest): Promise<void> {
     await this.circles.bringIn(auth.userId, circleId, dto.userId, requestIdOf(req));
+  }
+
+  @Get(':circleId/people')
+  @ApiOperation({ summary: 'Members shown in a circle you are in, people you have not answered first (ADR 0053).' })
+  people(@CurrentAuth() auth: AuthContext, @Param('circleId', UUID) circleId: string): Promise<CirclePeopleView> {
+    return this.circles.people(auth.userId, circleId);
+  }
+
+  @Post(':circleId/people/:userId/message')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Open your chat with a fellow member (both shown in the circle).' })
+  messageMember(
+    @CurrentAuth() auth: AuthContext,
+    @Param('circleId', UUID) circleId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Req() req: AppRequest,
+  ): Promise<{ conversationId: string }> {
+    return this.circles.messageMember(auth.userId, circleId, userId, requestIdOf(req));
   }
 
   @Get(':circleId/visit')
@@ -408,7 +488,7 @@ export class DiscoverController {
     @Body() dto: DiscoverActionDto,
     @Req() req: AppRequest,
   ): Promise<InterestResult> {
-    return this.circles.act(auth.userId, userId, dto.circleId ?? null, dto.action, requestIdOf(req));
+    return this.circles.act(auth.userId, userId, dto.circleId ?? null, dto.action, requestIdOf(req), { target: dto.liked, comment: dto.comment });
   }
 
   @Get('interests')

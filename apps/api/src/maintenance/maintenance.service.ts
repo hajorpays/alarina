@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/env';
+import { ChatActionsService } from '../conversations/chat-actions.service';
 import { CheckInsService } from '../conversations/check-ins.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VerificationService } from '../verification/verification.service';
@@ -24,11 +25,16 @@ export interface MaintenanceResult {
   privacyDetailsPurged: number;
   deletedAccountsPurged: number;
   verificationsExpired: number;
+  usedIdentityTokensPurged: number;
   notificationsPurged: number;
   verificationRemindersQueued: number;
   appealDetailsPurged: number;
   feedbackPurged: number;
   checkInsClosed: number;
+  messagesDisappeared: number;
+  chatMediaPurged: number;
+  reportMediaPurged: number;
+  helpRequestsPurged: number;
 }
 
 /** Pilot feedback ratings are kept for a year, then deleted (ADR 0020). */
@@ -50,6 +56,7 @@ export class MaintenanceService {
     private readonly notifications: NotificationsService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly checkIns: CheckInsService,
+    private readonly chat: ChatActionsService,
   ) {}
 
   async run(now = new Date()): Promise<MaintenanceResult> {
@@ -169,6 +176,10 @@ export class MaintenanceService {
       },
       data: { detailsEncrypted: null, evidenceEncrypted: null, evidenceCount: 0 },
     });
+    const reportMedia = await this.prisma.reportMedia.deleteMany({
+      where: { report: { retainUntil: { lte: now }, legalHold: false } },
+    });
+    const chatSweep = await this.chat.sweep(now);
     const privacyDetails = await this.prisma.privacyRequest.updateMany({
       where: {
         completedAt: { lte: new Date(now.getTime() - privacyDetailsRetentionDays * DAY_MS) },
@@ -213,12 +224,16 @@ export class MaintenanceService {
       trustInvitesPurged: trustInvites.count,
       unjoinedSuggestionsDeleted: unjoinedSuggestions.count,
       checkInsClosed: await this.checkIns.sweep(now),
+      messagesDisappeared: chatSweep.disappeared,
+      chatMediaPurged: chatSweep.mediaPurged,
+      reportMediaPurged: reportMedia.count,
       introductionNotesPurged: proposalNotes.count + referralNotes.count,
       closedConversationMessagesPurged: closedMessages.count,
       reportContentPurged: reportContent.count,
       privacyDetailsPurged: privacyDetails.count,
       deletedAccountsPurged: deletedAccounts.count,
       verificationsExpired: await this.verification.expireStale(now),
+      usedIdentityTokensPurged: (await this.prisma.usedIdentityToken.deleteMany({ where: { expiresAt: { lt: now } } })).count,
       notificationsPurged: (
         await this.prisma.notification.deleteMany({
           where: {
@@ -243,6 +258,12 @@ export class MaintenanceService {
       feedbackPurged: (
         await this.prisma.feedback.deleteMany({
           where: { createdAt: { lt: new Date(now.getTime() - FEEDBACK_RETENTION_DAYS * DAY_MS) } },
+        })
+      ).count,
+      // ADR 0053: closed help requests, a while after closing.
+      helpRequestsPurged: (
+        await this.prisma.helpRequest.deleteMany({
+          where: { status: 'CLOSED', closedAt: { lt: new Date(now.getTime() - this.config.safety.helpRetentionDays * DAY_MS) } },
         })
       ).count,
     };

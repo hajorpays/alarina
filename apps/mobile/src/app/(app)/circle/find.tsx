@@ -11,7 +11,8 @@ import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
 import { Banner, haptic, Loading, Text } from '@/ui/primitives';
 import { SectionTitle } from '@/features/circle-ui';
-import { CircleCard } from '@/features/circle-cards';
+import { CircleCard, JoinOrVisit } from '@/features/circle-cards';
+import { useMatchmakerMode } from '@/lib/participation';
 
 const statusOf = (e: DirectoryEntry) => (e.yours === 'MEMBER' ? 'Joined' : e.yours === 'REQUESTED' ? 'Waiting' : null);
 const open = (id: string) => router.push({ pathname: '/circle/[id]', params: { id } });
@@ -26,6 +27,9 @@ export default function FindCircle() {
   const [state, setState] = useState<NigerianState>();
   const [q, setQ] = useState('');
   const { data, error, refreshing, refresh } = useLoad(() => api<DirectoryEntry[]>('/circles/directory'));
+  // Only singles join or visit; a recommender just looks (ADR 0048).
+  const helper = useMatchmakerMode();
+  const actions = (e: DirectoryEntry) => (!helper && !e.yours ? <JoinOrVisit circleId={e.circleId} circleName={e.name} owner={e.ownerName.split(' ')[0]!} onChanged={() => void refresh()} /> : undefined);
 
   const others = (data ?? []).filter((e) => e.yours !== 'OWNER');
   const states = [...new Set(others.flatMap((e) => (e.state ? [e.state] : [])))].sort((a, b) => NIGERIAN_STATES[a].localeCompare(NIGERIAN_STATES[b]));
@@ -86,7 +90,7 @@ export default function FindCircle() {
             <SectionTitle title="Popular circles" icon="crown" />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={card + space.md} decelerationRate="fast" contentContainerStyle={{ gap: space.md, paddingHorizontal: space.lg, paddingBottom: space.lg }}>
               {popular.map((e) => (
-                <CircleCard key={e.circleId} width={card} id={e.circleId} cover={e.cover} name={e.name} owner={e.ownerName} bio={e.bio} state={e.state ? NIGERIAN_STATES[e.state] : null} size={e.membersBand} status={statusOf(e)} action="View" onPress={() => open(e.circleId)} />
+                <CircleCard key={e.circleId} width={card} id={e.circleId} cover={e.cover} name={e.name} owner={e.ownerName} bio={e.bio} state={e.state ? NIGERIAN_STATES[e.state] : null} size={e.membersBand} status={statusOf(e)} action="View" footer={actions(e)} onPress={() => open(e.circleId)} />
               ))}
             </ScrollView>
           </>
@@ -98,7 +102,7 @@ export default function FindCircle() {
             {list.length ? (
               <View style={{ gap: space.sm, paddingHorizontal: space.lg }}>
                 {list.map((e) => (
-                  <CircleCard key={e.circleId} compact id={e.circleId} cover={e.cover} name={e.name} owner={e.ownerName} state={e.state ? NIGERIAN_STATES[e.state] : null} size={e.membersBand} status={statusOf(e)} onPress={() => open(e.circleId)} />
+                  <CircleCard key={e.circleId} compact id={e.circleId} cover={e.cover} name={e.name} owner={e.ownerName} state={e.state ? NIGERIAN_STATES[e.state] : null} size={e.membersBand} status={statusOf(e)} footer={actions(e)} onPress={() => open(e.circleId)} />
                 ))}
               </View>
             ) : (

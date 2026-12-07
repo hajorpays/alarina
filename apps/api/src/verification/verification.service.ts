@@ -104,7 +104,31 @@ export class VerificationService {
     });
   }
 
+  /**
+   * A pending attempt asks the provider for its result (ADR 0047), so a check finished on the
+   * provider's page shows up even where its webhook can't reach us (local development). Failures
+   * are logged by status only and never change the record.
+   */
+  async refreshPending(userId: string): Promise<void> {
+    if (!this.provider.fetchResult) return;
+    const r = await this.latest(this.prisma, userId);
+    if (!r || r.status !== 'PENDING' || r.provider !== this.provider.name || r.expiresAt <= new Date()) return;
+    await this.collect(r.providerRef);
+  }
+
+  /** Fetches and applies the provider's result for `reference`, if it has one. */
+  async collect(reference: string, force = false, requestId?: string): Promise<void> {
+    if (!this.provider.fetchResult) return;
+    try {
+      const result = await this.provider.fetchResult(reference, force);
+      if (result) await this.applyResult(result, requestId);
+    } catch (e) {
+      this.logger.warn(`Verification result lookup failed (${this.provider.name}): ${(e as Error).name}`);
+    }
+  }
+
   async view(userId: string, now = new Date()): Promise<VerificationView> {
+    await this.refreshPending(userId);
     const [r, used, profile] = await Promise.all([
       this.latest(this.prisma, userId),
       this.attemptsUsed(this.prisma, userId, now),

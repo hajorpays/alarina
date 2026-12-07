@@ -1,14 +1,13 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { Easing, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
-import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { useScreen } from '@/lib/screen';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { radius, rounded, space } from '@/theme/tokens';
-import { useColors, useIsDark } from '@/theme/use-theme';
+import { useColors } from '@/theme/use-theme';
 import { OptionsSheet } from './forms';
 import { Icon, type IconName } from './icon';
 import { Banner, haptic, Text } from './primitives';
@@ -22,50 +21,6 @@ import { Toggle } from './toggle';
  */
 
 /* ───────────────────────── Page frame ───────────────────────── */
-
-/** Each step gets its own soft light at the top, so moving through the flow feels alive. */
-const AURAS: [string, string][] = [
-  ['#FF4F55', '#FF9A62'],
-  ['#7D6FF0', '#FF4F55'],
-  ['#FF9A62', '#FFC857'],
-  ['#2EC4B6', '#30D158'],
-  ['#A77BEA', '#FF7A93'],
-  ['#2E9BFF', '#7D6FF0'],
-  ['#FF4F55', '#A77BEA'],
-];
-
-function Aurora({ index }: { index: number }) {
-  const { width } = useScreen();
-  const dark = useIsDark();
-  const reduce = useReducedMotion();
-  const drift = useSharedValue(0);
-  useEffect(() => {
-    if (reduce) return;
-    drift.set(withRepeat(withTiming(1, { duration: 9000, easing: Easing.inOut(Easing.sin) }), -1, true));
-  }, [drift, reduce]);
-  const move = useAnimatedStyle(() => ({ transform: [{ translateX: (drift.get() - 0.5) * 30 }, { translateY: (drift.get() - 0.5) * 12 }] }));
-  const [a, b] = AURAS[index % AURAS.length]!;
-  const strength = dark ? 0.34 : 0.26;
-  const h = 380;
-  return (
-    <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: -60, left: -40, width: width + 80, height: h }, move]}>
-      <Svg width={width + 80} height={h}>
-        <Defs>
-          <RadialGradient id={`auA${index}`} cx="22%" cy="35%" rx="48%" ry="55%">
-            <Stop offset="0" stopColor={a} stopOpacity={strength} />
-            <Stop offset="1" stopColor={a} stopOpacity={0} />
-          </RadialGradient>
-          <RadialGradient id={`auB${index}`} cx="82%" cy="22%" rx="45%" ry="50%">
-            <Stop offset="0" stopColor={b} stopOpacity={strength * 0.9} />
-            <Stop offset="1" stopColor={b} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill={`url(#auA${index})`} />
-        <Rect width="100%" height="100%" fill={`url(#auB${index})`} />
-      </Svg>
-    </Animated.View>
-  );
-}
 
 export function OnboardFrame({
   index,
@@ -97,7 +52,6 @@ export function OnboardFrame({
   const stepped = index !== undefined && !!total;
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Aurora index={index ?? 0} />
       <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 }}>
           {back ? <RoundIconButton icon="back" label="Back" onPress={back} /> : <View style={{ width: 44 }} />}
@@ -108,17 +62,13 @@ export function OnboardFrame({
               accessibilityRole="button"
               hitSlop={8}
               style={({ pressed }) => ({
-                paddingHorizontal: 14,
+                paddingHorizontal: 6,
                 height: 36,
-                borderRadius: radius.capsule,
-                backgroundColor: c.glass,
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: c.separator,
                 justifyContent: 'center',
                 opacity: pressed ? 0.6 : 1,
               })}
             >
-              <Text variant="subheadline" weight="700">
+              <Text variant="body" weight="600" color="secondaryLabel">
                 {skipLabel}
               </Text>
             </Pressable>
@@ -134,16 +84,8 @@ export function OnboardFrame({
         keyboardDismissMode="interactive"
         showsVerticalScrollIndicator={false}
       >
-        <Animated.View entering={reduce ? undefined : FadeInDown.duration(500)} style={{ paddingHorizontal: space.xl, marginBottom: space.xl, gap: 10 }}>
-          {stepped ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={{ width: 18, height: 2, borderRadius: 1, backgroundColor: c.tint }} />
-              <Text variant="caption1" weight="800" style={{ color: c.tint, letterSpacing: 1.6, textTransform: 'uppercase' }}>
-                {`Step ${index + 1} of ${total}`}
-              </Text>
-            </View>
-          ) : null}
-          <RNText accessibilityRole="header" maxFontSizeMultiplier={1.5} style={{ color: c.label, fontSize: 36, lineHeight: 40, fontWeight: '800', letterSpacing: -1.3 }}>
+        <Animated.View entering={reduce ? undefined : FadeInDown.duration(300)} style={{ paddingHorizontal: space.xl, marginBottom: space.xl, gap: 8 }}>
+          <RNText accessibilityRole="header" maxFontSizeMultiplier={1.5} style={{ color: c.label, fontSize: 32, lineHeight: 38, fontWeight: '700', letterSpacing: -0.8 }}>
             {title}
           </RNText>
           {intro ? (
@@ -152,7 +94,7 @@ export function OnboardFrame({
             </Text>
           ) : null}
         </Animated.View>
-        <Animated.View entering={reduce ? undefined : FadeInDown.delay(90).duration(550)}>{children}</Animated.View>
+        <Animated.View entering={reduce ? undefined : FadeInDown.delay(60).duration(300)}>{children}</Animated.View>
       </ScrollView>
       {footer || error ? (
         <View style={{ paddingHorizontal: space.lg, paddingTop: space.xl, paddingBottom: insets.bottom + space.md, gap: space.sm, marginTop: -space.xl }}>
@@ -165,7 +107,7 @@ export function OnboardFrame({
   );
 }
 
-/** A slim progress track: done segments solid, the current one glowing. */
+/** A slim progress track: done segments solid, the current one in coral. */
 function Segments({ index, total }: { index: number; total: number }) {
   const c = useColors();
   return (
@@ -174,16 +116,12 @@ function Segments({ index, total }: { index: number; total: number }) {
         <View
           key={i}
           style={{
-            flex: i === index ? 2.2 : 1,
-            height: 6,
-            borderRadius: 3,
-            overflow: 'hidden',
-            backgroundColor: i < index ? c.tint : c.fillStrong,
-            boxShadow: i === index ? `0 0 10px ${c.tint}88` : undefined,
+            flex: 1,
+            height: 4,
+            borderRadius: 2,
+            backgroundColor: i <= index ? c.tint : c.fillStrong,
           }}
-        >
-          {i === index ? <LinearGradient colors={['#FF9A62', c.tint]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} /> : null}
-        </View>
+        />
       ))}
     </View>
   );
@@ -213,7 +151,7 @@ export function RoundIconButton({ icon, label, onPress }: { icon: IconName; labe
   );
 }
 
-/** The main action: a coral gradient pill with a soft glow; a quiet pill until it's ready. */
+/** The main action: a solid coral pill; a quiet pill until it's ready. */
 export function ContinueButton({
   title = 'Continue',
   onPress,
@@ -255,7 +193,7 @@ export function ContinueButton({
       })}
     >
       {waiting ? null : (
-        <LinearGradient colors={['#FF5A5F', '#E8364F']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 30 }]} />
+        <View style={[[StyleSheet.absoluteFill, { borderRadius: 30 }], { backgroundColor: c.tint }]} />
       )}
       <RNText style={{ color: waiting ? c.tertiaryLabel : '#FFFFFF', fontSize: 17, fontWeight: '800', letterSpacing: -0.2, fontFamily: rounded }}>
         {busy ? 'One moment…' : title}
@@ -285,48 +223,25 @@ export function Question({
   style?: StyleProp<ViewStyle>;
 }) {
   const c = useColors();
-  const dark = useIsDark();
+  void icon; // Questions are plain text now: no icon, no card.
   return (
-    <View
-      style={[
-        {
-          marginHorizontal: space.lg,
-          marginBottom: space.md,
-          padding: space.lg,
-          gap: space.lg,
-          borderRadius: 26,
-          borderCurve: 'continuous',
-          backgroundColor: c.surface,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: c.separator,
-          boxShadow: dark ? undefined : '0 10px 30px rgba(20,20,40,0.06)',
-        },
-        style,
-      ]}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        {icon ? (
-          <Icon name={icon} size={22} color={c.label} />
-        ) : null}
-        <View style={{ flex: 1, gap: 3 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <RNText accessibilityRole="header" style={{ flexShrink: 1, color: c.label, fontSize: 18, lineHeight: 23, fontWeight: '800', letterSpacing: -0.3 }}>
-              {title}
-            </RNText>
-            {optional ? (
-              <View style={{ height: 20, paddingHorizontal: 8, borderRadius: 10, justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator, backgroundColor: c.fill }}>
-                <Text variant="caption2" weight="800" color="secondaryLabel" style={{ letterSpacing: 0.4, textTransform: 'uppercase' }}>
-                  Optional
-                </Text>
-              </View>
-            ) : null}
-          </View>
-          {hint ? (
-            <Text variant="footnote" color="secondaryLabel">
-              {hint}
+    <View style={[{ marginHorizontal: space.xl, marginBottom: space.xxl, gap: space.md }, style]}>
+      <View style={{ gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm }}>
+          <RNText accessibilityRole="header" style={{ flexShrink: 1, color: c.label, fontSize: 19, lineHeight: 24, fontWeight: '700', letterSpacing: -0.3 }}>
+            {title}
+          </RNText>
+          {optional ? (
+            <Text variant="footnote" color="tertiaryLabel">
+              Optional
             </Text>
           ) : null}
         </View>
+        {hint ? (
+          <Text variant="footnote" color="secondaryLabel">
+            {hint}
+          </Text>
+        ) : null}
       </View>
       {children}
     </View>
@@ -337,8 +252,10 @@ export function Question({
 export function Why({ children }: { children: string }) {
   const c = useColors();
   return (
-    <View style={{ marginHorizontal: space.lg, marginTop: space.sm, marginBottom: space.xl, flexDirection: 'row', gap: space.md, alignItems: 'center', padding: space.md, borderRadius: 20, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, borderColor: `${c.green}55`, backgroundColor: `${c.green}12` }}>
-      <Icon name="lock" size={16} color={c.green} />
+    <View style={{ marginHorizontal: space.xl, marginBottom: space.xl, flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' }}>
+      <View style={{ marginTop: 2 }}>
+        <Icon name="lockLine" size={13} color={c.secondaryLabel} />
+      </View>
       <Text variant="footnote" color="secondaryLabel" style={{ flex: 1 }}>
         {children}
       </Text>
@@ -364,14 +281,10 @@ function Chip({ label, on, onPress, plus, role }: { label: string; on: boolean; 
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
-        borderWidth: on ? 0 : StyleSheet.hairlineWidth,
-        borderColor: c.separator,
-        backgroundColor: on ? undefined : c.fill,
-        boxShadow: on ? `0 6px 16px ${c.tint}45` : undefined,
-        transform: [{ scale: pressed ? 0.95 : 1 }],
+        backgroundColor: on ? c.tint : c.fill,
+        opacity: pressed ? 0.75 : 1,
       })}
     >
-      {on ? <LinearGradient colors={['#FF6A5F', '#E8364F']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 21 }]} /> : null}
       <Text variant="subheadline" weight={on ? '800' : '600'} style={{ color: on ? '#FFFFFF' : c.label }}>
         {label}
       </Text>
@@ -460,6 +373,7 @@ export function ChoiceTiles<T extends string>({
   options: Record<T, string>;
   value: T | null | undefined;
   onChange: (v: T) => void;
+  /** Kept for callers; tiles are text only now. */
   icons?: Partial<Record<T, IconName>>;
 }) {
   const c = useColors();
@@ -479,31 +393,25 @@ export function ChoiceTiles<T extends string>({
             accessibilityLabel={options[k]}
             style={({ pressed }) => ({
               flexGrow: 1,
-              flexBasis: '30%',
-              minHeight: 92,
-              padding: space.md,
-              borderRadius: radius.lg + 2,
+              flexBasis: '40%',
+              height: 56,
+              paddingHorizontal: space.lg,
+              borderRadius: 16,
               borderCurve: 'continuous',
-              borderWidth: on ? 0 : StyleSheet.hairlineWidth,
-              borderColor: c.separator,
-              backgroundColor: on ? undefined : c.fill,
+              borderWidth: 1.5,
+              borderColor: on ? c.tint : 'transparent',
+              backgroundColor: on ? c.tintedFill : c.fill,
+              flexDirection: 'row',
               alignItems: 'center',
-              justifyContent: 'center',
+              justifyContent: 'space-between',
               gap: space.sm,
-              boxShadow: on ? `0 10px 24px ${c.tint}45` : undefined,
-              transform: [{ scale: pressed ? 0.96 : 1 }],
+              opacity: pressed ? 0.75 : 1,
             })}
           >
-            {on ? <LinearGradient colors={['#FF6A5F', '#E8364F']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: radius.lg + 2 }]} /> : null}
-            {on ? (
-              <View style={{ position: 'absolute', top: 8, right: 8, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.28)' }}>
-                <Icon name="check" size={10} color="#FFFFFF" weight="bold" />
-              </View>
-            ) : null}
-            <Icon name={icons?.[k] ?? 'person'} size={24} color={on ? '#FFFFFF' : c.secondaryLabel} />
-            <Text variant="subheadline" weight="800" align="center" style={{ color: on ? '#FFFFFF' : c.label }}>
+            <Text variant="body" weight="600" numberOfLines={1} style={{ flexShrink: 1, color: on ? c.tint : c.label }}>
               {options[k]}
             </Text>
+            {on ? <Icon name="checkCircle" size={18} color={c.tint} /> : null}
           </Pressable>
         );
       })}
@@ -556,27 +464,25 @@ export function SelectField<T extends string>({
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${shown}`}
         style={({ pressed }) => ({
-          minHeight: 60,
+          minHeight: 58,
           paddingHorizontal: space.lg,
-          borderRadius: 18,
+          borderRadius: 16,
           borderCurve: 'continuous',
           backgroundColor: pressed ? c.fillStrong : c.fill,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: empty ? c.separator : `${c.tint}66`,
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.md,
         })}
       >
         <View style={{ flex: 1, gap: 1 }}>
-          <Text variant="caption2" color="secondaryLabel" weight="800" style={{ letterSpacing: 0.6, textTransform: 'uppercase' }}>
+          <Text variant="caption1" color="secondaryLabel" weight="500">
             {label}
           </Text>
           <Text variant="body" weight="600" color={empty ? 'placeholder' : 'label'} numberOfLines={1}>
             {shown}
           </Text>
         </View>
-        <Icon name="chevronDown" size={16} color={empty ? c.secondaryLabel : c.tint} weight="bold" />
+        <Icon name="chevronDown" size={13} color={c.tertiaryLabel} weight="semibold" />
       </Pressable>
       <OptionsSheet
         visible={open}
@@ -637,7 +543,7 @@ export function SwitchCard({ label, subtitle, value, onChange }: { label: string
 
 /* ───────────────────────── Big numbers and sliders ───────────────────────── */
 
-export function BigNumber({ value, caption, size = 92 }: { value: string; caption?: string; size?: number }) {
+export function BigNumber({ value, caption, size = 64 }: { value: string; caption?: string; size?: number }) {
   return (
     <View style={{ alignItems: 'center' }} accessible accessibilityLabel={`${value} ${caption ?? ''}`}>
       <Text
@@ -797,7 +703,7 @@ export function PhotoCollage({
   return (
     <View style={{ height, alignItems: 'center', justifyContent: 'center' }} accessible accessibilityLabel="Photos of models, not members">
       <LinearGradient
-        colors={[c.blush, c.peach, 'rgba(255,255,255,0)']}
+        colors={[c.blush, c.blush]}
         start={{ x: 0.1, y: 0.1 }}
         end={{ x: 0.9, y: 0.95 }}
         style={{ position: 'absolute', width: width * 0.86, height: height * 0.86, borderRadius: radius.hero * 2, transform: [{ rotate: '-8deg' }] }}

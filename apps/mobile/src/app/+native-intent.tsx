@@ -1,4 +1,4 @@
-import { circleLinkToken, friendCodeFromLink, inviteToken, referralToken, rememberCircleLink, rememberInvite, rememberReferral } from '@/lib/pending-link';
+import { circleLinkToken, friendCodeFromLink, inviteToken, passLinkToken, referralToken, rememberCircleLink, rememberInvite, rememberPassLink, rememberReferral } from '@/lib/pending-link';
 
 /**
  * Incoming links (Expo Router native intent). The Google sign-in return link
@@ -25,6 +25,12 @@ export function redirectSystemPath({ path }: { path: string; initial: boolean })
     if (circle) {
       rememberCircleLink(circle);
       return `/c/${circle}`;
+    }
+    // A pass link (ADR 0049): kept, so it still works after signing up.
+    const pass = passLinkToken(path);
+    if (pass) {
+      rememberPassLink(pass);
+      return `/p/${pass}`;
     }
     // A friend code link: opens Add Friends with the code filled in.
     const code = friendCodeFromLink(path);

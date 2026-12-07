@@ -71,6 +71,27 @@ export function takeCircleLink(): string | null {
   return t;
 }
 
+// ─── Pass links (ADR 0049): …/p/<token> ────────────────────────────────────────
+
+let pendingPass: string | null = null;
+
+/** The token from an Alárinà pass link (…/p/<token>). */
+export function passLinkToken(text: string): string | null {
+  const m = /(?:^|[/:])p\/([A-Za-z0-9_-]{43})(?:[/?#\s]|$)/.exec(text.trim());
+  return m ? m[1]! : null;
+}
+
+export function rememberPassLink(token: string): void {
+  pendingPass = token;
+}
+
+/** The waiting pass link, once: reading it clears it. */
+export function takePassLink(): string | null {
+  const t = pendingPass;
+  pendingPass = null;
+  return t;
+}
+
 /** A friend code from a shared link (…/f/ABCD1234). Codes are shared openly, so this isn't a secret. */
 export function friendCodeFromLink(text: string): string | null {
   const m = /(?:^|[/:])f\/([0-9A-Za-z]{8})(?:[/?#\s]|$)/.exec(text.trim());

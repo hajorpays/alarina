@@ -287,7 +287,7 @@ export class PhotosService {
    */
   async forFriendChat(viewerId: string, conversationId: string): Promise<Buffer> {
     const c = await this.prisma.conversation.findFirst({
-      where: { id: conversationId, kind: 'FRIEND', status: 'OPEN', members: { some: { userId: viewerId } } },
+      where: { id: conversationId, kind: { in: ['FRIEND', 'CIRCLE'] }, status: 'OPEN', members: { some: { userId: viewerId } } },
       select: { members: { select: { userId: true } } },
     });
     const subjectId = c?.members.find((m) => m.userId !== viewerId)?.userId;

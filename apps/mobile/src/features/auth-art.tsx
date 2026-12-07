@@ -8,8 +8,8 @@ import { BrandTile } from '@/ui/brand';
 import { MODELS } from '@/ui/kit';
 
 const CORAL = ['#FF9A76', '#F2454B'] as const;
-const PLUM = ['#9B7BFF', '#5B4BDB'] as const;
-const GOLD = '#FFB443';
+const PLUM = ['#FF6B6F', '#D93A40'] as const;
+const GOLD = '#FF8A8D';
 
 /** Floats its children up and down, slowly. */
 function Float({ children, delay = 0, by = 6, ms = 2600 }: { children: ReactNode; delay?: number; by?: number; ms?: number }) {
@@ -52,12 +52,12 @@ export function Aurora({ height = 260 }: { height?: number }) {
             <Stop offset="1" stopColor="#FF8A6B" stopOpacity="0" />
           </RadialGradient>
           <RadialGradient id="b" cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor="#9B7BFF" stopOpacity="0.28" />
-            <Stop offset="1" stopColor="#9B7BFF" stopOpacity="0" />
+            <Stop offset="0" stopColor="#FF6B6F" stopOpacity="0.28" />
+            <Stop offset="1" stopColor="#FF6B6F" stopOpacity="0" />
           </RadialGradient>
           <RadialGradient id="c" cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor="#FFB443" stopOpacity="0.22" />
-            <Stop offset="1" stopColor="#FFB443" stopOpacity="0" />
+            <Stop offset="0" stopColor="#F2454B" stopOpacity="0.22" />
+            <Stop offset="1" stopColor="#F2454B" stopOpacity="0" />
           </RadialGradient>
         </Defs>
         <Circle cx="110" cy="110" r="150" fill="url(#a)" />
@@ -160,9 +160,9 @@ export function InboxArt() {
           <Circle cx="120" cy="96" r="78" fill={c.tintedFill} />
           <Path d="M52 84 L120 40 L188 84 Z" fill="#7A63F0" />
           <Rect x="70" y="50" width="100" height="78" rx="10" fill="#FFFFFF" />
-          <Rect x="84" y="66" width="56" height="7" rx="3.5" fill="#5B4BDB" opacity="0.3" />
-          <Rect x="84" y="80" width="72" height="7" rx="3.5" fill="#5B4BDB" opacity="0.18" />
-          <Rect x="84" y="94" width="40" height="7" rx="3.5" fill="#5B4BDB" opacity="0.18" />
+          <Rect x="84" y="66" width="56" height="7" rx="3.5" fill="#F2454B" opacity="0.3" />
+          <Rect x="84" y="80" width="72" height="7" rx="3.5" fill="#F2454B" opacity="0.18" />
+          <Rect x="84" y="94" width="40" height="7" rx="3.5" fill="#F2454B" opacity="0.18" />
           <Path d="M52 84 L120 128 L188 84 V150 A12 12 0 0 1 176 162 H64 A12 12 0 0 1 52 150 Z" fill="url(#ib)" />
           <Circle cx="186" cy="56" r="20" fill="#F2454B" />
           <Path d="M177 56 L184 63 L196 50" stroke="#FFFFFF" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -184,7 +184,7 @@ export function ShieldArt() {
           <Defs>
             <LinearGradient id="cs" x1="0" y1="0" x2="1" y2="1">
               <Stop offset="0" stopColor="#4FD39A" />
-              <Stop offset="1" stopColor="#1FA866" />
+              <Stop offset="1" stopColor="#D93A40" />
             </LinearGradient>
           </Defs>
           <Circle cx="120" cy="92" r="76" fill={c.tintedFill} />

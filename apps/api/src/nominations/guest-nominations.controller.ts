@@ -10,6 +10,7 @@ import { Public } from '../auth/decorators';
 import { requestIdOf, type AppRequest } from '../common/request-context';
 import { CreateGuestNominationDto, GuestCodeDto, GuestManageTokenDto } from './guest.dto';
 import { GuestNominationsService } from './guest-nominations.service';
+import { SendsEmail } from '../common/throttle';
 
 /** Nominate a friend without an account (ADR 0030). Every route is public and rate-limited. */
 @ApiTags('guest')
@@ -20,6 +21,7 @@ export class GuestNominationsController {
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('code')
+  @SendsEmail()
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: "Email a code that confirms the guest's own address." })
   async code(@Body() dto: GuestCodeDto): Promise<OtpRequestResponse> {

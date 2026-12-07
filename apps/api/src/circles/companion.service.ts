@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import { companionFor, wordsFor, type CompanionCheckIn, type CompanionCheckInResponse, type CompanionNudge, type CompanionToday, type Gender } from '@alarina/shared';
 import { CryptoService } from '../crypto/crypto.service';
 import { MatchingService } from '../matching/matching.service';
@@ -70,7 +70,7 @@ export class CompanionService {
     const week = weekOf(now);
     const active = profile?.status === 'ACTIVE';
     const recent = new Date(now.getTime() - CHECK_IN_NEW_DAYS * DAY);
-    let checkIn: CompanionCheckIn | null = null;
+    let checkIn: CompanionCheckIn | null = careCheckIn(userId, now);
 
     // Someone joined a circle you run: match them while they're new.
     const joined = await this.prisma.circleMember.findFirst({
@@ -78,7 +78,7 @@ export class CompanionService {
       orderBy: { joinedAt: 'desc' },
       select: { id: true, user: { select: { preferredName: true } }, circle: { select: { name: true } } },
     });
-    if (joined) {
+    if (!checkIn && joined) {
       const first = joined.user.preferredName?.trim().split(/\s+/)[0] || 'Someone';
       checkIn = { key: `own:${joined.id}`, kind: 'NEW_IN_YOUR_CIRCLE', text: `${first} just joined ${joined.circle.name ?? 'your circle'}. Want to match them with someone while they’re new?`, action: { label: 'Match them', href: '/introduce' } };
     }
@@ -189,3 +189,30 @@ const fromNudge = (n: CompanionNudge, key: string): CompanionCheckIn => ({
 const weekOf = (d: Date) => new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * DAY).toISOString().slice(0, 10);
 const ADD_FRIENDS: CompanionNudge = { kind: 'ADD_FRIENDS', text: 'Add a friend you trust. They can bring you into their circle, and you into theirs.', action: 'Add a friend', target: { screen: 'friends' } };
 const FIND_A_CIRCLE: CompanionNudge = { kind: 'FIND_A_CIRCLE', text: 'Your friends have circles of people they vouch for. Find one to visit.', action: 'Find a circle', target: { screen: 'circles' } };
+
+/**
+ * ADR 0053: twice a week the companion simply asks how things are going, on two days that differ by
+ * member (one early in the week, one late) so it never feels like a broadcast. "Something's
+ * bothering me" opens a note to the Alárinà team.
+ */
+const CARE_TEXTS = [
+  'Just checking in on you. How’s Alárinà treating you this week?',
+  'Hey, quick one. Is everything going okay here? If anything’s bothering you, tell me.',
+  'How are you finding things? If something feels off, I’ll pass it to the team.',
+  'Checking in. Anyone or anything making this harder than it should be?',
+];
+function careCheckIn(userId: string, now: Date): CompanionCheckIn | null {
+  const week = weekOf(now);
+  const h = createHash('sha256').update(`${userId}:${week}`).digest();
+  // Lagos days: Monday = 0. One day in Mon–Wed, one in Thu–Sat.
+  const today = (new Date(now.getTime() + 3_600_000).getUTCDay() + 6) % 7;
+  const days = [h[0]! % 3, 3 + (h[1]! % 3)];
+  const half = days.indexOf(today);
+  if (half < 0) return null;
+  return {
+    key: `care:${week}:${half}`,
+    kind: 'CARE',
+    text: CARE_TEXTS[h[2]! % CARE_TEXTS.length]!,
+    action: { label: 'Tell the team', href: '/help/new?via=COMPANION' },
+  };
+}

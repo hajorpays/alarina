@@ -9,6 +9,11 @@ import type { AuthContext } from '../common/request-context';
 const DAY_MS = 86_400_000;
 /** Avoid a DB write on every request; refresh lastSeenAt at most this often. */
 const TOUCH_INTERVAL_MS = 5 * 60_000;
+/**
+ * A session becomes the phone app's (ADR 0051) only if the app uses it this soon after sign-in.
+ * The app does at once; a browser cookie stolen later can't be turned into a lasting session.
+ */
+const APP_CLAIM_MS = 10 * 60_000;
 
 @Injectable()
 export class SessionService {
@@ -43,13 +48,13 @@ export class SessionService {
   }
 
   /** Resolves a raw cookie token to an auth context, enforcing expiry, idle timeout and account status. */
-  async resolve(token: string): Promise<AuthContext | null> {
+  async resolve(token: string, fromApp = false): Promise<AuthContext | null> {
     if (!token || token.length > 128) return null;
     const session = await this.prisma.session.findUnique({
       where: { tokenHash: this.crypto.sha256(token) },
       include: { user: { select: { status: true, roles: { select: { role: true } } } } },
     });
-    return this.check(session);
+    return this.check(session, fromApp);
   }
 
   /** The same checks, for a session id carried by a real-time ticket (never the raw token). */
@@ -67,14 +72,22 @@ export class SessionService {
           user: { status: string; roles: { role: AuthContext['roles'][number] }[] };
         })
       | null,
+    fromApp = false,
   ): Promise<AuthContext | null> {
     if (!session || session.revokedAt) return null;
 
     const now = Date.now();
     // Staff sessions are short-lived: 12 hours at most, and an hour of inactivity ends them.
     const staff = session.user.roles.some((r) => isAdminRole(r.role));
-    const idleLimit = staff ? this.config.session.staffIdleMinutes * 60_000 : this.config.session.idleDays * DAY_MS;
-    const expires = staff ? Math.min(session.expiresAt.getTime(), session.createdAt.getTime() + this.config.session.staffTtlHours * 3_600_000) : session.expiresAt.getTime();
+    // The phone app (ADR 0051): stays signed in while used. Staff never do (ADR 0050).
+    const app = !staff && (session.app || (fromApp && now - session.createdAt.getTime() < APP_CLAIM_MS));
+    const appIdleMs = this.config.session.appIdleDays * DAY_MS;
+    const idleLimit = staff ? this.config.session.staffIdleMinutes * 60_000 : app ? appIdleMs : this.config.session.idleDays * DAY_MS;
+    const expires = staff
+      ? Math.min(session.expiresAt.getTime(), session.createdAt.getTime() + this.config.session.staffTtlHours * 3_600_000)
+      : app
+        ? Math.max(session.expiresAt.getTime(), session.lastSeenAt.getTime() + appIdleMs)
+        : session.expiresAt.getTime();
     if (expires <= now || now - session.lastSeenAt.getTime() > idleLimit) {
       await this.revoke(session.id, 'expired');
       return null;
@@ -83,10 +96,13 @@ export class SessionService {
       await this.revoke(session.id, 'account_unavailable');
       return null;
     }
-    if (now - session.lastSeenAt.getTime() > TOUCH_INTERVAL_MS) {
+    if (app && !session.app) {
+      await this.prisma.session.update({ where: { id: session.id }, data: { app: true, lastSeenAt: new Date(), expiresAt: new Date(now + appIdleMs) } });
+    } else if (now - session.lastSeenAt.getTime() > TOUCH_INTERVAL_MS) {
       await this.prisma.session.update({
         where: { id: session.id },
-        data: { lastSeenAt: new Date() },
+        // A phone session slides forward with use; others keep their fixed end.
+        data: { lastSeenAt: new Date(), ...(app ? { expiresAt: new Date(now + appIdleMs) } : {}) },
       });
     }
     return {
@@ -94,6 +110,7 @@ export class SessionService {
       sessionId: session.id,
       roles: session.user.roles.map((r) => r.role),
       signedInAt: session.createdAt,
+      twoFactorAt: session.twoFactorAt,
     };
   }
 

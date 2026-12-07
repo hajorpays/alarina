@@ -5,7 +5,6 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hash as hashPassword } from '@node-rs/argon2';
 import { PrismaClient, type ConsentType, type Role } from '@prisma/client';
 import { sanitiseJpeg } from '../src/participants/jpeg';
 import { loadConfig } from '../src/config/env';
@@ -37,19 +36,19 @@ const people: { phone: string; email: string; preferredName: string; roles: Role
   {
     phone: '+2348000000002',
     email: 'adaeze@example.com',
-    preferredName: 'Adaeze',
+    preferredName: 'Lolade',
     roles: ['MATCHMAKER'],
   },
   {
     phone: '+2348000000003',
     email: 'tunde@example.com',
-    preferredName: 'Tunde',
+    preferredName: 'Ken',
     roles: ['MATCHMAKER'],
   },
   {
     phone: '+2348000000004',
     email: 'zainab@example.com',
-    preferredName: 'Zainab',
+    preferredName: 'Yosola',
     roles: ['MATCHMAKER'],
   },
 ];
@@ -110,9 +109,7 @@ async function main(): Promise<void> {
     },
   });
   const demo = await seedCircles();
-  const withPassword = await setDemoPasswords();
   process.stdout.write(`Seeded ${people.length} fictional users and ${demo} demo circle members.\n`);
-  if (withPassword) process.stdout.write(`Set the local demo password on ${withPassword} example.com accounts.\n`);
 }
 
 // ─── Demo circles (ADR 0031) ─────────────────────────────────────────────────
@@ -135,30 +132,30 @@ type Demo = {
 };
 
 const demoMembers: Demo[] = [
-  { name: 'Zainab', email: 'zainab@example.com', gender: 'WOMAN', age: 29, area: 'LEKKI_AJAH', interests: ['READING', 'TRAVEL', 'FOOD_SPOTS'], bio: 'Product designer. Sunday brunch, long walks, better playlists.', photo: 'w-zainab' },
-  { name: 'Tunde', email: 'tunde@example.com', gender: 'MAN', age: 33, area: 'IKEJA_MARYLAND', interests: ['FOOTBALL', 'AFROBEATS_MUSIC', 'COOKING'], bio: 'Engineer who laughs too loud. My jollof is undefeated.', photo: 'm-tunde' },
-  { name: 'Emeka', gender: 'MAN', age: 31, area: 'YABA_SURULERE', interests: ['TECH', 'FITNESS', 'TRAVEL'], bio: 'Building a fintech by day, learning the saxophone by night.', photo: 'm-emeka' },
-  { name: 'Dayo', gender: 'MAN', age: 30, area: 'LEKKI_AJAH', interests: ['ART_DESIGN', 'PHOTOGRAPHY', 'FILM_SERIES'], bio: 'Architect. I notice good light and good people.', photo: 'm-dayo' },
+  { name: 'Yosola', email: 'zainab@example.com', gender: 'WOMAN', age: 29, area: 'LEKKI_AJAH', interests: ['READING', 'TRAVEL', 'FOOD_SPOTS'], bio: 'Product designer. Sunday brunch, long walks, better playlists.', photo: 'w-zainab' },
+  { name: 'Ken', email: 'tunde@example.com', gender: 'MAN', age: 33, area: 'IKEJA_MARYLAND', interests: ['FOOTBALL', 'AFROBEATS_MUSIC', 'COOKING'], bio: 'Engineer who laughs too loud. My jollof is undefeated.', photo: 'm-tunde' },
+  { name: 'Uncle Sam', gender: 'MAN', age: 31, area: 'YABA_SURULERE', interests: ['TECH', 'FITNESS', 'TRAVEL'], bio: 'Building a fintech by day, learning the saxophone by night.', photo: 'm-emeka' },
+  { name: 'Bamzy', gender: 'MAN', age: 30, area: 'LEKKI_AJAH', interests: ['ART_DESIGN', 'PHOTOGRAPHY', 'FILM_SERIES'], bio: 'Architect. I notice good light and good people.', photo: 'm-dayo' },
   { name: 'Segun', gender: 'MAN', age: 34, area: 'IKOYI_VI_ISLAND', interests: ['ENTREPRENEURSHIP', 'BEACH_OUTDOORS', 'LIVE_MUSIC'], bio: 'Runs a small logistics company. Beach on Saturdays, church on Sundays.', photo: 'm-segun' },
-  { name: 'Chidi', genotype: 'AS', gender: 'MAN', age: 36, area: 'GBAGADA_MAGODO_KETU', interests: ['READING', 'VOLUNTEERING', 'FOOTBALL'], bio: 'Doctor. Quiet until you mention Arsenal.', photo: 'm-chidi' },
-  { name: 'Femi', gender: 'MAN', age: 35, area: 'IKOYI_VI_ISLAND', interests: ['FASHION', 'DANCING', 'FOOD_SPOTS'], bio: 'Lawyer with a soft spot for owambe.', photo: 'm-femi' },
-  { name: 'Ayo', gender: 'MAN', age: 32, area: 'YABA_SURULERE', interests: ['LIVE_MUSIC', 'TECH', 'COOKING'], bio: 'Sound engineer. I make playlists for every mood.', photo: 'm-ayo' },
-  { name: 'Amara', gender: 'WOMAN', age: 28, area: 'YABA_SURULERE', interests: ['DANCING', 'NOLLYWOOD', 'COOKING'], bio: 'Teacher. I will absolutely make you try my pepper soup.', photo: 'w-amara' },
-  { name: 'Ify', gender: 'WOMAN', age: 32, area: 'IKEJA_MARYLAND', interests: ['FAITH_COMMUNITY', 'READING', 'VOLUNTEERING'], bio: 'Accountant, choir alto, aunty to five.', photo: 'w-ifeoma' },
-  { name: 'Tolu', gender: 'WOMAN', age: 30, area: 'LEKKI_AJAH', interests: ['TECH', 'TRAVEL', 'PHOTOGRAPHY'], bio: 'Data analyst. 14 countries and counting.', photo: 'w-tolu' },
-  { name: 'Kemi', genotype: 'AS', gender: 'WOMAN', age: 31, area: 'IKOYI_VI_ISLAND', interests: ['FITNESS', 'BEACH_OUTDOORS', 'FOOD_SPOTS'], bio: 'Physio. Early runs, late dinners.', photo: 'w-kemi' },
-  { name: 'Adanna', gender: 'WOMAN', age: 27, area: 'FESTAC_APAPA_AMUWO', interests: ['ART_DESIGN', 'FASHION', 'AFROBEATS_MUSIC'], bio: 'Fashion designer. Ankara everything.', photo: 'w-adaeze' },
-  { name: 'Nneka', gender: 'WOMAN', age: 29, area: 'IKEJA_MARYLAND', interests: ['READING', 'FILM_SERIES', 'TRAVEL'], bio: 'Journalist. Ask me about the best suya in every city.', photo: 'w-nneka' },
-  { name: 'Bisi', gender: 'WOMAN', age: 33, area: 'GBAGADA_MAGODO_KETU', interests: ['ENTREPRENEURSHIP', 'FASHION', 'FAITH_COMMUNITY'], bio: 'I run a bakery. Yes, I will bring cake.', photo: 'w-bisi' },
+  { name: 'Zakii', genotype: 'AS', gender: 'MAN', age: 36, area: 'GBAGADA_MAGODO_KETU', interests: ['READING', 'VOLUNTEERING', 'FOOTBALL'], bio: 'Doctor. Quiet until you mention Arsenal.', photo: 'm-chidi' },
+  { name: 'Vic Riches', gender: 'MAN', age: 35, area: 'IKOYI_VI_ISLAND', interests: ['FASHION', 'DANCING', 'FOOD_SPOTS'], bio: 'Lawyer with a soft spot for owambe.', photo: 'm-femi' },
+  { name: 'Emmanuel', gender: 'MAN', age: 32, area: 'YABA_SURULERE', interests: ['LIVE_MUSIC', 'TECH', 'COOKING'], bio: 'Sound engineer. I make playlists for every mood.', photo: 'm-ayo' },
+  { name: 'Tola', gender: 'WOMAN', age: 28, area: 'YABA_SURULERE', interests: ['DANCING', 'NOLLYWOOD', 'COOKING'], bio: 'Teacher. I will absolutely make you try my pepper soup.', photo: 'w-amara' },
+  { name: 'Adebola', gender: 'WOMAN', age: 32, area: 'IKEJA_MARYLAND', interests: ['FAITH_COMMUNITY', 'READING', 'VOLUNTEERING'], bio: 'Accountant, choir alto, aunty to five.', photo: 'w-ifeoma' },
+  { name: 'Yinka', gender: 'WOMAN', age: 30, area: 'LEKKI_AJAH', interests: ['TECH', 'TRAVEL', 'PHOTOGRAPHY'], bio: 'Data analyst. 14 countries and counting.', photo: 'w-tolu' },
+  { name: 'Tosan', genotype: 'AS', gender: 'WOMAN', age: 31, area: 'IKOYI_VI_ISLAND', interests: ['FITNESS', 'BEACH_OUTDOORS', 'FOOD_SPOTS'], bio: 'Physio. Early runs, late dinners.', photo: 'w-kemi' },
+  { name: 'Tobi', gender: 'WOMAN', age: 27, area: 'FESTAC_APAPA_AMUWO', interests: ['ART_DESIGN', 'FASHION', 'AFROBEATS_MUSIC'], bio: 'Fashion designer. Ankara everything.', photo: 'w-adaeze' },
+  { name: 'Tope', gender: 'WOMAN', age: 29, area: 'IKEJA_MARYLAND', interests: ['READING', 'FILM_SERIES', 'TRAVEL'], bio: 'Journalist. Ask me about the best suya in every city.', photo: 'w-nneka' },
+  { name: 'Mofesola', gender: 'WOMAN', age: 33, area: 'GBAGADA_MAGODO_KETU', interests: ['ENTREPRENEURSHIP', 'FASHION', 'FAITH_COMMUNITY'], bio: 'I run a bakery. Yes, I will bring cake.', photo: 'w-bisi' },
   { name: 'Ada', gender: 'WOMAN', age: 26, area: 'LEKKI_AJAH', interests: ['DANCING', 'LIVE_MUSIC', 'BEACH_OUTDOORS'], bio: 'Junior doctor, weekend dancer, terrible at goodbyes.', photo: 'w-ada' },
 ];
 
 /** Recommenders who only run a circle (no matchmaking profile of their own). */
 const demoRecommenders = [
-  { name: 'Kemisola', email: 'kemisola.demo@example.com' },
-  { name: 'Ngozi', email: 'ngozi.demo@example.com' },
-  { name: 'Bayo', email: 'bayo.demo@example.com' },
-  { name: 'Ifeanyi', email: 'ifeanyi.demo@example.com' },
+  { name: 'Joan', email: 'kemisola.demo@example.com' },
+  { name: 'Dr Mann', email: 'ngozi.demo@example.com' },
+  { name: 'Gideon', email: 'bayo.demo@example.com' },
+  { name: 'Iyke', email: 'ifeanyi.demo@example.com' },
 ];
 
 /**
@@ -167,7 +164,7 @@ const demoRecommenders = [
  */
 const freshAccounts = [
   { name: 'Funmi', email: 'funmi.new@example.com' },
-  { name: 'Kunle', email: 'kunle.new@example.com' },
+  { name: 'Ola', email: 'kunle.new@example.com' },
 ];
 
 /** Coordinators' photos (models via Unsplash, credits in docs/brand.md). */
@@ -207,94 +204,94 @@ type DemoCircle = {
 
 /** Friends beyond each coordinator and their members (who are friends automatically). */
 const demoFriends: [string, string][] = [
-  ['Zainab', 'Tolu'],
-  ['Zainab', 'Amara'],
-  ['Zainab', 'Femi'],
-  ['Zainab', 'Kemi'],
-  ['Amara', 'Bisi'],
+  ['Yosola', 'Yinka'],
+  ['Yosola', 'Tola'],
+  ['Yosola', 'Vic Riches'],
+  ['Yosola', 'Tosan'],
+  ['Tola', 'Mofesola'],
 ];
 /** Friend requests waiting for the second person. */
-const demoFriendRequests: [string, string][] = [['Ifeanyi', 'Zainab']];
+const demoFriendRequests: [string, string][] = [['Iyke', 'Yosola']];
 
 const ops = staffEmail('admin');
 const demoCircles: DemoCircle[] = [
   {
     owner: 'adaeze@example.com',
-    name: null,
+    name: 'Lolade’s Ready for Love',
     cover: 'lagos-skyline',
     bio: 'Friends from uni, church and work. Kind, ambitious, ready for something real.',
     state: 'LAGOS',
-    members: ['Zainab', 'Tunde', 'Emeka', 'Dayo', 'Segun', 'Chidi', 'Femi', 'Amara', 'Ify', 'Tolu', 'Kemi', 'Adanna'],
-    hidden: ['Zainab'],
-    newcomers: ['Dayo'],
+    members: ['Yosola', 'Ken', 'Uncle Sam', 'Bamzy', 'Segun', 'Zakii', 'Vic Riches', 'Tola', 'Adebola', 'Yinka', 'Tosan', 'Tobi'],
+    hidden: ['Yosola'],
+    newcomers: ['Bamzy'],
   },
   {
     owner: 'ifeanyi.demo@example.com',
-    name: 'Lagos Tech Friends',
+    name: 'Iyke’s Plus-One Wanted',
     visibility: 'PUBLIC',
     visitorPasses: 'AUTO',
     requirements: ['PROFILE_COMPLETE', 'INTENTION_SET'],
-    visitorsSee: ['Emeka', 'Tolu', 'Dayo', 'Segun'],
+    visitorsSee: ['Uncle Sam', 'Yinka', 'Bamzy', 'Segun'],
     cover: 'workspace',
     bio: 'Builders, designers and product people. Smart, funny, terrible at replying to texts.',
     state: 'LAGOS',
-    members: ['Emeka', 'Tolu', 'Dayo', 'Nneka', 'Tunde', 'Kemi', 'Segun'],
+    members: ['Uncle Sam', 'Yinka', 'Bamzy', 'Tope', 'Ken', 'Tosan', 'Segun'],
   },
   {
     owner: 'kemisola.demo@example.com',
-    name: 'Sunday Book Club',
+    name: 'Joan’s Love Stories',
     cover: 'books',
     bio: 'We read one book a month and eat far too much small chops.',
     state: 'LAGOS',
-    members: ['Tolu', 'Dayo', 'Ayo', 'Ada', 'Femi', 'Zainab'],
-    hidden: ['Zainab'],
-    passes: ['Zainab'],
+    members: ['Yinka', 'Bamzy', 'Emmanuel', 'Ada', 'Vic Riches', 'Yosola'],
+    hidden: ['Yosola'],
+    passes: ['Yosola'],
   },
   {
     owner: ops,
-    name: 'Abuja Professionals',
+    name: 'AY’s Capital Hearts',
     cover: 'city-fog',
     bio: 'Colleagues and friends across Abuja.',
     state: 'FCT',
-    members: ['Chidi', 'Ify', 'Nneka', 'Ayo', 'Bisi', 'Kemi'],
+    members: ['Zakii', 'Adebola', 'Tope', 'Emmanuel', 'Mofesola', 'Tosan'],
   },
   {
     owner: 'ngozi.demo@example.com',
-    name: 'Choir & Friends',
+    name: 'Dr Mann’s Hearts in Harmony',
     cover: 'music',
     bio: 'Port Harcourt choir family and the friends who come for the after-party.',
     state: 'RIVERS',
-    members: ['Amara', 'Segun', 'Ada', 'Bisi'],
+    members: ['Tola', 'Segun', 'Ada', 'Mofesola'],
   },
   {
     owner: 'bayo.demo@example.com',
-    name: 'UI Alumni, Ibadan',
+    name: 'Gideon’s Single & Ready',
     cover: 'campus',
     bio: 'University of Ibadan class of 2015, still loud, still close.',
     state: 'OYO',
-    members: ['Femi', 'Bisi', 'Emeka', 'Nneka', 'Amara'],
-    invites: [['Zainab', 'Femi']],
+    members: ['Vic Riches', 'Mofesola', 'Uncle Sam', 'Tope', 'Tola'],
+    invites: [['Yosola', 'Vic Riches']],
   },
   {
     owner: 'zainab@example.com',
-    name: null,
+    name: 'Yosola’s Open Hearts',
     cover: 'lagos-sunset',
     bio: 'My favourite humans. Warm, a little chaotic, all heart.',
     state: 'LAGOS',
-    members: ['Amara', 'Tunde', 'Kemi'],
-    asks: ['Tunde'],
+    members: ['Tola', 'Ken', 'Tosan'],
+    asks: ['Ken'],
     visitorPasses: 'ASK',
     requirements: ['PROFILE_COMPLETE'],
-    visitAsks: ['Chidi'],
-    broughtIn: [['Bisi', 'Amara']],
-    requests: [['Ayo', 'We met at Tolu’s birthday. I made the playlist, remember?', 'FRIEND']],
+    visitAsks: ['Zakii'],
+    broughtIn: [['Mofesola', 'Tola']],
+    requests: [['Emmanuel', 'We met at Tolu’s birthday. I made the playlist, remember?', 'FRIEND']],
   },
 ];
 
 /** Demo pairs (sender, receiver, circle owner) that already said "Interested". */
 const demoInterests: [string, string, string][] = [
-  ['Emeka', 'Zainab', 'adaeze@example.com'],
-  ['Ayo', 'Zainab', 'kemisola.demo@example.com'],
+  ['Uncle Sam', 'Yosola', 'adaeze@example.com'],
+  ['Emmanuel', 'Yosola', 'kemisola.demo@example.com'],
 ];
 
 const DEMO_CONSENTS: ConsentType[] = [
@@ -399,6 +396,8 @@ async function seedCircles(): Promise<number> {
       },
     });
     await grantConsents(user.id, [...DEMO_CONSENTS, 'SENSITIVE_DATA_GENOTYPE']);
+    // ADR 0048: only singles take part.
+    await prisma.user.update({ where: { id: user.id }, data: { relationshipStatus: 'SINGLE', relationshipStatusAt: now } });
     // ADR 0038: most demo singles are AA; Chidi and Kemi are AS, so they never see each other.
     await prisma.participantPreferences.update({ where: { userId: user.id }, data: { genotypeEncrypted: crypto.encrypt(d.genotype ?? 'AA') } });
     await prisma.matchmakingPoolSetting.upsert({
@@ -449,13 +448,19 @@ async function seedCircles(): Promise<number> {
       },
     });
     await grantConsents(user.id, ['ACCOUNT_REGISTRATION', 'PROFILE_PHOTO_DISCLOSURE']);
-    // They chose "Friends can see my photos".
-    await prisma.user.update({ where: { id: user.id }, data: { shareWithFriends: true } });
+    // They chose "Friends can see my photos". These coordinators are married: recommenders only (ADR 0048).
+    await prisma.user.update({ where: { id: user.id }, data: { shareWithFriends: true, relationshipStatus: 'MARRIED', relationshipStatusAt: new Date() } });
   }
 
   const circleIds = new Map<string, string>(); // owner email -> circle id
   for (const dc of demoCircles) {
     const owner = await prisma.user.findFirstOrThrow({ where: { emailHash: crypto.lookupHash(dc.owner.toLowerCase()) } });
+    // A demo circle handed to someone else in the dev database stays with them.
+    const handedOver = dc.name ? await prisma.circle.findFirst({ where: { name: dc.name, ownerId: { not: owner.id } }, select: { id: true } }) : null;
+    if (handedOver) {
+      circleIds.set(dc.owner, handedOver.id);
+      continue;
+    }
     // Everyone joined a while ago, except this circle's newcomers (last night).
     const joined = (name: string) => new Date(now.getTime() - (dc.newcomers?.includes(name) ? 12 * 3_600_000 : 20 * 86_400_000));
     await prisma.userRole.upsert({
@@ -556,9 +561,44 @@ async function seedCircles(): Promise<number> {
     }
   }
 
+  // Adaeze runs more than one circle (ADR 0033), so her friends see a card for each, each with its
+  // own Ask to join and Visit. Amara isn't in these, so signed in as Amara both show.
+  const adaeze = await prisma.user.findFirstOrThrow({ where: { emailHash: crypto.lookupHash('adaeze@example.com') } });
+  const extra: { name: string; bio: string; cover: string; visitorPasses: 'AUTO' | 'ASK'; members: string[]; visitorsSee: string[] }[] = [
+    { name: 'Lolade’s Sunday Sweethearts', bio: 'Choir, house fellowship and Sunday lunch regulars.', cover: 'music', visitorPasses: 'ASK', members: ['Ken', 'Adebola', 'Vic Riches', 'Tosan'], visitorsSee: ['Adebola', 'Vic Riches'] },
+    { name: 'Lolade’s Single & Thriving', bio: 'Colleagues past and present. Driven, kind and fun after 6pm.', cover: 'workspace', visitorPasses: 'AUTO', members: ['Uncle Sam', 'Zakii', 'Yinka', 'Tobi'], visitorsSee: ['Uncle Sam', 'Yinka', 'Tobi'] },
+  ];
+  for (const x of extra) {
+    const found = await prisma.circle.findFirst({ where: { ownerId: adaeze.id, name: x.name }, select: { id: true } });
+    const settings = { bio: x.bio, cover: x.cover, visibility: 'FRIENDS' as const, listed: false, visitorPasses: x.visitorPasses, state: 'LAGOS' as const };
+    const circle = found
+      ? await prisma.circle.update({ where: { id: found.id }, data: settings })
+      : await prisma.circle.create({ data: { ownerId: adaeze.id, name: x.name, ...settings } });
+    for (const [i, name] of x.members.entries()) {
+      const userId = ids.get(name)!;
+      await prisma.circleMember.upsert({
+        where: { circleId_userId: { circleId: circle.id, userId } },
+        update: { status: 'ACTIVE', showToVisitors: x.visitorsSee.includes(name) },
+        create: { circleId: circle.id, userId, status: 'ACTIVE', vouch: i % 2 ? 'THROUGH_FRIEND' : 'KNOWN_PERSONALLY', showInCircle: true, showToVisitors: x.visitorsSee.includes(name), joinedAt: new Date(now.getTime() - 15 * 86_400_000), decidedAt: now },
+      });
+      await befriend(adaeze.id, userId, 'CIRCLE');
+    }
+    // Adaeze offers Amara (a friend outside Lolade’s Single & Thriving) a 3-day pass (ADR 0049): Amara sees it in her
+    // Circles inbox and on Adaeze's page. Re-running the seed offers it again if it was answered.
+    if (x.name === 'Lolade’s Single & Thriving') {
+      const amara = ids.get('Tola')!;
+      const open = await prisma.circlePassOffer.findFirst({ where: { circleId: circle.id, friendId: amara, status: 'PENDING', expiresAt: { gt: now } } });
+      if (!open) {
+        await prisma.circlePassOffer.updateMany({ where: { circleId: circle.id, friendId: amara, status: { not: 'WITHDRAWN' } }, data: { status: 'WITHDRAWN' } });
+        await prisma.circlePass.updateMany({ where: { circleId: circle.id, seekerId: amara, revokedAt: null }, data: { revokedAt: now } });
+        await prisma.circlePassOffer.create({ data: { circleId: circle.id, friendId: amara, days: 3, expiresAt: new Date(now.getTime() + 7 * 86_400_000) } });
+      }
+    }
+  }
+
   for (const [a, b] of demoFriends) await befriend(ids.get(a)!, ids.get(b)!, 'REQUEST');
   // Friends who chose "Friends can see my photos and basics".
-  await prisma.user.updateMany({ where: { id: { in: ['Tolu', 'Amara', 'Kemi', 'Zainab', 'Bisi'].map((n) => ids.get(n)!) } }, data: { shareWithFriends: true } });
+  await prisma.user.updateMany({ where: { id: { in: ['Yinka', 'Tola', 'Tosan', 'Yosola', 'Mofesola'].map((n) => ids.get(n)!) } }, data: { shareWithFriends: true } });
   for (const [from, to] of demoFriendRequests) {
     const fromUser = ids.get(from) ?? (await prisma.user.findFirstOrThrow({ where: { preferredName: from } })).id;
     await befriend(fromUser, ids.get(to)!, 'REQUEST', false);
@@ -566,7 +606,7 @@ async function seedCircles(): Promise<number> {
 
   // Re-running the seed refills Zainab's Discover: her own "Not now" and unanswered "Interested"
   // are cleared (matches she already made stay).
-  await prisma.interest.deleteMany({ where: { fromId: ids.get('Zainab')!, status: { in: ['PASSED', 'PENDING'] } } });
+  await prisma.interest.deleteMany({ where: { fromId: ids.get('Yosola')!, status: { in: ['PASSED', 'PENDING'] } } });
 
   for (const [from, to, owner] of demoInterests) {
     await prisma.interest.upsert({
@@ -585,18 +625,18 @@ async function seedCircles(): Promise<number> {
 
   // A short, fictional chat between Zainab and Emeka (only if they've matched and it's empty).
   const chat = await prisma.conversation.findFirst({
-    where: { status: 'OPEN', AND: [{ members: { some: { userId: ids.get('Zainab')! } } }, { members: { some: { userId: ids.get('Emeka')! } } }] },
+    where: { status: 'OPEN', AND: [{ members: { some: { userId: ids.get('Yosola')! } } }, { members: { some: { userId: ids.get('Uncle Sam')! } } }] },
     include: { _count: { select: { messages: true } } },
   });
   if (chat && chat._count.messages === 0) {
     const H = 3_600_000;
     const lines: [string, string, number][] = [
-      ['Emeka', 'Hi Zainab! Adaeze has told me a lot about you 😄', 26],
-      ['Zainab', 'Haha all good things I hope! Hi Emeka', 25.5],
-      ['Emeka', 'Only good things. She says you know the best brunch spots in Lekki', 25],
-      ['Zainab', 'Guilty. Are you a brunch person or a jollof person?', 24.8],
-      ['Emeka', 'Jollof, always. But I can be converted', 3],
-      ['Emeka', 'Free this Saturday?', 2.9],
+      ['Uncle Sam', 'Hi Yosola! Lolade has told me a lot about you 😄', 26],
+      ['Yosola', 'Haha all good things I hope! Hi Uncle Sam', 25.5],
+      ['Uncle Sam', 'Only good things. She says you know the best brunch spots in Lekki', 25],
+      ['Yosola', 'Guilty. Are you a brunch person or a jollof person?', 24.8],
+      ['Uncle Sam', 'Jollof, always. But I can be converted', 3],
+      ['Uncle Sam', 'Free this Saturday?', 2.9],
     ];
     for (const [from, text, ago] of lines) {
       await prisma.message.create({
@@ -605,13 +645,13 @@ async function seedCircles(): Promise<number> {
     }
     await prisma.conversation.update({ where: { id: chat.id }, data: { lastMessageAt: new Date(now.getTime() - 2.9 * H) } });
     // Zainab hasn't seen Emeka's last two; Emeka has read everything of hers.
-    await prisma.conversationMember.updateMany({ where: { conversationId: chat.id, userId: ids.get('Zainab')! }, data: { lastReadAt: new Date(now.getTime() - 24 * H) } });
-    await prisma.conversationMember.updateMany({ where: { conversationId: chat.id, userId: ids.get('Emeka')! }, data: { lastReadAt: new Date(now.getTime() - 2.9 * H) } });
+    await prisma.conversationMember.updateMany({ where: { conversationId: chat.id, userId: ids.get('Yosola')! }, data: { lastReadAt: new Date(now.getTime() - 24 * H) } });
+    await prisma.conversationMember.updateMany({ where: { conversationId: chat.id, userId: ids.get('Uncle Sam')! }, data: { lastReadAt: new Date(now.getTime() - 2.9 * H) } });
   }
 
   // Kemisola has offered Zainab a Spotlight; it waits for Zainab to agree.
   const bookClub = circleIds.get('kemisola.demo@example.com')!;
-  const zainab = ids.get('Zainab')!;
+  const zainab = ids.get('Yosola')!;
   const offered = await prisma.spotlight.count({ where: { circleId: bookClub, seekerId: zainab, status: 'PROPOSED' } });
   if (!offered) {
     await prisma.spotlight.create({
@@ -619,25 +659,6 @@ async function seedCircles(): Promise<number> {
     });
   }
   return demoMembers.length + demoRecommenders.length;
-}
-
-/**
- * Local only: when SEED_DEMO_PASSWORD is set, every fictional example.com account can sign in
- * with it (email + password), so the web build can be tried without fetching email codes.
- * Accounts that already chose their own password keep it.
- */
-async function setDemoPasswords(): Promise<number> {
-  const password = process.env.SEED_DEMO_PASSWORD;
-  if (!password) return 0;
-  // One easy shared password for every fictional seed account (staff too), local only: the
-  // seed refuses to run against production. Re-seeding resets any password changed in testing.
-  const emails = [...people.map((p) => p.email), ...demoMembers.map(demoEmail), ...demoRecommenders.map((r) => r.email), ...freshAccounts.map((r) => r.email)];
-  const passwordHash = await hashPassword(password);
-  const { count } = await prisma.user.updateMany({
-    where: { emailHash: { in: emails.map((e) => crypto.lookupHash(e.toLowerCase())) } },
-    data: { passwordHash },
-  });
-  return count;
 }
 
 main()

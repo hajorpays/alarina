@@ -31,6 +31,7 @@ import { Icon, type IconName } from '@/ui/icon';
 import { Glass, PersonPhoto } from '@/ui/kit';
 import { Banner, Button, EmptyState, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { daysLeft } from '@/features/circle-ui';
+import { matches, NoResults, SearchField } from '@/ui/search-field';
 
 type Action = 'pass' | 'spotlight';
 
@@ -44,7 +45,7 @@ const THEME: Record<
     lead: 'For 7 days, your friend browses the singles here who chose to be shown, and can say “Interested”. You can end it any time.',
     button: 'Hand over the pass',
     icon: 'ticket',
-    colors: ['#FFB443', '#FF7A59', '#F2454B'],
+    colors: ['#F2454B', '#F2454B', '#F2454B'],
     doneTitle: 'Pass delivered',
     done: (n) => `${n} can now see your circle in Discover for 7 days.`,
   },
@@ -54,7 +55,7 @@ const THEME: Record<
     lead: 'Up to 10 people in your circle see their card. We ask them first.',
     button: 'Ask to spotlight',
     icon: 'sparkles',
-    colors: ['#B49BFF', '#7B5BEF', '#4B3BC4'],
+    colors: ['#F2454B', '#F2454B', '#F2454B'],
     doneTitle: 'Asked',
     done: (n) => `Nothing is shown unless ${n} says yes.`,
   },
@@ -66,7 +67,7 @@ const CONFETTI = Array.from({ length: 14 }, (_, i) => ({
   y: ((i * 37) % 60) / 100,
   size: 6 + ((i * 7) % 6),
   round: i % 3 !== 0,
-  color: ['#FFB443', '#F2454B', '#7B5BEF', '#3CCFB0', '#FF7A59'][i % 5],
+  color: '#F2454B',
   delay: i * 40,
 }));
 
@@ -80,6 +81,7 @@ export default function PickMember() {
   const t = THEME[action];
   const { data, error, setError, refreshing, refresh, reload } = useLoad(() => api<{ circle: MyCircleView | null }>(minePath()).then((r) => r.circle));
   const [chosen, setChosen] = useState<string>();
+  const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<OwnerMemberView>();
 
@@ -187,8 +189,10 @@ export default function PickMember() {
             <Text variant="title3" weight="800" style={{ marginHorizontal: space.xl, marginBottom: space.md, fontFamily: rounded }}>
               Who&apos;s it for?
             </Text>
+            <SearchField value={q} onChange={setQ} placeholder="Search your circle" style={{ marginHorizontal: space.lg, marginBottom: space.lg }} />
+            {q.trim() && !sorted.some((m) => matches(m.name, q)) ? <NoResults query={q} /> : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.md, rowGap: space.lg }}>
-              {sorted.map((m, i) => (
+              {sorted.filter((m) => matches(m.name, q)).map((m, i) => (
                 <Face key={m.memberId} m={m} index={i} on={chosen === m.memberId} note={why(m)} disabled={!!why(m) || weekly} colors={t.colors} onPress={() => choose(m)} />
               ))}
             </View>
@@ -208,12 +212,12 @@ export default function PickMember() {
             accessibilityLabel={pick ? `${t.button} to ${pick.name}` : t.button}
             style={({ pressed }) => ({ borderRadius: 26, opacity: !pick || weekly ? 0.45 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] })}
           >
-            <LinearGradient colors={t.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ height: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            <View style={{ height: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: t.colors[1] }}>
               <Icon name={action === 'pass' ? 'send' : 'sparkles'} size={15} color="#FFFFFF" />
               <Text variant="headline" weight="800" style={{ color: '#FFFFFF' }}>
                 {busy ? 'Sending…' : pick ? `${t.button} · ${pick.name}` : 'Choose a friend'}
               </Text>
-            </LinearGradient>
+            </View>
           </Pressable>
         </Glass>
       ) : null}
@@ -253,13 +257,8 @@ function Ticket({ action, who }: { action: Action; who: OwnerMemberView | undefi
   const t = THEME[action];
   const reduce = useReducedMotion();
   return (
-    <View style={{ height: 200, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', shadowColor: t.colors[2], shadowOpacity: 0.35, shadowRadius: 22, shadowOffset: { width: 0, height: 12 }, elevation: 8 }}>
-      <LinearGradient colors={t.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      {action === 'spotlight' ? (
-        <LinearGradient colors={['rgba(255,255,255,0.45)', 'rgba(255,255,255,0)']} start={{ x: 0.75, y: 0 }} end={{ x: 0.5, y: 1 }} style={{ position: 'absolute', right: 0, top: 0, width: '70%', height: '100%' }} />
-      ) : (
-        <View style={{ position: 'absolute', right: -60, top: -70, width: 220, height: 220, borderRadius: 110, borderWidth: 26, borderColor: 'rgba(255,255,255,0.13)' }} />
-      )}
+    <View style={{ height: 200, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden' }}>
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: t.colors[1] }]} />
       <View style={{ flex: 1, flexDirection: 'row' }}>
         {/* Main part */}
         <View style={{ flex: 1, padding: space.lg, justifyContent: 'space-between' }}>
@@ -368,7 +367,7 @@ function Delivered({ action, who }: { action: Action; who: OwnerMemberView }) {
           <PersonPhoto userId={who.userId} style={{ width: '100%', height: '100%' }} />
         </View>
         <View style={{ position: 'absolute', bottom: -10, height: 34, paddingHorizontal: 14, borderRadius: 17, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <LinearGradient colors={t.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: t.colors[1] }]} />
           <Icon name={t.icon} size={13} color="#FFFFFF" />
           <Text variant="footnote" weight="800" style={{ color: '#FFFFFF' }}>
             {action === 'pass' ? '7 days' : 'Spotlight'}

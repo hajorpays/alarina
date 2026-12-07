@@ -22,6 +22,7 @@ import { MemberHome } from '@/features/circle-member';
 import { JoinSheet } from '@/features/join-sheet';
 import { setActiveCircle } from '@/features/active-circle';
 import { useState } from 'react';
+import { useMatchmakerMode } from '@/lib/participation';
 
 /** One circle: what it is, how you're connected, your place in it, and the next step. */
 export default function CircleDetail() {
@@ -44,13 +45,15 @@ export default function CircleDetail() {
   const titleStyle = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.get(), [0, coverH * 0.45], [1, 0], Extrapolation.CLAMP) }));
   const barStyle = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.get(), [coverH - 200, coverH - 110], [0, 1], Extrapolation.CLAMP) }));
   const { data, setData, error, setError, reload, refreshing, refresh } = useLoad(async () => {
-    const [directory, network, memberships] = await Promise.all([
-      api<DirectoryEntry[]>('/circles/directory'),
-      api<DirectoryEntry[]>('/circles/network'),
+    // The circle itself comes from its own route, so a page opened from anywhere (a friend's
+    // page, a link, a notification) always has its name and details.
+    const [entry, network, memberships] = await Promise.all([
+      api<DirectoryEntry>(`/circles/${id}/summary`),
+      api<DirectoryEntry[]>('/circles/network').catch(() => [] as DirectoryEntry[]),
       api<MembershipView[]>('/circles/memberships'),
     ]);
     return {
-      entry: directory.find((d) => d.circleId === id),
+      entry,
       known: network.find((d) => d.circleId === id),
       membership: memberships.find((m) => m.circleId === id),
     };
@@ -78,6 +81,8 @@ export default function CircleDetail() {
   }
 
   const [joining, setJoining] = useState(false);
+  // Only singles join or visit; a recommender just looks (ADR 0048).
+  const helper = useMatchmakerMode();
 
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="hero" />;
   const { entry, known, membership: m } = data;
@@ -107,7 +112,7 @@ export default function CircleDetail() {
             router.replace('/circle/mine');
           },
         }
-      : status === null && (entry || known)
+      : status === null && (entry || known) && !helper
           ? { title: 'Request to join', icon: 'personAdd' as const, onPress: () => setJoining(true) }
           : null;
 
@@ -147,7 +152,7 @@ export default function CircleDetail() {
         {/* The sheet. */}
         <View style={{ marginTop: -SHEET_OVERLAP, minHeight: height - coverH + SHEET_OVERLAP, paddingTop: space.xl, paddingHorizontal: space.lg, gap: space.lg, backgroundColor: c.background, borderTopLeftRadius: radius.hero, borderTopRightRadius: radius.hero }}>
           {status === 'MEMBER' && m ? (
-            <MemberHome circleId={id} owner={owner} m={m} onBrowse={browse} onToggle={(f, v) => void toggle(f, v)} onMessageOwner={messageOwner} />
+            <MemberHome circleId={id} owner={owner} m={m} onBrowse={browse} onToggle={(f, v) => void toggle(f, v)} onMessageOwner={messageOwner} onError={setError} />
           ) : null}
 
           {error ? <Banner message={error} /> : null}
@@ -169,9 +174,9 @@ export default function CircleDetail() {
               </Animated.View>
             ) : null}
             <View style={{ flexDirection: 'row', gap: space.sm }}>
-              <Stat icon="people" value={members ?? '—'} label="Singles" delay={0} />
-              <Stat icon="heart" value={entry?.matchesBand ?? '—'} label="Matches made" delay={70} />
-              <Stat icon="location" value={state ? NIGERIAN_STATES[state] : '—'} label="Area" delay={140} />
+              <Stat icon="peopleLine" value={members ?? '—'} label="Singles" delay={0} />
+              <Stat icon="heartLine" value={entry?.matchesBand ?? '—'} label="Matches made" delay={70} />
+              <Stat icon="pinLine" value={state ? NIGERIAN_STATES[state] : '—'} label="Area" delay={140} />
             </View>
           </View>
 
@@ -179,16 +184,16 @@ export default function CircleDetail() {
             <InviteCard circleId={id} circleName={name} owner={owner} broughtBy={m.invite?.broughtBy ?? null} cover={m.cover} onDone={() => void reload()} />
           ) : status === 'REQUESTED' ? (
             <Note icon="clock" tone="orange" title="Request sent" body={`${owner} sees your profile and decides. We'll let you know.`} />
-          ) : status === null ? (
+          ) : status === null && !helper ? (
             <>
               <VisitCard circleId={id} owner={owner} />
-              <SectionHead icon="info" title="How people join" />
+              <SectionHead icon="helpLine" title="How people join" />
               <View style={{ padding: space.lg, borderRadius: radius.card - 4, borderCurve: 'continuous', backgroundColor: c.surface }}>
                 <Timeline
                   steps={[
                     { icon: 'personAdd', title: 'Ask, or a friend brings you in', body: `Request to join, or someone already here asks you in.` },
-                    { icon: 'eye', title: `${owner} decides`, body: 'They see your profile and decide.' },
-                    { icon: 'heart', title: 'Meet people', body: 'Members browse everyone who chose to be shown.' },
+                    { icon: 'eyeLine', title: `${owner} decides`, body: 'They see your profile and decide.' },
+                    { icon: 'heartLine', title: 'Meet people', body: 'Members browse everyone who chose to be shown.' },
                   ]}
                 />
               </View>
@@ -275,7 +280,7 @@ function Stat({ icon, value, label, delay }: { icon: IconName; value: string; la
       accessibilityLabel={`${label}: ${value}`}
       style={{ flex: 1, padding: space.md, gap: space.sm, borderRadius: 20, borderCurve: 'continuous', backgroundColor: c.surface }}
     >
-      <Icon name={icon} size={16} color={c.secondaryLabel} />
+      <Icon name={icon} size={18} color={c.label} weight="regular" />
       <View style={{ gap: 1 }}>
         <Text variant="headline" weight="800" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
           {value}
@@ -301,7 +306,7 @@ function SectionHead({ icon, title }: { icon: IconName; title: string }) {
 }
 
 function StatusPill({ status }: { status: 'MEMBER' | 'REQUESTED' | 'OWNER' | 'INVITED' }) {
-  const map = { MEMBER: ['Joined', '#30D158'], REQUESTED: ['Waiting', '#FFB443'], OWNER: ['Yours', '#FF6B6F'], INVITED: ['Invited', '#FF6B6F'] } as const;
+  const map = { MEMBER: ['Joined', '#30D158'], REQUESTED: ['Waiting', '#C7C7CC'], OWNER: ['Yours', '#FF6B6F'], INVITED: ['Invited', '#FF6B6F'] } as const;
   const [label, color] = map[status];
   return (
     <View style={[styles.glass, { alignSelf: 'flex-start' }]}>
@@ -318,7 +323,9 @@ function Note({ icon, title, body, tone }: { icon: IconName; title: string; body
   const color = tone === 'green' ? c.green : tone === 'orange' ? c.orange : c.secondaryLabel;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.card - 4, borderCurve: 'continuous', backgroundColor: c.surface }}>
-      <Icon name={icon} size={22} color={color} />
+      <View style={{ width: 28, alignItems: 'center' }}>
+        <Icon name={icon} size={20} color={color} weight="regular" />
+      </View>
       <View style={{ flex: 1 }}>
         <Text variant="subheadline" weight="700">
           {title}
@@ -338,8 +345,10 @@ function Timeline({ steps }: { steps: { icon: IconName; title: string; body: str
       {steps.map((s, i) => (
         <View key={s.title} style={{ flexDirection: 'row', gap: space.md }}>
           <View style={{ alignItems: 'center' }}>
-            <Icon name={s.icon} size={20} color={c.tint} />
-            {i < steps.length - 1 ? <View style={{ width: 2, flex: 1, minHeight: 18, backgroundColor: c.tintedFill, marginVertical: 3, borderRadius: 1 }} /> : null}
+            <View style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name={s.icon} size={20} color={c.label} weight="regular" />
+            </View>
+            {i < steps.length - 1 ? <View style={{ width: StyleSheet.hairlineWidth * 2, flex: 1, minHeight: 14, backgroundColor: c.separator, marginVertical: 4 }} /> : null}
           </View>
           <View style={{ flex: 1, paddingBottom: i < steps.length - 1 ? space.lg : 0, paddingTop: 7 }}>
             <Text variant="subheadline" weight="700">

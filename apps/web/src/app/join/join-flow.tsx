@@ -15,6 +15,8 @@ export function JoinFlow() {
   const [ready, setReady] = useState(false);
   const [participation, setParticipation] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [single, setSingle] = useState(false);
+  const [recommender, setRecommender] = useState(false);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
@@ -23,7 +25,10 @@ export function JoinFlow() {
       .then((v) => {
         if (v.status === 'ONBOARDING') router.replace('/onboarding');
         else if (v.status === 'ACTIVE') router.replace('/matchmaking');
-        else setReady(true);
+        else {
+          setRecommender(v.recommenderOnly);
+          setReady(true);
+        }
       })
       .catch((e: unknown) => {
         if (e instanceof ApiError && e.status === 401) router.replace('/sign-in?next=/join');
@@ -38,7 +43,8 @@ export function JoinFlow() {
     try {
       await api('/participants/me/start', {
         method: 'POST',
-        body: { consentParticipation: participation, consentPreferenceProcessing: processing },
+        // Only singles take part (ADR 0048).
+        body: { consentParticipation: participation, consentPreferenceProcessing: processing, relationshipStatus: 'SINGLE' },
       });
       router.push('/onboarding');
     } catch (err) {
@@ -50,6 +56,21 @@ export function JoinFlow() {
 
   if (!ready) {
     return error ? <FormError message={error} /> : <FormSkeleton fields={3} />;
+  }
+
+  if (recommender) {
+    return (
+      <div className="flex flex-col gap-4">
+        <h1 className="font-title text-4xl text-ink">You’re here for your friends</h1>
+        <p className="leading-relaxed text-ink-soft">
+          Matchmaking on Alárinà is for singles. You said you’re not single, so you help friends as a
+          recommender. If that changes, update it in the app under You.
+        </p>
+        <Link href="/home" className="text-clay underline underline-offset-4">
+          Back to home
+        </Link>
+      </div>
+    );
   }
 
   return (
@@ -77,6 +98,9 @@ export function JoinFlow() {
 
       <fieldset className="flex flex-col gap-4 rounded-[24px] glass p-5">
         <legend className="sr-only">Your consent</legend>
+        <Checkbox id="single" checked={single} onChange={setSingle}>
+          I’m single: not married, engaged or in a relationship.
+        </Checkbox>
         <Checkbox id="participation" checked={participation} onChange={setParticipation}>
           I want to take part in private matchmaking on Alárinà.
         </Checkbox>
@@ -90,7 +114,7 @@ export function JoinFlow() {
       </fieldset>
 
       <FormError message={error} />
-      <Button type="submit" busy={busy} disabled={!participation || !processing}>
+      <Button type="submit" busy={busy} disabled={!single || !participation || !processing}>
         Start setting up
       </Button>
       <p className="text-subheadline text-ink-soft">

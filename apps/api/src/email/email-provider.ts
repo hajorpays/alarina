@@ -25,12 +25,12 @@ export interface EmailProvider {
 }
 
 export class EmailDeliveryError extends Error {
-  /** `permanent` failures (bad request, bad key) are not worth retrying. */
+  /** `status` is the provider's reply code (an SMTP code for Brevo), when there was one. */
   constructor(
     provider: string,
     readonly status: number | null,
   ) {
-    super(`Email delivery failed via ${provider}${status ? ` (HTTP ${status})` : ''}`);
+    super(`Email delivery failed via ${provider}${status ? ` (code ${status})` : ''}`);
     this.name = 'EmailDeliveryError';
   }
 }

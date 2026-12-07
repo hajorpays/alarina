@@ -1,4 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { MAX_PROMPTS, PROFILE_PROMPT_KEYS, PROMPT_ANSWER_MAX, RELATIONSHIP_STATUS_KEYS, type ProfilePromptKey, type RelationshipStatus } from '@alarina/shared';
 import {
   ArrayMaxSize,
   ArrayUnique,
@@ -14,6 +16,8 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
+  MinLength,
 } from 'class-validator';
 import {
   DEAL_BREAKERS,
@@ -60,7 +64,18 @@ import {
 const keys = (o: object) => Object.keys(o);
 
 /** Two separate, unbundled confirmations — both are needed to take part in matchmaking. */
+export class RelationshipStatusDto {
+  @ApiProperty({ enum: RELATIONSHIP_STATUS_KEYS })
+  @IsIn(RELATIONSHIP_STATUS_KEYS)
+  status: RelationshipStatus;
+}
+
 export class StartParticipationDto {
+  @ApiPropertyOptional({ enum: RELATIONSHIP_STATUS_KEYS, description: 'Your relationship status, if not given yet. Only SINGLE can join (ADR 0048).' })
+  @IsOptional()
+  @IsIn(RELATIONSHIP_STATUS_KEYS)
+  relationshipStatus?: RelationshipStatus;
+
   @ApiProperty({ description: 'Consent to take part in private matchmaking' })
   @Equals(true, { message: 'Please confirm you want to take part in matchmaking' })
   consentParticipation: boolean;
@@ -243,6 +258,28 @@ export class SetFaithDto {
 }
 
 /** Genotype with its own consent (ADR 0038). */
+export class PromptAnswerDto {
+  @ApiProperty({ enum: PROFILE_PROMPT_KEYS })
+  @IsIn(PROFILE_PROMPT_KEYS)
+  prompt!: ProfilePromptKey;
+
+  @ApiProperty({ maxLength: PROMPT_ANSWER_MAX })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(PROMPT_ANSWER_MAX)
+  answer!: string;
+}
+
+/** Your prompt answers, in order; replaces them all (ADR 0046). */
+export class SetPromptsDto {
+  @ApiProperty({ type: [PromptAnswerDto], maxItems: MAX_PROMPTS })
+  @IsArray()
+  @ArrayMaxSize(MAX_PROMPTS)
+  @ValidateNested({ each: true })
+  @Type(() => PromptAnswerDto)
+  prompts!: PromptAnswerDto[];
+}
+
 export class SetGenotypeDto {
   @ApiProperty({ enum: keys(GENOTYPES) })
   @IsIn(keys(GENOTYPES))

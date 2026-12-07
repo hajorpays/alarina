@@ -32,7 +32,7 @@ export interface MeResponse {
   emailMasked: string | null;
   roles: Role[];
   /** How this account can sign in besides an email code (ADR 0029). */
-  signInMethods: { password: boolean; google: boolean; apple: boolean };
+  signInMethods: { google: boolean; apple: boolean };
   createdAt: string;
 }
 

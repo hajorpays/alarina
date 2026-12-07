@@ -6,7 +6,7 @@ import { AppError } from '../common/app-error';
 import type { AppRequest } from '../common/request-context';
 import { IS_PUBLIC, REQUIRED_ROLES } from './decorators';
 import { SessionService } from './session.service';
-import { sessionTokenFrom } from './session-transport';
+import { isNativeClient, sessionTokenFrom } from './session-transport';
 
 /** Global guard: every route requires a valid session unless marked @Public(). */
 @Injectable()
@@ -25,9 +25,17 @@ export class SessionAuthGuard implements CanActivate {
 
     const req = context.switchToHttp().getRequest<AppRequest>();
     const token = sessionTokenFrom(req);
-    const auth = token ? await this.sessions.resolve(token) : null;
+    // The phone app sends its token as a Bearer header (ADR 0025); a browser never does.
+    const fromApp = req.header('authorization') !== undefined && isNativeClient(req);
+    const auth = token ? await this.sessions.resolve(token, fromApp) : null;
     if (!auth) {
       throw new AppError(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED', 'Please sign in to continue.');
+    }
+    // Staff never use the phone app (ADR 0054): their tools are on the web. The session ends here,
+    // so a staff sign-in in the app goes no further than this answer.
+    if (fromApp && auth.roles.some(isAdminRole)) {
+      await this.sessions.revoke(auth.sessionId, 'staff_in_app');
+      throw new AppError(HttpStatus.FORBIDDEN, 'STAFF_NOT_IN_APP', 'Staff accounts sign in on the admin dashboard, not the app.');
     }
     req.auth = auth;
     return true;

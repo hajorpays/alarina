@@ -4,6 +4,7 @@ import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, useReducedMotion,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { radius, rounded, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
+import { Icon, type IconName } from './icon';
 import { haptic, Text } from './primitives';
 
 /**
@@ -15,12 +16,47 @@ export interface SheetAction {
   label: string;
   onPress: () => void;
   destructive?: boolean;
+  /** Defaults to one picked from the label. */
+  icon?: IconName;
 }
 
 export interface AskButton {
   text: string;
   style?: 'cancel' | 'destructive' | 'default';
   onPress?: () => void;
+  icon?: IconName;
+}
+
+/** A fitting icon for a menu row, from its words, so every list in the app reads the same. */
+const ICON_WORDS: [RegExp, IconName][] = [
+  [/report/i, 'flag'],
+  [/block/i, 'block'],
+  [/unarchive/i, 'unarchive'],
+  [/archive/i, 'archive'],
+  [/delete|clear|remove photo/i, 'trash'],
+  [/leave|sign out|log out/i, 'exit'],
+  [/remove from favourites/i, 'heartOutline'],
+  [/favourite/i, 'heart'],
+  [/starred|star/i, 'star'],
+  [/select/i, 'selectCircle'],
+  [/disappearing|timer/i, 'timer'],
+  [/take|camera/i, 'camera'],
+  [/video/i, 'video'],
+  [/photo|library|picture/i, 'photo'],
+  [/copy/i, 'copy'],
+  [/reply/i, 'reply'],
+  [/share|link/i, 'share'],
+  [/edit|rename|change/i, 'pencil'],
+  [/message|chat/i, 'bubble'],
+  [/invite|add|let .* in|bring/i, 'personAdd'],
+  [/remove|unfriend/i, 'minus'],
+  [/help|support/i, 'info'],
+  [/pause|stop/i, 'pause'],
+  [/view|see|open/i, 'eye'],
+];
+function iconFor(b: AskButton): IconName | null {
+  if (b.icon) return b.icon;
+  return ICON_WORDS.find(([re]) => re.test(b.text))?.[1] ?? null;
 }
 
 interface Sheet {
@@ -29,6 +65,8 @@ interface Sheet {
   buttons: AskButton[];
   /** A confirmation: the main button is filled; a list of choices is not. */
   confirm?: boolean;
+  /** A few short facts under the title, each with an outline icon (instead of a long message). */
+  points?: { icon: IconName; text: string }[];
 }
 
 let current: Sheet | null = null;
@@ -44,7 +82,7 @@ export function showActionSheet(title: string, message: string | undefined, acti
     title,
     message,
     buttons: [
-      ...actions.map((a) => ({ text: a.label, onPress: a.onPress, style: a.destructive ? ('destructive' as const) : ('default' as const) })),
+      ...actions.map((a) => ({ text: a.label, onPress: a.onPress, icon: a.icon, style: a.destructive ? ('destructive' as const) : ('default' as const) })),
       { text: 'Cancel', style: 'cancel' as const },
     ],
   });
@@ -59,6 +97,19 @@ export function confirm(title: string, message: string, confirmLabel: string, on
     buttons: [
       { text: confirmLabel, style: destructive ? 'destructive' : 'default', onPress: onConfirm },
       { text: 'Cancel', style: 'cancel' },
+    ],
+  });
+}
+
+/** A confirmation that explains itself in a few short points rather than a paragraph. */
+export function confirmPoints(title: string, points: { icon: IconName; text: string }[], confirmLabel: string, onConfirm: () => void, cancelLabel = 'Cancel') {
+  show({
+    title,
+    points,
+    confirm: true,
+    buttons: [
+      { text: confirmLabel, style: 'default', onPress: onConfirm },
+      { text: cancelLabel, style: 'cancel' },
     ],
   });
 }
@@ -135,7 +186,7 @@ export function ActionSheetHost() {
               paddingTop: 10,
               paddingHorizontal: space.lg,
               paddingBottom: Math.max(insets.bottom, space.md) + space.sm,
-              gap: space.lg,
+              gap: space.md,
               borderTopLeftRadius: radius.hero,
               borderTopRightRadius: radius.hero,
               borderCurve: 'continuous',
@@ -153,40 +204,102 @@ export function ActionSheetHost() {
                 </Text>
               ) : null}
             </View>
-            <View style={{ gap: space.sm }}>
-              {actions.map((b, i) => {
-                const danger = b.style === 'destructive';
-                const main = filled && i === 0;
-                const bg = main ? (danger ? c.red : c.tint) : c.surface;
-                const fg = main ? '#FFFFFF' : danger ? c.red : c.label;
-                return (
-                  <Pressable
-                    key={b.text}
-                    onPress={() => pick(b)}
-                    accessibilityRole="button"
-                    style={({ pressed }) => ({ height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg, backgroundColor: pressed && !main ? c.surfacePressed : bg, opacity: pressed && main ? 0.85 : 1 })}
-                  >
-                    <Text variant="headline" weight="700" numberOfLines={1} style={{ color: fg }}>
-                      {b.text}
+            {sheet.points?.length ? (
+              <View style={{ gap: space.md, paddingHorizontal: space.xs, paddingVertical: space.xs }}>
+                {sheet.points.map((pt) => (
+                  <View key={pt.text} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.md }}>
+                    <View style={{ width: 24, alignItems: 'center', paddingTop: 1 }}>
+                      <Icon name={pt.icon} size={19} color={c.label} weight="regular" />
+                    </View>
+                    <Text variant="body" style={{ flex: 1, lineHeight: 22 }}>
+                      {pt.text}
                     </Text>
-                  </Pressable>
-                );
-              })}
-              {cancel ? (
-                <Pressable
-                  onPress={() => pick(cancel)}
-                  accessibilityRole="button"
-                  style={({ pressed }) => ({ height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
-                >
-                  <Text variant="headline" weight="600" color="secondaryLabel">
-                    {cancel.text}
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            {filled ? (
+              <View style={{ gap: space.sm }}>
+                {actions.map((b, i) => {
+                  const danger = b.style === 'destructive';
+                  const main = i === 0;
+                  const bg = main ? (danger ? c.red : c.tint) : c.surface;
+                  const fg = main ? '#FFFFFF' : danger ? c.red : c.label;
+                  return (
+                    <Pressable
+                      key={b.text}
+                      onPress={() => pick(b)}
+                      accessibilityRole="button"
+                      style={({ pressed }) => ({ height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg, backgroundColor: pressed && !main ? c.surfacePressed : bg, opacity: pressed && main ? 0.85 : 1 })}
+                    >
+                      <Text variant="headline" weight="700" numberOfLines={1} style={{ color: fg }}>
+                        {b.text}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : (
+              // A list of choices: one grouped card of rows, the risky ones in their own card below.
+              <View style={{ gap: space.md }}>
+                {[actions.filter((b) => b.style !== 'destructive'), actions.filter((b) => b.style === 'destructive')]
+                  .filter((g) => g.length)
+                  .map((group, gi) => (
+                    <View key={gi} style={{ borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.surface }}>
+                      {group.map((b, i) => (
+                        <Row key={b.text} b={b} first={i === 0} onPress={() => pick(b)} />
+                      ))}
+                    </View>
+                  ))}
+              </View>
+            )}
+            {cancel ? (
+              <Pressable
+                onPress={() => pick(cancel)}
+                accessibilityRole="button"
+                style={({ pressed }) => ({ height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: filled ? 'transparent' : pressed ? c.surfacePressed : c.fill })}
+              >
+                <Text variant="headline" weight="700" color={filled ? 'secondaryLabel' : 'label'}>
+                  {cancel.text}
+                </Text>
+              </Pressable>
+            ) : null}
           </Animated.View>
         ) : null}
       </View>
     </Modal>
+  );
+}
+
+/** One row of a menu: an icon in a soft disc, the label, and a value on the right if it has one ("Disappearing Messages: Off"). */
+function Row({ b, first, onPress }: { b: AskButton; first: boolean; onPress: () => void }) {
+  const c = useColors();
+  const danger = b.style === 'destructive';
+  const icon = iconFor(b);
+  const at = b.text.indexOf(': ');
+  const label = at > 0 ? b.text.slice(0, at) : b.text;
+  const value = at > 0 ? b.text.slice(at + 2) : null;
+  const fg = danger ? c.red : c.label;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={b.text}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 58, paddingHorizontal: space.md, backgroundColor: pressed ? c.surfacePressed : 'transparent' })}
+    >
+      <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: danger ? `${c.red}1A` : c.fill }}>
+        {icon ? <Icon name={icon} size={16} color={danger ? c.red : c.label} /> : <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: fg }} />}
+      </View>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: space.sm, borderTopWidth: first ? 0 : StyleSheet.hairlineWidth, borderTopColor: c.separator }}>
+        <Text variant="body" weight="600" numberOfLines={2} style={{ flex: 1, color: fg }}>
+          {label}
+        </Text>
+        {value ? (
+          <Text variant="subheadline" color="secondaryLabel" numberOfLines={1}>
+            {value}
+          </Text>
+        ) : null}
+      </View>
+    </Pressable>
   );
 }

@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import type { SessionSummary } from '@alarina/shared';
@@ -117,12 +116,6 @@ export function DevicesCard() {
         >
           Sign out of all devices
         </Button>
-        <Link
-          href="/sign-in?mode=reset"
-          className="inline-flex min-h-12 items-center justify-center px-2 text-subheadline font-semibold text-clay underline-offset-4 hover:underline"
-        >
-          Set or change password
-        </Link>
       </div>
     </Card>
   );

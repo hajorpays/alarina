@@ -1,4 +1,4 @@
-import type { PersonCard } from '@alarina/shared';
+import type { IncomingInterest, PersonCard } from '@alarina/shared';
 import { clearLater } from './deck';
 import { endPassActivity } from './pass-activity';
 
@@ -16,8 +16,18 @@ export function personById(userId: string): PersonCard | undefined {
   return cards.get(userId);
 }
 
+/** What someone liked of yours, by interest id (ADR 0046). Memory only. */
+const likes = new Map<string, Pick<IncomingInterest, 'liked' | 'comment'>>();
+export function rememberLikes(list: IncomingInterest[]) {
+  for (const l of list) likes.set(l.id, { liked: l.liked, comment: l.comment });
+}
+export function likeById(interestId: string | undefined) {
+  return interestId ? likes.get(interestId) : undefined;
+}
+
 export function forgetPeople() {
   cards.clear();
+  likes.clear();
   clearLater();
   endPassActivity();
 }

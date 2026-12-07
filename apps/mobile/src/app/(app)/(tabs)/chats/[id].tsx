@@ -1,10 +1,16 @@
+import { personById } from '@/lib/people';
+import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  DISAPPEAR_LABELS,
+  DISAPPEAR_OPTIONS,
   MAX_MESSAGE_LENGTH,
+  MEDIA_LIMITS,
   REPORT_CATEGORIES,
   REPORT_CATEGORY_KEYS,
   TYPING_EMIT_MS,
@@ -13,7 +19,8 @@ import {
   type MessageView,
   type ReportCategory,
 } from '@alarina/shared';
-import { api, errorMessage } from '@/lib/api';
+import { api, errorMessage, IS_WEB } from '@/lib/api';
+import { forget, uploadMedia } from '@/lib/chat-media';
 import { chatDay, sameDay } from '@/lib/format';
 import { useRealtime } from '@/lib/realtime';
 import { space, type as typeRamp } from '@/theme/tokens';
@@ -22,7 +29,19 @@ import { ask, confirm, showActionSheet } from '@/ui/action-sheet';
 import { Icon, type IconName } from '@/ui/icon';
 import { Glass, PersonPhoto } from '@/ui/kit';
 import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
-import { Bubble, ChatBackdrop, DayPill, HeaderTyping, TypingBubble, type ChatMessage } from '@/features/chat-ui';
+import { Bubble, ChatBackdrop, DayPill, describe, HeaderTyping, kindIcon, SystemLine, TypingBubble, type ChatMessage } from '@/features/chat-ui';
+import { MediaTile, MediaViewer, SendPreview, type Picked } from '@/features/chat-media';
+import { clipboard, hasAudio, screenCapture } from '@/lib/native';
+import { MessageMenu, type MenuAction } from '@/features/chat-menu';
+import { toUploadJpeg } from '@/features/upload-jpeg';
+
+/* eslint-disable @typescript-eslint/no-require-imports */
+/** Voice notes load only when this app build has the audio module (lib/native.ts). */
+const Voice: typeof import('@/features/chat-voice') | null = hasAudio ? require('@/features/chat-voice') : null;
+type VoiceRecorder = { recording: boolean; durationMs: number; start: () => Promise<void>; stop: (send: boolean) => Promise<void>; error?: string; clearError: () => void };
+const noVoice = (): VoiceRecorder => ({ recording: false, durationMs: 0, start: async () => {}, stop: async () => {}, clearError: () => {} });
+const useVoiceRecorder: (onFinished: (uri: string, durationMs: number) => void) => VoiceRecorder = Voice?.useVoiceRecorder ?? noVoice;
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 /** Live signals carry the updates (ADR 0017); this is only a safety net for a missed signal. */
 const REFRESH_LIVE_MS = 60_000;
@@ -31,6 +50,8 @@ const REFRESH_OFFLINE_MS = 10_000;
 const TYPING_PAUSE_MS = 3_000;
 /** Space for the tab bar, which stays visible under pushed screens. */
 const TAB_BAR = Platform.OS === 'ios' ? 50 : 0;
+const SYSTEM = new Set(['SCREENSHOT', 'TIMER']);
+const SENDABLE = new Set(['TEXT', 'PHOTO', 'VIDEO', 'VOICE']);
 
 type Row = { key: string; kind: 'msg'; m: ChatMessage; first: boolean; last: boolean } | { key: string; kind: 'day'; label: string };
 
@@ -42,12 +63,29 @@ function rows(messages: ChatMessage[]): Row[] {
     const newDay = !prev || !sameDay(prev.sentAt, m.sentAt);
     if (newDay) out.push({ key: `day:${m.sentAt}`, kind: 'day', label: chatDay(m.sentAt) });
     const next = messages[i + 1];
-    const other = (a: ChatMessage, b: ChatMessage) => a.mine !== b.mine || (a.senderName ?? null) !== (b.senderName ?? null);
+    const other = (a: ChatMessage, b: ChatMessage) => a.mine !== b.mine || (a.senderName ?? null) !== (b.senderName ?? null) || SYSTEM.has(a.kind) || SYSTEM.has(b.kind);
     const last = !next || other(next, m) || !sameDay(next.sentAt, m.sentAt);
     out.push({ key: m.id, kind: 'msg', m, first: newDay || other(prev!, m), last });
   });
   return out.reverse();
 }
+
+const temp = (fields: Partial<ChatMessage> & Pick<ChatMessage, 'kind'>): ChatMessage => ({
+  id: `temp:${Date.now()}`,
+  mine: true,
+  text: '',
+  sentAt: new Date().toISOString(),
+  read: false,
+  deleted: false,
+  replyTo: null,
+  media: null,
+  starred: false,
+  reactions: [],
+  expiresAt: null,
+  canDeleteForEveryone: false,
+  pending: true,
+  ...fields,
+});
 
 export default function Conversation() {
   const c = useColors();
@@ -62,12 +100,19 @@ export default function Conversation() {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [keyboard, setKeyboard] = useState(false);
   const [seen, setSeen] = useState<Set<string>>();
+  const [replyTo, setReplyTo] = useState<MessageView | null>(null);
+  const [menu, setMenu] = useState<MessageView | null>(null);
+  const [viewer, setViewer] = useState<MessageView | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [selected, setSelected] = useState<Set<string> | null>(null);
+  const list = useRef<FlatList<Row>>(null);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   if (view && !seen) setSeen(new Set(view.messages.map((m) => m.id)));
 
   const load = useCallback(async () => {
     try {
       const next = await api<ConversationView>(`/conversations/${id}/messages`);
-      // Keep any older pages already loaded.
+      // Keep any older pages already loaded (minus anything deleted or gone since).
       setView((prev) => {
         if (!prev) return next;
         const ids = new Set(next.messages.map((m) => m.id));
@@ -108,6 +153,9 @@ export default function Conversation() {
     }, [load, connected]),
   );
 
+  // Nothing downloaded outlives the chat screen.
+  useEffect(() => () => forget(), []);
+
   useEffect(() => {
     const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboard(true));
     const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboard(false));
@@ -116,6 +164,16 @@ export default function Conversation() {
       hide.remove();
     };
   }, []);
+
+  // A screenshot in an open chat is announced to everyone in it (ADR 0052).
+  const isOpen = view?.state === 'OPEN';
+  useEffect(() => {
+    if (IS_WEB || !isOpen || !screenCapture) return;
+    const sub = screenCapture.addScreenshotListener(() => {
+      void api(`/conversations/${id}/screenshot`, { method: 'POST' }).catch(() => undefined);
+    });
+    return () => sub.remove();
+  }, [id, isOpen]);
 
   // Signals for this conversation only. The socket never carries message text.
   useEffect(() => {
@@ -141,6 +199,7 @@ export default function Conversation() {
     };
     const onReconnect = () => void load();
     socket.on('message:new', onMessage);
+    socket.on('messages:changed', onChanged);
     socket.on('conversation:changed', onChanged);
     socket.on('conversation:read', onRead);
     socket.on('presence', onPresence);
@@ -148,6 +207,7 @@ export default function Conversation() {
     socket.on('connect', onReconnect);
     return () => {
       socket.off('message:new', onMessage);
+      socket.off('messages:changed', onChanged);
       socket.off('conversation:changed', onChanged);
       socket.off('conversation:read', onRead);
       socket.off('presence', onPresence);
@@ -157,6 +217,8 @@ export default function Conversation() {
       clearTimeout(idleTimer.current);
     };
   }, [socket, id, load]);
+
+  const voice = useVoiceRecorder((uri) => void sendFile({ uri, kind: 'VOICE', mime: 'audio/mp4' }, false));
 
   function changeText(next: string) {
     setText(next);
@@ -191,32 +253,94 @@ export default function Conversation() {
     }
   }
 
+  const quote = (m: MessageView | null) =>
+    m ? { id: m.id, mine: m.mine, senderName: m.senderName ?? null, kind: m.kind, text: m.kind === 'TEXT' ? m.text : null, deleted: m.deleted } : null;
+
   async function send() {
     const body = text.trim();
     if (!body || !view) return;
     // Show it at once with a clock, like WhatsApp; swap in the real one when it's stored.
-    const temp: ChatMessage = { id: `temp:${Date.now()}`, mine: true, text: body, sentAt: new Date().toISOString(), read: false, pending: true };
-    setPending((p) => [...p, temp]);
+    const t = temp({ kind: 'TEXT', text: body, replyTo: quote(replyTo) });
+    const answering = replyTo;
+    setPending((p) => [...p, t]);
     setText('');
+    setReplyTo(null);
     stopTyping();
     haptic.impact();
     try {
-      const msg = await api<MessageView>(`/conversations/${id}/messages`, { method: 'POST', body: { text: body } });
+      const msg = await api<MessageView>(`/conversations/${id}/messages`, { method: 'POST', body: { text: body, ...(answering ? { replyToId: answering.id } : {}) } });
       setView((v) => v && { ...v, messages: [...v.messages, msg] });
     } catch (e) {
       setError(errorMessage(e));
       setText(body);
+      setReplyTo(answering);
       haptic.warning();
     } finally {
-      setPending((p) => p.filter((m) => m.id !== temp.id));
+      setPending((p) => p.filter((m) => m.id !== t.id));
     }
   }
 
-  async function report(category: ReportCategory, block: boolean) {
+  async function sendFile(item: { uri: string; kind: 'PHOTO' | 'VIDEO' | 'VOICE'; mime: string }, viewOnce: boolean) {
+    const answering = replyTo;
+    const t = temp({ kind: item.kind, replyTo: quote(answering), media: { mime: item.mime, width: null, height: null, durationMs: null, viewOnce, state: 'SENT' } });
+    setPending((p) => [...p, t]);
+    setReplyTo(null);
+    setPicked(null);
+    try {
+      const msg = await uploadMedia(id, item.kind, item.uri, item.mime, { viewOnce, replyTo: answering?.id });
+      setView((v) => v && { ...v, messages: [...v.messages, msg] });
+      haptic.success();
+    } catch (e) {
+      setError(errorMessage(e));
+      haptic.warning();
+    } finally {
+      setPending((p) => p.filter((m) => m.id !== t.id));
+    }
+  }
+
+  async function pick(source: 'camera' | 'library') {
+    const opts: ImagePicker.ImagePickerOptions = {
+      mediaTypes: ['images', 'videos'],
+      quality: 1,
+      exif: false,
+      videoMaxDuration: MEDIA_LIMITS.VIDEO.seconds,
+      videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium,
+    };
+    const perm = source === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : { granted: true };
+    if (!perm.granted) {
+      setError('Allow the camera in Settings to take a photo or video.');
+      return;
+    }
+    const res = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+    const asset = res.canceled ? null : res.assets[0];
+    if (!asset) return;
+    if (asset.type === 'video') {
+      if ((asset.duration ?? 0) > MEDIA_LIMITS.VIDEO.seconds * 1000 + 1500) return setError('Videos can be up to a minute long.');
+      if ((asset.fileSize ?? 0) > MEDIA_LIMITS.VIDEO.bytes) return setError('That video is too large. Try a shorter one.');
+      setPicked({ uri: asset.uri, kind: 'VIDEO', mime: asset.mimeType === 'video/quicktime' ? 'video/quicktime' : 'video/mp4', durationMs: asset.duration });
+      return;
+    }
+    try {
+      // Re-encoding as JPEG also drops the photo's location (ADR 0027).
+      setPicked({ uri: await toUploadJpeg(asset), kind: 'PHOTO', mime: 'image/jpeg', width: asset.width, height: asset.height });
+    } catch {
+      setError('That photo couldn’t be prepared. Try another.');
+    }
+  }
+
+  function attach() {
+    haptic.tap();
+    showActionSheet('Send a photo or video', undefined, [
+      ...(IS_WEB ? [] : [{ label: 'Camera', onPress: () => void pick('camera') }]),
+      { label: 'Photo & Video Library', onPress: () => void pick('library') },
+    ]);
+  }
+
+  async function report(category: ReportCategory, block: boolean, messageId?: string) {
     if (!view) return;
     try {
-      const source = view.kind === 'FRIEND' ? { conversationId: view.id } : { introductionId: view.introductionId };
-      await api('/reports', { method: 'POST', body: { ...source, category, block } });
+      const source = view.kind === 'FRIEND' || view.kind === 'CIRCLE' ? { conversationId: view.id } : { introductionId: view.introductionId };
+      await api('/reports', { method: 'POST', body: { ...source, category, block, ...(messageId ? { messageId } : {}) } });
       haptic.success();
       setNotice(
         block
@@ -229,54 +353,169 @@ export default function Conversation() {
     }
   }
 
+  function startReport(messageId?: string) {
+    showActionSheet(
+      'What happened?',
+      'Your report is private.',
+      REPORT_CATEGORY_KEYS.map((k) => ({
+        label: REPORT_CATEGORIES[k],
+        onPress: () =>
+          ask('Also block them?', 'Blocking ends this conversation for both of you.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Report Only', onPress: () => void report(k, false, messageId) },
+            { text: 'Report and Block', style: 'destructive', onPress: () => void report(k, true, messageId) },
+          ]),
+      })),
+    );
+  }
+
+  // ─── Message actions ─────────────────────────────────────────────────────
+
+  async function act(fn: () => Promise<unknown>) {
+    try {
+      await fn();
+      void load();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  const react = (m: MessageView, emoji: string | null) =>
+    void act(() => api(`/conversations/${id}/messages/${m.id}/reaction`, { method: 'PUT', body: { emoji } }));
+
+  const star = (ids: string[], starred: boolean) => {
+    haptic.success();
+    void act(() => api(`/conversations/${id}/messages/star`, { method: 'POST', body: { ids, starred } }));
+  };
+
+  function remove(msgs: MessageView[]) {
+    const ids = msgs.map((m) => m.id);
+    const forAll = msgs.every((m) => m.canDeleteForEveryone);
+    const one = msgs.length === 1;
+    const del = (forEveryone: boolean) =>
+      void act(async () => {
+        await api(`/conversations/${id}/messages/delete`, { method: 'POST', body: { ids, forEveryone } });
+        setSelected(null);
+        haptic.success();
+      });
+    ask(one ? 'Delete message?' : `Delete ${msgs.length} messages?`, forAll ? undefined : 'You can delete your own messages for everyone within 48 hours.', [
+      ...(forAll ? [{ text: 'Delete for Everyone', style: 'destructive' as const, onPress: () => del(true) }] : []),
+      { text: 'Delete for Me', style: 'destructive', onPress: () => del(false) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
+
+  function menuActions(m: MessageView): MenuAction[] {
+    if (!view) return [];
+    const open = view.state === 'OPEN';
+    const out: MenuAction[] = [];
+    if (open && view.canSend) out.push({ icon: 'reply', label: 'Reply', onPress: () => { setReplyTo(m); input.current?.focus(); } });
+    const clip = clipboard;
+    if (m.kind === 'TEXT' && clip) out.push({ icon: 'copy', label: 'Copy', onPress: () => void clip.setStringAsync(m.text).then(() => haptic.success()) });
+    if (SENDABLE.has(m.kind)) out.push({ icon: m.starred ? 'starOutline' : 'star', label: m.starred ? 'Unstar' : 'Star', onPress: () => star([m.id], !m.starred) });
+    out.push({ icon: 'selectCircle', label: 'Select', onPress: () => setSelected(new Set([m.id])) });
+    if (!m.mine && view.kind !== 'CHECK_IN' && open) out.push({ icon: 'flag', label: 'Report', destructive: true, onPress: () => startReport(m.id) });
+    out.push({ icon: 'trash', label: 'Delete', destructive: true, onPress: () => remove([m]) });
+    return out;
+  }
+
+  function toggle(mid: string) {
+    setSelected((s) => {
+      const next = new Set(s);
+      if (next.has(mid)) next.delete(mid);
+      else next.add(mid);
+      return next.size ? next : null;
+    });
+  }
+
+  function jumpTo(mid: string, data: Row[]) {
+    const index = data.findIndex((r) => r.kind === 'msg' && r.m.id === mid);
+    if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+  }
+
+  // ─── Chat menu ───────────────────────────────────────────────────────────
+
+  function setTimer() {
+    if (!view) return;
+    showActionSheet(
+      'Disappearing messages',
+      'New messages disappear for everyone after the time you choose.',
+      DISAPPEAR_OPTIONS.map((s) => ({
+        label: `${DISAPPEAR_LABELS[s]}${view.disappearSeconds === s ? '  ✓' : ''}`,
+        onPress: () => void act(() => api(`/conversations/${id}/timer`, { method: 'PUT', body: { seconds: s } })),
+      })),
+    );
+  }
+
   function openMenu() {
     if (!view) return;
+    const prefs = (body: { archived?: boolean; favourite?: boolean }) =>
+      void act(async () => {
+        await api(`/conversations/${id}/prefs`, { method: 'PATCH', body });
+        haptic.success();
+      });
+    const common = [
+      { label: 'Starred Messages', onPress: () => router.push({ pathname: '/chats/starred', params: { conversation: id } }) },
+      { label: 'Select Messages', onPress: () => setSelected(new Set()) },
+      ...(view.state === 'OPEN' && view.canSend ? [{ label: `Disappearing Messages: ${DISAPPEAR_LABELS[(view.disappearSeconds || 0) as 0]}`, onPress: setTimer }] : []),
+      { label: view.favourite ? 'Remove from Favourites' : 'Add to Favourites', onPress: () => prefs({ favourite: !view.favourite }) },
+      { label: view.archived ? 'Unarchive Chat' : 'Archive Chat', onPress: () => prefs({ archived: !view.archived }) },
+      {
+        label: 'Delete Chat',
+        destructive: true,
+        onPress: () =>
+          confirm('Delete this chat?', 'Its messages are removed for you. The others keep their copy.', 'Delete', () =>
+            void act(async () => {
+              await api('/conversations/clear', { method: 'POST', body: { ids: [id] } });
+              router.back();
+            }),
+          ),
+      },
+    ];
     if (view.kind === 'CHECK_IN') {
       const mine = !!view.checkIn?.mine;
-      confirm('Leave this check-in?', mine ? 'It ends for everyone in it.' : 'You won’t see new messages here.', 'Leave', async () => {
-        try {
-          await api(`/conversations/${view.id}/leave`, { method: 'POST' });
-          router.back();
-        } catch (e) {
-          setError(errorMessage(e));
-        }
-      });
+      showActionSheet(view.name ?? 'Check-in', undefined, [
+        ...common,
+        {
+          label: 'Leave Check-in',
+          destructive: true,
+          onPress: () =>
+            confirm('Leave this check-in?', mine ? 'It ends for everyone in it.' : 'You won’t see new messages here.', 'Leave', async () => {
+              try {
+                await api(`/conversations/${view.id}/leave`, { method: 'POST' });
+                router.back();
+              } catch (e) {
+                setError(errorMessage(e));
+              }
+            }),
+        },
+      ]);
       return;
     }
     showActionSheet(view.name ?? 'Conversation', undefined, [
-      {
-        label: 'Report…',
-        onPress: () =>
-          showActionSheet(
-            'What happened?',
-            'Your report is private.',
-            REPORT_CATEGORY_KEYS.map((k) => ({
-              label: REPORT_CATEGORIES[k],
-              onPress: () =>
-                ask('Also block them?', 'Blocking ends this conversation for both of you.', [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Report Only', onPress: () => void report(k, false) },
-                  { text: 'Report and Block', style: 'destructive', onPress: () => void report(k, true) },
-                ]),
-            })),
-          ),
-      },
+      ...common,
+      { label: 'Report…', onPress: () => startReport() },
       {
         label: 'Block',
         destructive: true,
         onPress: () =>
           confirm(
             'Block this person?',
-            view.kind === 'FRIEND' ? "The chat ends, you're no longer friends, and they can't reach you here." : "The conversation ends and they'll never be suggested to you again.",
+            view.kind === 'FRIEND'
+              ? "The chat ends, you're no longer friends, and they can't reach you here."
+              : view.kind === 'CIRCLE'
+                ? 'The chat ends and you stop seeing each other in your circles.'
+                : "The conversation ends and they'll never be suggested to you again.",
             'Block',
             async () => {
-            try {
-              await api(view.kind === 'FRIEND' ? `/conversations/${view.id}/block` : `/introductions/${view.introductionId}/block`, { method: 'POST' });
-              router.back();
-            } catch (e) {
-              setError(errorMessage(e));
-            }
-          }),
+              try {
+                await api(view.kind === 'FRIEND' || view.kind === 'CIRCLE' ? `/conversations/${view.id}/block` : `/introductions/${view.introductionId}/block`, { method: 'POST' });
+                router.back();
+              } catch (e) {
+                setError(errorMessage(e));
+              }
+            },
+          ),
       },
     ]);
   }
@@ -298,14 +537,27 @@ export default function Conversation() {
   const live = open && connected && !group;
   const data = rows([...view.messages, ...pending].map((m) => (group ? { ...m, group: true } : m)));
   const header = insets.top + 64;
-  const friend = view.kind === 'FRIEND';
+  // Friend and circle chats (ADR 0036, 0053) work alike: no introduction behind them.
+  const friend = view.kind === 'FRIEND' || view.kind === 'CIRCLE';
   const photo = !open || group ? null : friend ? `/conversations/${view.id}/photo` : `/introductions/${view.introductionId}/photo`;
-  const first = (view.name ?? 'them').split(' ')[0];
+  const first = (view.name ?? 'them').split(' ')[0]!;
   const empty = open && !group && !view.messages.length && !pending.length;
   const waitingFor = (view.name ?? '').replace(' & ', ' or ');
   const hoursLeft = ci?.expiresAt ? Math.max(1, Math.ceil((new Date(ci.expiresAt).getTime() - Date.now()) / 3_600_000)) : 0;
   const canType = view.canSend;
   const hasText = !!text.trim();
+  const picks = selected ? view.messages.filter((m) => selected.has(m.id)) : [];
+  const bottom = keyboard ? space.sm : Math.max(insets.bottom, space.sm) + TAB_BAR;
+
+  const mediaFor = (m: ChatMessage) => {
+    if (!m.media || m.deleted) return undefined;
+    if (m.kind === 'VOICE') {
+      if (m.pending) return <PendingMedia label="Sending voice note…" mine />;
+      return Voice ? <Voice.VoiceNote conversationId={id} m={m} /> : <PendingMedia label="Update the app to play voice notes" mine={m.mine} />;
+    }
+    if (m.pending) return <PendingMedia label={m.kind === 'VIDEO' ? 'Sending video…' : 'Sending photo…'} mine />;
+    return <MediaTile conversationId={id} m={m} onOpen={() => setViewer(m)} />;
+  };
 
   return (
     <View style={{ flex: 1 }}>
@@ -313,6 +565,7 @@ export default function Conversation() {
       <ChatBackdrop />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <FlatList
+          ref={list}
           data={data}
           inverted
           keyExtractor={(r) => r.key}
@@ -320,8 +573,29 @@ export default function Conversation() {
           keyboardShouldPersistTaps="handled"
           onEndReached={() => void loadOlder()}
           onEndReachedThreshold={0.3}
+          onScrollToIndexFailed={() => undefined}
           contentContainerStyle={{ paddingTop: space.md, paddingBottom: header + space.sm, flexGrow: 1 }}
-          renderItem={({ item }) => (item.kind === 'day' ? <DayPill label={item.label} /> : <Bubble m={item.m} first={item.first} last={item.last} fresh={!item.m.mine && !!seen && !seen.has(item.m.id)} />)}
+          renderItem={({ item }) =>
+            item.kind === 'day' ? (
+              <DayPill label={item.label} />
+            ) : SYSTEM.has(item.m.kind) ? (
+              <SystemLine m={item.m} name={group ? null : first} />
+            ) : (
+              <Bubble
+                m={item.m}
+                first={item.first}
+                last={item.last}
+                fresh={!item.m.mine && !!seen && !seen.has(item.m.id)}
+                media={mediaFor(item.m)}
+                selecting={!!selected}
+                selected={!!selected?.has(item.m.id)}
+                onToggle={() => toggle(item.m.id)}
+                onLongPress={() => setMenu(item.m)}
+                onReply={open && canType ? () => { setReplyTo(item.m); input.current?.focus(); } : undefined}
+                onQuote={(mid) => jumpTo(mid, data)}
+              />
+            )
+          }
           ListFooterComponent={
             <View style={{ gap: space.md, paddingHorizontal: space.lg, paddingBottom: space.md }}>
               {empty ? (
@@ -335,8 +609,10 @@ export default function Conversation() {
             <View style={{ gap: space.sm, paddingTop: space.sm }}>
               {live && theyTyping ? <TypingBubble /> : null}
               {error ? <Banner message={error} /> : null}
+              {voice.error ? <Banner message={voice.error} /> : null}
               {notice ? <Banner message={notice} tone="green" /> : null}
               {!open ? <Notice icon="info" text={view.stateMessage ?? 'This conversation has ended.'} /> : null}
+              {open && view.disappearSeconds ? <Notice icon="timer" text={`Messages disappear after ${DISAPPEAR_LABELS[view.disappearSeconds as 86_400]?.toLowerCase() ?? 'a while'}.`} /> : null}
               {open && ci?.waiting ? (
                 <Notice icon="clock" text={ci.mine ? `Waiting for ${waitingFor} to say yes. It closes in ${hoursLeft}h if nobody does.` : 'Waiting to open.'} />
               ) : null}
@@ -344,43 +620,86 @@ export default function Conversation() {
           }
         />
 
-        {canType ? (
-          <View style={{ paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: keyboard ? space.sm : Math.max(insets.bottom, space.sm) + TAB_BAR }}>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'flex-end',
-                gap: space.sm,
-                padding: 5,
-                paddingLeft: space.lg,
-                minHeight: 52,
-                borderRadius: 26,
-                borderCurve: 'continuous',
-                backgroundColor: c.surface,
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: c.separator,
-                shadowColor: '#000',
-                shadowOpacity: 0.08,
-                shadowRadius: 16,
-                shadowOffset: { width: 0, height: 6 },
-                elevation: 4,
-              }}
-            >
-              <TextInput
-                value={text}
-                onChangeText={changeText}
-                onBlur={stopTyping}
-                placeholder={group ? 'Message everyone' : `Message ${first}`}
-                placeholderTextColor={c.placeholder}
-                selectionColor={c.tint}
-                multiline
-                maxLength={MAX_MESSAGE_LENGTH}
-                accessibilityLabel="Message"
-                style={[typeRamp.body, { flex: 1, maxHeight: 130, color: c.label, paddingTop: Platform.OS === 'ios' ? 11 : 8, paddingBottom: Platform.OS === 'ios' ? 11 : 8 }]}
-              />
-              <SendButton on={hasText} onPress={() => void send()} />
+        {selected ? (
+          <SelectionBar
+            count={picks.length}
+            bottom={bottom}
+            canStar={picks.length > 0 && picks.every((m) => SENDABLE.has(m.kind) && !m.deleted)}
+            allStarred={picks.length > 0 && picks.every((m) => m.starred)}
+            onStar={() => {
+              star(picks.map((m) => m.id), !picks.every((m) => m.starred));
+              setSelected(null);
+            }}
+            onDelete={() => picks.length && remove(picks)}
+          />
+        ) : canType ? (
+          <View style={{ paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: bottom }}>
+            {replyTo ? <ReplyBar m={replyTo} name={first} onClose={() => setReplyTo(null)} /> : null}
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
+              {!voice.recording ? (
+                <Pressable
+                  onPress={attach}
+                  accessibilityRole="button"
+                  accessibilityLabel="Send a photo or video"
+                  hitSlop={6}
+                  style={({ pressed }) => ({ width: 42, height: 52, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+                >
+                  <Icon name="plus" size={24} color={c.label} weight="semibold" />
+                </Pressable>
+              ) : null}
+              <View
+                style={{
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'flex-end',
+                  gap: space.sm,
+                  padding: 5,
+                  paddingLeft: space.lg,
+                  minHeight: 52,
+                  borderRadius: 26,
+                  borderCurve: 'continuous',
+                  backgroundColor: c.surface,
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: c.separator,
+                }}
+              >
+                {voice.recording && Voice ? (
+                  <Voice.RecordingBar durationMs={voice.durationMs} onCancel={() => void voice.stop(false)} onSend={() => void voice.stop(true)} />
+                ) : (
+                  <>
+                    <TextInput
+                      ref={input}
+                      value={text}
+                      onChangeText={changeText}
+                      onBlur={stopTyping}
+                      placeholder={group ? 'Message everyone' : `Message ${first}`}
+                      placeholderTextColor={c.placeholder}
+                      selectionColor={c.tint}
+                      multiline
+                      maxLength={MAX_MESSAGE_LENGTH}
+                      accessibilityLabel="Message"
+                      style={[typeRamp.body, { flex: 1, maxHeight: 130, color: c.label, paddingTop: Platform.OS === 'ios' ? 11 : 8, paddingBottom: Platform.OS === 'ios' ? 11 : 8 }]}
+                    />
+                    {hasText || IS_WEB || !Voice ? (
+                      <SendButton on={hasText} onPress={() => void send()} />
+                    ) : (
+                      <Pressable
+                        onPress={() => void voice.start()}
+                        accessibilityRole="button"
+                        accessibilityLabel="Record a voice note"
+                        hitSlop={6}
+                        style={({ pressed }) => ({ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? c.fill : 'transparent' })}
+                      >
+                        <Icon name="mic" size={20} color={c.label} />
+                      </Pressable>
+                    )}
+                  </>
+                )}
+              </View>
             </View>
           </View>
+        ) : open && view.messagingConsented && view.needsVerification ? (
+          <VerifyCard first={first} bottom={Math.max(insets.bottom, space.sm) + TAB_BAR} />
         ) : open && !view.messagingConsented ? (
           <ConsentCard busy={busy === 'agree'} onAgree={() => void agree()} bottom={Math.max(insets.bottom, space.sm) + TAB_BAR} />
         ) : (
@@ -388,59 +707,163 @@ export default function Conversation() {
         )}
       </KeyboardAvoidingView>
 
-      {/* Header: back, their photo with a live dot, name and status, menu. */}
+      {/* Header: back, their photo with a live dot, name and status, menu. In select mode, the count. */}
       <Glass style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top, borderRadius: 0 }}>
-        <View style={{ height: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, gap: space.md }}>
-          <RoundButton icon="back" label="Back" onPress={() => router.back()} />
-          <Pressable
-            onPress={() => {
-              haptic.tap();
-              if (friend && view.friendId) router.push({ pathname: '/friend/[id]', params: { id: view.friendId } });
-              else if (view.introductionId) router.push({ pathname: '/match/[id]', params: { id: view.introductionId, name: view.name ?? '' } });
-            }}
-            disabled={!open || group}
-            accessibilityRole="button"
-            accessibilityLabel={`See ${view.name ?? 'their'} profile`}
-            style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}
-          >
-          <View>
-            {group ? (
-              <View style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tintedFill }}>
-                <Icon name="people" size={18} color={c.tint} />
-              </View>
-            ) : (
-              <PersonPhoto path={photo} style={{ width: 42, height: 42, borderRadius: 21 }} />
-            )}
-            {live && theyOnline ? <View style={{ position: 'absolute', right: -1, bottom: -1, width: 14, height: 14, borderRadius: 7, backgroundColor: c.green, borderWidth: 2.5, borderColor: c.surface }} /> : null}
-          </View>
-          <View style={{ flex: 1, gap: 1 }}>
-            <Text variant="headline" weight="800" numberOfLines={1}>
-              {view.name ?? 'Conversation'}
+        {selected ? (
+          <View style={{ height: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, gap: space.md }}>
+            <RoundButton icon="close" label="Done selecting" onPress={() => setSelected(null)} />
+            <Text variant="headline" weight="800" style={{ flex: 1 }}>
+              {picks.length ? `${picks.length} selected` : 'Select messages'}
             </Text>
-            <Animated.View key={live && theyTyping ? 'typing' : live && theyOnline ? 'online' : 'private'} entering={FadeIn.duration(180)}>
-              {live && theyTyping ? (
-                <HeaderTyping />
-              ) : live && theyOnline ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                  <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.green }} />
-                  <Text variant="caption1" weight="700" style={{ color: c.green }}>
-                    Online
-                  </Text>
-                </View>
-              ) : (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Icon name={group ? 'people' : 'lock'} size={10} color={c.tertiaryLabel} />
-                  <Text variant="caption1" weight="600" color="tertiaryLabel" numberOfLines={1}>
-                    {group ? (ci?.waiting ? 'Check-in · waiting for a yes' : `Check-in · ${['You', ...(ci?.people ?? [])].join(', ')}`) : 'Private chat'}
-                  </Text>
-                </View>
-              )}
-            </Animated.View>
           </View>
-          </Pressable>
-          <RoundButton icon="more" label={group ? 'Leave check-in' : 'Report or block'} onPress={openMenu} />
-        </View>
+        ) : (
+          <View style={{ height: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, gap: space.md }}>
+            <RoundButton icon="back" label="Back" onPress={() => router.back()} />
+            <Pressable
+              onPress={() => {
+                haptic.tap();
+                if (view.kind === 'FRIEND' && view.friendId) router.push({ pathname: '/friend/[id]', params: { id: view.friendId } });
+                else if (view.kind === 'CIRCLE' && view.memberId && personById(view.memberId)) router.push({ pathname: '/person/[id]', params: { id: view.memberId, from: 'circle' } });
+                else if (view.introductionId) router.push({ pathname: '/match/[id]', params: { id: view.introductionId, name: view.name ?? '' } });
+              }}
+              disabled={!open || group}
+              accessibilityRole="button"
+              accessibilityLabel={`See ${view.name ?? 'their'} profile`}
+              style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}
+            >
+              <View>
+                {group ? (
+                  <View style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tintedFill }}>
+                    <Icon name="people" size={18} color={c.tint} />
+                  </View>
+                ) : (
+                  <PersonPhoto path={photo} style={{ width: 42, height: 42, borderRadius: 21 }} />
+                )}
+                {live && theyOnline ? <View style={{ position: 'absolute', right: -1, bottom: -1, width: 14, height: 14, borderRadius: 7, backgroundColor: c.green, borderWidth: 2.5, borderColor: c.surface }} /> : null}
+              </View>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text variant="headline" weight="800" numberOfLines={1}>
+                  {view.name ?? 'Conversation'}
+                </Text>
+                <Animated.View key={live && theyTyping ? 'typing' : live && theyOnline ? 'online' : 'private'} entering={FadeIn.duration(180)}>
+                  {live && theyTyping ? (
+                    <HeaderTyping />
+                  ) : live && theyOnline ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.green }} />
+                      <Text variant="caption1" weight="700" style={{ color: c.green }}>
+                        Online
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Icon name={group ? 'people' : view.disappearSeconds ? 'timer' : 'lock'} size={10} color={c.tertiaryLabel} />
+                      <Text variant="caption1" weight="600" color="tertiaryLabel" numberOfLines={1}>
+                        {group ? (ci?.waiting ? 'Check-in · waiting for a yes' : `Check-in · ${['You', ...(ci?.people ?? [])].join(', ')}`) : view.disappearSeconds ? 'Disappearing messages on' : 'Private chat'}
+                      </Text>
+                    </View>
+                  )}
+                </Animated.View>
+              </View>
+            </Pressable>
+            <RoundButton icon="more" label="Chat options" onPress={openMenu} />
+          </View>
+        )}
       </Glass>
+
+      {menu ? (
+        <MessageMenu
+          m={menu}
+          onReact={open && SENDABLE.has(menu.kind) ? (e) => react(menu, e) : null}
+          actions={menuActions(menu)}
+          onClose={() => setMenu(null)}
+        />
+      ) : null}
+      {viewer ? (
+        <MediaViewer
+          conversationId={id}
+          m={viewer}
+          from={viewer.mine ? 'You' : (viewer.senderName ?? first)}
+          onClose={() => {
+            setViewer(null);
+            void load();
+          }}
+          onReport={open && !group ? () => startReport(viewer.id) : undefined}
+        />
+      ) : null}
+      {picked ? (
+        <SendPreview
+          item={picked}
+          name={group ? 'everyone' : first}
+          lockedViewOnce={view.kind === 'MATCH'}
+          onCancel={() => setPicked(null)}
+          onSend={(once) => void sendFile(picked, once)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function PendingMedia({ label, mine }: { label: string; mine: boolean }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
+      <Icon name="clock" size={14} color={mine ? c.background : c.secondaryLabel} />
+      <Text variant="subheadline" weight="600" style={{ color: mine ? c.background : c.label }}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** Above the composer while replying: who and what you're answering. */
+function ReplyBar({ m, name, onClose }: { m: MessageView; name: string; onClose: () => void }) {
+  const c = useColors();
+  const icon = kindIcon(m.kind);
+  return (
+    <Animated.View
+      entering={FadeInDown.duration(180)}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.sm, marginLeft: 50, paddingVertical: 8, paddingHorizontal: space.md, borderRadius: 16, borderLeftWidth: 3, borderLeftColor: c.tint, backgroundColor: c.surface }}
+    >
+      <View style={{ flex: 1 }}>
+        <Text variant="caption1" weight="700" color="tint">
+          Replying to {m.mine ? 'yourself' : (m.senderName ?? name)}
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          {icon ? <Icon name={icon} size={11} color={c.secondaryLabel} /> : null}
+          <Text variant="footnote" color="secondaryLabel" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {describe(m)}
+          </Text>
+        </View>
+      </View>
+      <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel reply">
+        <Icon name="close" size={14} color={c.secondaryLabel} />
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+/** Select mode: star or delete what's picked. */
+function SelectionBar({ count, bottom, canStar, allStarred, onStar, onDelete }: { count: number; bottom: number; canStar: boolean; allStarred: boolean; onStar: () => void; onDelete: () => void }) {
+  const c = useColors();
+  const item = (icon: IconName, label: string, onPress: () => void, enabled: boolean, tone?: string) => (
+    <Pressable
+      onPress={onPress}
+      disabled={!enabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 3, paddingVertical: space.sm, opacity: !enabled ? 0.35 : pressed ? 0.6 : 1 })}
+    >
+      <Icon name={icon} size={20} color={tone ?? c.label} />
+      <Text variant="caption2" weight="600" style={{ color: tone ?? c.label }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ flexDirection: 'row', paddingTop: space.sm, paddingBottom: bottom, paddingHorizontal: space.xl, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator, backgroundColor: c.surface }}>
+      {item(allStarred ? 'starOutline' : 'star', allStarred ? 'Unstar' : 'Star', onStar, canStar)}
+      {item('trash', count > 1 ? `Delete ${count}` : 'Delete', onDelete, count > 0, c.tint)}
     </View>
   );
 }
@@ -470,12 +893,11 @@ function SendButton({ on, onPress }: { on: boolean; onPress: () => void }) {
   useEffect(() => {
     s.set(withSpring(on ? 1 : 0, { damping: 14, stiffness: 260 }));
   }, [on, s]);
-  const style = useAnimatedStyle(() => ({ opacity: 0.35 + s.get() * 0.65, transform: [{ scale: 0.82 + s.get() * 0.18 }, { rotate: `${(1 - s.get()) * -30}deg` }] }));
+  const style = useAnimatedStyle(() => ({ opacity: 0.35 + s.get() * 0.65, transform: [{ scale: 0.82 + s.get() * 0.18 }] }));
   return (
     <Pressable onPress={onPress} disabled={!on} accessibilityRole="button" accessibilityLabel="Send" hitSlop={6}>
-      <Animated.View style={[{ width: 42, height: 42, borderRadius: 21, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, style]}>
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: c.label }]} />
-        <Icon name="send" size={17} color={c.background} weight="bold" />
+      <Animated.View style={[{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint }, style]}>
+        <Icon name="send" size={17} color="#FFFFFF" weight="bold" />
       </Animated.View>
     </Pressable>
   );
@@ -527,7 +949,7 @@ function Hello({ name, photo, canType, onPick, friend = false }: { name: string;
   );
 }
 
-function Notice({ icon, text }: { icon: 'lock' | 'info' | 'clock'; text: string }) {
+function Notice({ icon, text }: { icon: 'lock' | 'info' | 'clock' | 'timer'; text: string }) {
   const c = useColors();
   return (
     <View style={{ alignSelf: 'center', maxWidth: '88%', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 32, paddingVertical: 7, borderRadius: 16, backgroundColor: c.fill }}>
@@ -539,17 +961,46 @@ function Notice({ icon, text }: { icon: 'lock' | 'info' | 'clock'; text: string 
   );
 }
 
+/** ADR 0046: a match chat needs a verified ID before you can send. Reading still works. */
+function VerifyCard({ first, bottom }: { first: string; bottom: number }) {
+  const c = useColors();
+  return (
+    <Animated.View
+      entering={FadeInDown.duration(320)}
+      style={{ marginHorizontal: space.sm, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: bottom, borderTopLeftRadius: 30, borderTopRightRadius: 30, borderCurve: 'continuous', backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderBottomWidth: 0, borderColor: c.separator, gap: space.md }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+        <Icon name="shield" size={22} color={c.tint} />
+        <View style={{ flex: 1 }}>
+          <Text variant="headline" weight="800">Verify your ID to chat</Text>
+          <Text variant="footnote" color="secondaryLabel">Everyone here is verified before they can message, {first} too.</Text>
+        </View>
+      </View>
+      <Pressable
+        onPress={() => {
+          haptic.tap();
+          router.push('/verify');
+        }}
+        accessibilityRole="button"
+        style={({ pressed }) => ({ height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', backgroundColor: c.label, opacity: pressed ? 0.85 : 1 })}
+      >
+        <Text variant="headline" weight="700" style={{ color: c.background }}>Verify my ID</Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 /**
- * The one-time messaging consent (ADR 0010), docked where the composer goes so it never sits
+ * The one-time messaging consent (ADR 0010, 0052), docked where the composer goes so it never sits
  * under the tab bar. Flat: four short facts and one button.
  */
 function ConsentCard({ busy, onAgree, bottom }: { busy: boolean; onAgree: () => void; bottom: number }) {
   const c = useColors();
   const facts: { icon: IconName; title: string; body: string }[] = [
-    { icon: 'lock', title: 'Just the two of you', body: 'Text only. Nobody else can read it.' },
-    { icon: 'eye', title: 'Seen only by each other', body: 'Online, typing and read, while the app is open.' },
-    { icon: 'shield', title: 'Encrypted when stored', body: 'Not end-to-end. Our safety team reads a chat only if one of you reports it.' },
-    { icon: 'clock', title: 'Gone after 90 days', body: 'Once either of you ends the chat or leaves.' },
+    { icon: 'lock', title: 'Just the people in it', body: 'Nobody else can read it.' },
+    { icon: 'viewOnce', title: 'Photos open once', body: 'Screenshots are blocked on them, and announced in the chat.' },
+    { icon: 'shield', title: 'Encrypted when stored', body: 'Not end-to-end. Our safety team sees a chat only if someone reports it.' },
+    { icon: 'clock', title: 'Gone after 90 days', body: 'Once the chat ends or you leave.' },
   ];
   return (
     <Animated.View

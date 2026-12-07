@@ -35,6 +35,7 @@ import {
 import { InvitationsService } from './invitations.service';
 import { NominationsService } from './nominations.service';
 import { Pausable } from '../operations/pauses.service';
+import { SendsEmail } from '../common/throttle';
 
 @ApiTags('nominations')
 @Roles('MATCHMAKER')
@@ -100,6 +101,7 @@ export class InvitationsController {
   }
 
   @Post('accept/code')
+  @SendsEmail()
   @HttpCode(HttpStatus.ACCEPTED)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({

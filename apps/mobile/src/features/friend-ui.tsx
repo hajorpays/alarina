@@ -1,4 +1,3 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { FriendView } from '@alarina/shared';
 import { radius, space } from '@/theme/tokens';
@@ -23,7 +22,7 @@ export const howLabel = (f: FriendView) => {
 
 /** A friend's face when you may see it, else their initial on their colour. */
 export function FriendAvatar({ f, size = 56, ring }: { f: FriendView; size?: number; ring?: string }) {
-  const [a, b] = paletteFor(f.userId);
+  const [a] = paletteFor(f.userId);
   const inner = ring ? size - 6 : size;
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', borderWidth: ring ? 2.5 : 0, borderColor: ring }}>
@@ -31,7 +30,7 @@ export function FriendAvatar({ f, size = 56, ring }: { f: FriendView; size?: num
         <PersonPhoto userId={f.userId} style={{ width: inner, height: inner, borderRadius: inner / 2 }} />
       ) : (
         <View style={{ width: inner, height: inner, borderRadius: inner / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-          <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: a }]} />
           <Text weight="800" style={{ color: '#FFFFFF', fontSize: inner * 0.42, lineHeight: inner * 0.5 }}>
             {f.name.trim().charAt(0).toUpperCase() || '·'}
           </Text>

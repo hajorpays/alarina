@@ -58,7 +58,7 @@ export function RemoveSheet({
                 overflow: 'hidden',
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: '#E0457B',
+                backgroundColor: '#F2454B',
               }}
             >
               <Text weight="800" style={{ color: '#FFFFFF', fontSize: 20 }}>

@@ -1,22 +1,23 @@
 import { TourTarget } from '@/features/tour';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { CIRCLE_OPENS_AT, VISIBILITY_LABELS, VOUCH_LABELS, type FriendRequestView, type FriendSettings, type FriendView, type JoinRequestView, type MembershipView, type MyCircleView, type OwnedCircleSummary, type OwnerMemberView } from '@alarina/shared';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Pressable, type ScrollView, View } from 'react-native';
+import { CIRCLE_OPENS_AT, VISIBILITY_LABELS, VOUCH_LABELS, type FriendRequestView, type FriendSettings, type FriendView, type IncomingPassOffer, type JoinRequestView, type MembershipView, type MyCircleView, type OwnedCircleSummary, type OwnerMemberView } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { useLoad } from '@/lib/use-load';
 import { radius, rounded, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { showActionSheet } from '@/ui/action-sheet';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Icon, type IconName } from '@/ui/icon';
 import { Glass, GlassButton, MODELS, PersonPhoto, TabHeader } from '@/ui/kit';
 import { Banner, Button, EmptyState, haptic, Loading, Text } from '@/ui/primitives';
-import { CircleCover, CoverChip, QuietButton, RequestCard, Segmented } from '@/features/circle-ui';
+import { CircleCover, QuietButton, RequestCard, Segmented } from '@/features/circle-ui';
 import { FriendGrid, FriendRequests } from '@/features/friends-list';
 import { Heading, InboxButton, JoinedCard, WaitingRow } from '@/features/joined-circles';
-import { getActiveCircle, minePath, setActiveCircle } from '@/features/active-circle';
+import { getActiveCircle, minePath, setActiveCircle, useActiveCircle } from '@/features/active-circle';
 import { CircleSwitcher } from '@/features/circle-switcher';
 import { CircleTools, MemberRail } from '@/features/circle-tools';
 import { shareCircleLink } from '@/features/circle-link';
@@ -36,21 +37,35 @@ type Run = (key: string, fn: () => Promise<unknown>) => Promise<void>;
  */
 export default function Circles() {
   const c = useColors();
+  const scroll = useRef<ScrollView>(null);
   const { data, error, setError, refreshing, refresh, reload } = useLoad(async () => {
-    const [owned, memberships, network, requests, settings] = await Promise.all([
+    const [owned, memberships, network, requests, settings, passOffers] = await Promise.all([
       api<OwnedCircleSummary[]>('/circles/owned'),
       api<MembershipView[]>('/circles/memberships'),
       api<FriendView[]>('/circles/friends'),
       api<FriendRequestView[]>('/friends/requests'),
       api<FriendSettings>('/friends/settings'),
+      api<IncomingPassOffer[]>('/circles/pass-offers'),
     ]);
     // The circle you were looking at, if it's still yours; else your first.
     const pick = owned.find((o) => o.id === getActiveCircle())?.id ?? owned[0]?.id ?? null;
     setActiveCircle(pick);
     const mine = pick ? (await api<{ circle: MyCircleView | null }>(minePath('', pick))).circle : null;
-    return { owned, mine, memberships, network, requests, settings };
+    return { owned, mine, memberships, network, requests, settings, passOffers };
   });
   const [tab, setTab] = useState<Tab | null>(null);
+  // Opened from elsewhere (e.g. a circle card on Discover): go to that tab, once per request.
+  const { tab: askedTab, at } = useLocalSearchParams<{ tab?: Tab; at?: string }>();
+  const [handled, setHandled] = useState<string>();
+  if (askedTab && at && at !== handled) {
+    setHandled(at);
+    setTab(askedTab);
+  }
+  // The circle chosen elsewhere differs from the one shown: load it.
+  const active = useActiveCircle();
+  useEffect(() => {
+    if (data && active && data.mine?.circle.id !== active && data.owned.some((o) => o.id === active)) void reload();
+  }, [active, data, reload]);
   const [busy, setBusy] = useState<string>();
 
   const run: Run = async (key, fn) => {
@@ -77,15 +92,15 @@ export default function Circles() {
   const current: Tab = tab ?? (waitingOnYou ? 'mine' : joined.length ? 'joined' : 'friends');
 
   return (
-    <RefreshScroll onRefresh={refresh} refreshing={refreshing}
+    <RefreshScroll ref={scroll} onRefresh={refresh} refreshing={refreshing}
       style={{ flex: 1, backgroundColor: c.background }}
       contentContainerStyle={{ paddingBottom: 130 }}
       stickyHeaderIndices={[1]}
     >
-      <TourTarget id="circles.header">
+      <TourTarget id="circles.header" scroll={scroll}>
       <TabHeader title="Circles" subtitle="Singles Circles, through people you know" trailing={
           <View style={{ flexDirection: 'row', gap: space.sm }}>
-            <InboxButton count={offers.length} />
+            <InboxButton count={offers.length + (data?.passOffers.length ?? 0)} />
             <GlassButton icon="search" label="Find a circle" onPress={() => router.push('/circle/find')} />
           </View>
         } />
@@ -223,7 +238,7 @@ function AddFriends() {
       accessibilityLabel="Add friends"
       style={({ pressed }) => ({ marginHorizontal: space.lg, marginBottom: space.sm, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', transform: [{ scale: pressed ? 0.98 : 1 }] })}
     >
-      <LinearGradient colors={['#FF8A6B', '#F2454B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', inset: 0 }} />
+      <View style={{ position: 'absolute', inset: 0, backgroundColor: '#F2454B' }} />
       <View style={{ position: 'absolute', right: -36, top: -36, width: 130, height: 130, borderRadius: 65, borderWidth: 16, borderColor: 'rgba(255,255,255,0.18)' }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg }}>
         <Icon name="personAdd" size={25} color="#FFFFFF" />
@@ -254,7 +269,7 @@ function ExploreBanner() {
       accessibilityLabel="Explore all circles"
       style={({ pressed }) => ({ marginHorizontal: space.lg, marginTop: space.xl, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', transform: [{ scale: pressed ? 0.98 : 1 }] })}
     >
-      <LinearGradient colors={['#2A2A33', '#111114']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', inset: 0 }} />
+      <View style={{ position: 'absolute', inset: 0, backgroundColor: '#1C1C1E' }} />
       <View style={{ position: 'absolute', right: -40, top: -50, width: 170, height: 170, borderRadius: 85, borderWidth: 20, borderColor: 'rgba(242,69,75,0.55)' }} />
       <View style={{ position: 'absolute', right: 40, bottom: -70, width: 140, height: 140, borderRadius: 70, borderWidth: 16, borderColor: 'rgba(255,255,255,0.12)' }} />
       <View style={{ padding: space.lg, gap: space.md }}>
@@ -281,19 +296,13 @@ function ExploreBanner() {
 /* ───────────────────────── Mine ───────────────────────── */
 
 /**
- * Mine, as a short dashboard: your circle, who's waiting on you (only when someone is), one row of
- * actions, and a slim "Match two members". The circle's own page holds everything else.
+ * Mine, as a short dashboard: your circle, its main actions, who's waiting on you (only when
+ * someone is) and more ways to help. The circle's own page holds everything else.
  */
 function Mine({ circle, owned, active, busy, run, onPick }: { circle: MyCircleView | null; owned: OwnedCircleSummary[]; active: string | null; busy?: string; run: Run; onPick: (id: string) => void }) {
-  if (!circle) {
-    return (
-      <View style={{ gap: space.lg }}>
-        <StartCircle />
-        <MatchBanner />
-        <ActionRow actions={[ACTIONS.ask]} />
-      </View>
-    );
-  }
+  // No circle yet: matching two members and asking around both need people in a circle you run,
+  // so only the way to start one is shown.
+  if (!circle) return <StartCircle />;
   return (
     <View style={{ gap: space.lg }}>
       <CircleSwitcher circles={owned} active={active} onPick={onPick} />
@@ -302,8 +311,8 @@ function Mine({ circle, owned, active, busy, run, onPick }: { circle: MyCircleVi
       <Waiting circle={circle} busy={busy} run={run} />
       <MemberRail circle={circle} onOpen={() => router.push('/circle/members')} />
       <View style={{ gap: space.sm }}>
-        <Text variant="footnote" weight="700" color="secondaryLabel" style={{ marginHorizontal: space.xl, letterSpacing: 0.4 }}>
-          MORE WAYS TO HELP
+        <Text weight="700" style={{ marginHorizontal: space.xl, fontSize: 20, fontFamily: rounded }}>
+          Matchmaking
         </Text>
         <CircleTools circle={circle} />
       </View>
@@ -363,45 +372,10 @@ function MainActions({ circle }: { circle: MyCircleView }) {
   );
 }
 
-const ACTIONS = {
-  pass: { icon: 'ticket', label: 'Give pass', colors: ['#FF8A6B', '#F2454B'], go: () => router.push({ pathname: '/circle/pick', params: { action: 'pass' } }) },
-  spotlight: { icon: 'sparkles', label: 'Spotlight', colors: ['#9B7BFF', '#5B4BDB'], go: () => router.push({ pathname: '/circle/pick', params: { action: 'spotlight' } }) },
-  ask: { icon: 'arrows', label: 'Ask around', colors: ['#3CCFB0', '#14907F'], go: () => router.push('/refer') },
-} as const satisfies Record<string, { icon: IconName; label: string; colors: readonly [string, string]; go: () => void }>;
-
-/** One row of small round actions. */
-function ActionRow({ actions }: { actions: (typeof ACTIONS)[keyof typeof ACTIONS][] }) {
-  const c = useColors();
-  return (
-    <View style={{ flexDirection: 'row', justifyContent: actions.length > 1 ? 'space-between' : 'flex-start', marginHorizontal: space.xl }}>
-      {actions.map((a) => (
-        <Pressable
-          key={a.label}
-          onPress={() => {
-            haptic.tap();
-            a.go();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={a.label}
-          style={({ pressed }) => ({ alignItems: 'center', gap: 6, width: 72, transform: [{ scale: pressed ? 0.92 : 1 }] })}
-        >
-          <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2 }}>
-            <Icon name={a.icon} size={21} color={c.label} />
-          </View>
-          <Text variant="caption1" weight="700" numberOfLines={1}>
-            {a.label}
-          </Text>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
 /** Your circle in one compact card; tap to manage it. */
 function CircleSummary({ circle }: { circle: MyCircleView }) {
   const title = circle.circle.name ?? 'My Singles Circle';
   const faces = circle.members.filter((m) => m.photoCount > 0).map((m) => m.userId);
-  const shown = circle.members.filter((m) => m.ready && m.shown).length;
   const passes = circle.members.filter((m) => m.pass).length;
   return (
     <Pressable
@@ -410,48 +384,39 @@ function CircleSummary({ circle }: { circle: MyCircleView }) {
         router.push('/circle/mine');
       }}
       accessibilityRole="button"
-      accessibilityLabel={`Manage ${title}`}
+      accessibilityLabel={`Edit ${title}`}
+      accessibilityHint="Name, cover, who can see it and members"
       style={({ pressed }) => ({ marginHorizontal: space.lg, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', transform: [{ scale: pressed ? 0.985 : 1 }] })}
     >
       <CircleCover id={circle.circle.id} cover={circle.circle.cover} faces={faces} faceSize={44} style={{ height: 168 }} />
       <LinearGradient colors={['transparent', 'rgba(0,0,0,0.6)']} locations={[0.3, 1]} style={{ position: 'absolute', inset: 0 }} pointerEvents="none" />
-      <View style={{ position: 'absolute', top: space.md, left: space.md }}>
-        <CoverChip icon={circle.circle.visibility === 'PUBLIC' ? 'globe' : circle.circle.visibility === 'FRIENDS' ? 'people' : 'lock'} label={VISIBILITY_LABELS[circle.circle.visibility]} />
-      </View>
-      <View style={{ position: 'absolute', top: space.md, right: space.md, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(18,18,22,0.45)' }}>
-        <Icon name="gear" size={14} color="#FFFFFF" />
+      <View style={{ position: 'absolute', top: space.md, right: space.md, height: 34, paddingHorizontal: 13, borderRadius: 17, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFFFF' }}>
+        <Icon name="pencil" size={13} color="#111114" />
+        <Text variant="footnote" weight="800" style={{ color: '#111114' }}>
+          Edit circle
+        </Text>
       </View>
       <View style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: space.md, gap: 4 }}>
-        <Text weight="800" numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 22, fontFamily: rounded }}>
-          {title}
-        </Text>
-        <View style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
-          <StatChip value={circle.members.length} label={circle.members.length === 1 ? 'member' : 'members'} />
-          <StatChip value={shown} label="shown" />
-          {passes ? <StatChip value={passes} label="on a pass" /> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text weight="800" numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 22, fontFamily: rounded, flexShrink: 1 }}>
+            {title}
+          </Text>
+          <Icon name="chevron" size={14} color="#FFFFFF" />
+        </View>
+        {/* Plain text, not chips: facts about the circle, so nothing here looks tappable but the card. */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Icon name={circle.circle.visibility === 'PUBLIC' ? 'globe' : circle.circle.visibility === 'FRIENDS' ? 'people' : 'lock'} size={12} color="rgba(255,255,255,0.85)" />
+          <Text variant="subheadline" weight="600" numberOfLines={1} style={{ color: 'rgba(255,255,255,0.85)', flexShrink: 1 }}>
+            {[VISIBILITY_LABELS[circle.circle.visibility], `${circle.members.length} ${circle.members.length === 1 ? 'member' : 'members'}`, passes ? `${passes} on a pass` : null].filter(Boolean).join(' · ')}
+          </Text>
         </View>
       </View>
     </Pressable>
   );
 }
 
-function StatChip({ value, label }: { value: number; label: string }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingHorizontal: 11, borderRadius: 14, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.35)' }}>
-      <Text variant="footnote" weight="800" style={{ color: '#FFFFFF', lineHeight: 16, includeFontPadding: false }}>
-        {value}
-      </Text>
-      <Text variant="caption1" weight="600" style={{ color: 'rgba(255,255,255,0.85)', lineHeight: 16, includeFontPadding: false }}>
-        {label}
-      </Text>
-    </View>
-  );
-}
-
 /** Everyone waiting on you, in one list: the first two, then "See all". Hidden when empty. */
 function Waiting({ circle, busy, run }: { circle: MyCircleView; busy?: string; run: Run }) {
-  const c = useColors();
-  const [all, setAll] = useState(false);
   const decide = (memberId: string, body: object) => run(memberId, () => api(`/circles/mine/requests/${memberId}`, { method: 'POST', body }));
   const accept = (r: JoinRequestView) =>
     !r.broughtBy && r.relation === 'NOT_MET'
@@ -462,8 +427,10 @@ function Waiting({ circle, busy, run }: { circle: MyCircleView; busy?: string; r
       { label: VOUCH_LABELS.KNOWN_PERSONALLY, onPress: () => void decide(memberId, { decision: 'APPROVE', vouch: 'KNOWN_PERSONALLY' }) },
       { label: VOUCH_LABELS.THROUGH_FRIEND, onPress: () => void decide(memberId, { decision: 'APPROVE', vouch: 'THROUGH_FRIEND' }) },
     ]);
-  const items: ReactNode[] = [
+  const joins: ReactNode[] = [
     ...circle.requests.map((r) => <RequestCard key={`j-${r.memberId}`} r={r} busy={busy === r.memberId} onAccept={() => accept(r)} onDecline={() => void decide(r.memberId, { decision: 'DECLINE' })} />),
+  ];
+  const passes: ReactNode[] = [
     ...circle.members
       .filter((m) => m.passAsked)
       .map((m) => (
@@ -482,21 +449,91 @@ function Waiting({ circle, busy, run }: { circle: MyCircleView; busy?: string; r
       />
     )),
   ];
-  if (!items.length) return null;
+  if (!joins.length && !passes.length) return null;
+  return <WaitingTabs joins={joins} passes={passes} />;
+}
+
+type WaitKind = 'join' | 'pass';
+
+/**
+ * People asking to join and people asking for a pass, told apart by a sliding two-way switch.
+ * The counts sit inside each side as quiet numbers; the badge on "Mine" stays the only badge.
+ */
+function WaitingTabs({ joins, passes }: { joins: ReactNode[]; passes: ReactNode[] }) {
+  const c = useColors();
+  const reduce = useReducedMotion();
+  const [kind, setKind] = useState<WaitKind | null>(null);
+  const [all, setAll] = useState(false);
+  const [width, setWidth] = useState(0);
+  const showing: WaitKind = kind ?? (joins.length ? 'join' : 'pass');
+  const x = useSharedValue(showing === 'join' ? 0 : 1);
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() * ((width - 8) / 2) }] }));
+  const pick = (k: WaitKind) => {
+    if (k === showing) return;
+    haptic.tap();
+    setKind(k);
+    setAll(false);
+    x.set(reduce ? (k === 'join' ? 0 : 1) : withTiming(k === 'join' ? 0 : 1, { duration: 180, easing: Easing.out(Easing.quad) }));
+  };
+  const items = showing === 'join' ? joins : passes;
   const FIRST = 2;
+  const tabs: { key: WaitKind; label: string; icon: IconName; count: number }[] = [
+    { key: 'join', label: 'To join', icon: 'personAdd', count: joins.length },
+    { key: 'pass', label: 'For a pass', icon: 'ticket', count: passes.length },
+  ];
   return (
     <View style={{ gap: space.md }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginHorizontal: space.xl }}>
-        <Text weight="700" style={{ fontSize: 20, fontFamily: rounded }}>
-          Waiting for you
-        </Text>
-        <View style={{ minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint }}>
-          <Text variant="caption1" weight="800" style={{ color: '#FFFFFF' }}>
-            {items.length}
+      <Text weight="700" style={{ fontSize: 20, fontFamily: rounded, marginHorizontal: space.xl }}>
+        Waiting for you
+      </Text>
+      <View
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        style={{ marginHorizontal: space.lg, height: 50, padding: 4, borderRadius: 25, flexDirection: 'row', backgroundColor: c.fill }}
+      >
+        {width ? (
+          <Animated.View
+            style={[
+              { position: 'absolute', top: 4, left: 4, bottom: 4, width: (width - 8) / 2, borderRadius: 21, backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+              slide,
+            ]}
+          />
+        ) : null}
+        {tabs.map((t) => {
+          const on = showing === t.key;
+          return (
+            <Pressable
+              key={t.key}
+              onPress={() => pick(t.key)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`${t.label}, ${t.count}`}
+              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 }}
+            >
+              <Icon name={t.icon} size={13} color={on ? c.tint : c.secondaryLabel} />
+              <Text variant="subheadline" weight={on ? '800' : '600'} style={{ color: on ? c.label : c.secondaryLabel }}>
+                {t.label}
+              </Text>
+              {t.count ? (
+                <View style={{ minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.tintedFill : 'transparent' }}>
+                  <Text variant="caption1" weight="800" style={{ color: on ? c.tint : c.tertiaryLabel }}>
+                    {t.count}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
+      {items.length ? (
+        <View style={{ gap: space.md }}>{all ? items : items.slice(0, FIRST)}</View>
+      ) : (
+        <View style={{ alignItems: 'center', gap: 6, paddingVertical: space.lg }}>
+          <Icon name={showing === 'join' ? 'personAdd' : 'ticket'} size={20} color={c.tertiaryLabel} />
+          <Text variant="subheadline" color="secondaryLabel" align="center">
+            {showing === 'join' ? 'Nobody is asking to join.' : 'Nobody is asking for a pass.'}
           </Text>
         </View>
-      </View>
-      {all ? items : items.slice(0, FIRST)}
+      )}
       {items.length > FIRST ? (
         <Pressable
           onPress={() => {
@@ -504,47 +541,18 @@ function Waiting({ circle, busy, run }: { circle: MyCircleView; busy?: string; r
             setAll((v) => !v);
           }}
           accessibilityRole="button"
-          style={({ pressed }) => ({ alignSelf: 'center', height: 34, paddingHorizontal: 16, borderRadius: 17, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: pressed ? c.surfacePressed : c.surface })}
+          hitSlop={8}
+          style={({ pressed }) => ({ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: pressed ? c.fillStrong : c.fill })}
         >
-          <Text variant="footnote" weight="700" style={{ color: c.tint }}>
+          <Text variant="footnote" weight="700">
             {all ? 'Show less' : `See all ${items.length}`}
           </Text>
           <View style={all ? { transform: [{ rotate: '180deg' }] } : undefined}>
-            <Icon name="chevronDown" size={11} color={c.tint} />
+            <Icon name="chevronDown" size={11} color={c.label} />
           </View>
         </Pressable>
       ) : null}
     </View>
-  );
-}
-
-/** "Match two members", as a slim banner rather than a hero. */
-function MatchBanner() {
-  return (
-    <Pressable
-      onPress={() => {
-        haptic.tap();
-        router.push('/introduce');
-      }}
-      accessibilityRole="button"
-      accessibilityLabel="Match two members. They each say yes before anything is shared."
-      style={({ pressed }) => ({ marginHorizontal: space.lg, borderRadius: radius.card - 4, borderCurve: 'continuous', overflow: 'hidden', transform: [{ scale: pressed ? 0.98 : 1 }] })}
-    >
-      <LinearGradient colors={['#FF7A8A', '#E0457B', '#B02E6A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', inset: 0 }} />
-      <View style={{ position: 'absolute', right: -30, top: -40, width: 120, height: 120, borderRadius: 60, borderWidth: 16, borderColor: 'rgba(255,255,255,0.14)' }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, paddingLeft: space.lg }}>
-        <Icon name="heart" size={21} color="#FFFFFF" />
-        <View style={{ flex: 1 }}>
-          <Text variant="headline" weight="800" style={{ color: '#FFFFFF' }}>
-            Match two members
-          </Text>
-          <Text variant="caption1" weight="600" style={{ color: 'rgba(255,255,255,0.88)' }}>
-            They each say yes first
-          </Text>
-        </View>
-        <Icon name="arrowRight" size={18} color="#FFFFFF" />
-      </View>
-    </Pressable>
   );
 }
 

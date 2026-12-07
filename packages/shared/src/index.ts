@@ -1,6 +1,7 @@
 export * from './roles';
 export * from './phone';
 export * from './email';
+export * from './email-layout';
 export * from './intentions';
 export * from './api';
 export * from './nominations';
@@ -14,6 +15,6 @@ export * from './realtime';
 export * from './analytics';
 export * from './notifications';
 export * from './operations';
-export * from './password';
 export * from './circles';
 export * from './companion';
+export * from './help';

@@ -13,6 +13,8 @@ async function main(): Promise<void> {
   const config = loadConfig();
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config), {
     bufferLogs: true,
+    // Signed webhooks (ADR 0047) are checked against the exact bytes received.
+    rawBody: true,
   });
   configureApp(app, config);
   await app.listen(config.port);

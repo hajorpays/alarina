@@ -328,6 +328,10 @@ export class NotificationsService {
         );
       case 'CIRCLE_UPDATE':
         return true;
+      case 'SUPPORT_REPLY':
+        return (
+          (await this.prisma.helpRequest.count({ where: { id: n.refId, userId: n.userId, status: 'ANSWERED' } })) > 0
+        );
       case 'CHECK_IN_REQUEST':
         return (
           (await this.prisma.checkInInvite.count({

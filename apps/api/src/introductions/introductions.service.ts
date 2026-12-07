@@ -430,6 +430,8 @@ export class IntroductionsService {
         })
       ).map((c) => c.friendKey),
     );
+    // Blocked without an introduction (ADR 0053): a friend or a fellow circle member, whose name you knew.
+    for (const r of rows) if (!r.proposalId) friendKeys.add(pairKey(userId, r.blockedId));
     return rows.map((r) => ({
       id: r.id,
       // A first name only if you were actually introduced (or friends); otherwise you never learned it.

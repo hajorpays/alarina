@@ -13,6 +13,7 @@ import {
   MAX_AGE,
   stateOf,
   type City,
+  type RelationshipStatus,
   type NigerianState,
   type DisclosurePreview,
   type DisclosureSettings,
@@ -24,6 +25,9 @@ import {
   type OnboardingSection,
   type ParticipantView,
   type PoolView,
+  PROFILE_PROMPTS,
+  type ProfilePromptAnswer,
+  type ProfilePromptKey,
 } from '@alarina/shared';
 import { APP_CONFIG, type AppConfig } from '../config/env';
 import { AuditService } from '../audit/audit.service';
@@ -66,7 +70,11 @@ interface TrustFacts {
   verification: VerificationSummary;
   phoneVerified: boolean;
   acceptedRecommendations: number;
+  relationshipStatus: RelationshipStatus | null;
 }
+
+const recommenderOnlyMessage =
+  'Matchmaking on Alárinà is for singles. You can still help your friends find love as a recommender.';
 
 /** Answers activation depends on: they can be changed but never cleared. */
 const REQUIRED_PREFERENCES = [
@@ -134,11 +142,16 @@ export class ParticipantsService {
       this.verification.summary(this.prisma, userId, now),
       this.prisma.user.findUniqueOrThrow({
         where: { id: userId },
-        select: { phoneVerifiedAt: true },
+        select: { phoneVerifiedAt: true, relationshipStatus: true },
       }),
       this.prisma.recommendation.count({ where: { participantId: userId, status: 'ACCEPTED' } }),
     ]);
-    return { verification, phoneVerified: user.phoneVerifiedAt !== null, acceptedRecommendations };
+    return {
+      verification,
+      phoneVerified: user.phoneVerifiedAt !== null,
+      acceptedRecommendations,
+      relationshipStatus: user.relationshipStatus,
+    };
   }
 
   private dec(value: string | null | undefined): string | null {
@@ -263,6 +276,8 @@ export class ParticipantsService {
         intentionConfirmed: Boolean(p?.intention && p.status !== 'WITHDRAWN'),
       }),
       missing: p && p.status !== 'WITHDRAWN' ? this.missingSections(p) : [],
+      relationshipStatus: trust.relationshipStatus,
+      recommenderOnly: trust.relationshipStatus !== null && trust.relationshipStatus !== 'SINGLE',
       matchingDetailsEnabled: this.pairings.length > 0,
       allowedPairings: this.pairings,
       activatedAt: p?.activatedAt?.toISOString() ?? null,
@@ -316,9 +331,44 @@ export class ParticipantsService {
   // ─── Starting, activating, withdrawing ──────────────────────────────────────
 
   /** Creates (or restarts) the caller's own profile in ONBOARDING, with the two consents. */
-  async start(userId: string, requestId?: string): Promise<ParticipantView> {
+  /**
+   * Your relationship status (ADR 0048). Saying you're not single makes the account
+   * recommender-only: if you were taking part in matchmaking, you leave it exactly as with
+   * "Step back" (circles, passes and pending introductions end, and nobody is told why).
+   */
+  async setRelationshipStatus(userId: string, status: RelationshipStatus, requestId?: string): Promise<ParticipantView> {
+    const taken = status !== 'SINGLE';
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { relationshipStatus: status, relationshipStatusAt: new Date() } });
+      // The status itself stays out of the audit log; whether it ends matchmaking is enough.
+      await this.audit.record(
+        { actorType: 'USER', actorUserId: userId, action: 'account.relationship_status_set', targetType: 'user', targetId: userId, metadata: { recommenderOnly: taken }, requestId },
+        tx,
+      );
+    });
+    if (taken) {
+      const p = await this.prisma.participantProfile.findUnique({ where: { userId }, select: { status: true } });
+      if (p && p.status !== 'WITHDRAWN') await this.withdraw(userId, requestId);
+    }
+    return this.view(userId);
+  }
+
+  /** Only singles take part (ADR 0048). Throws for anyone else, or if they haven't said. */
+  private async assertSingle(db: Db, userId: string): Promise<void> {
+    const { relationshipStatus } = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { relationshipStatus: true } });
+    if (relationshipStatus === null) {
+      throw new AppError(HttpStatus.CONFLICT, 'RELATIONSHIP_STATUS_NEEDED', 'Tell us your relationship status first.');
+    }
+    if (relationshipStatus !== 'SINGLE') throw new AppError(HttpStatus.FORBIDDEN, 'RECOMMENDER_ONLY', recommenderOnlyMessage);
+  }
+
+  async start(userId: string, requestId?: string, relationshipStatus?: RelationshipStatus): Promise<ParticipantView> {
+    if (relationshipStatus) {
+      await this.prisma.user.update({ where: { id: userId }, data: { relationshipStatus, relationshipStatusAt: new Date() } });
+    }
     await this.prisma.$transaction(async (tx) => {
       await lockKey(tx, `participant:${userId}`);
+      await this.assertSingle(tx, userId);
       const existing = await tx.participantProfile.findUnique({ where: { userId } });
       for (const type of PARTICIPATION_CONSENTS) {
         await this.consent.grant(tx, userId, type, 'WEB_ONBOARDING', requestId);
@@ -395,6 +445,7 @@ export class ParticipantsService {
     await this.prisma.$transaction(async (tx) => {
       const base = await this.ownProfile(tx, userId);
       if (base.status === 'ACTIVE') return;
+      await this.assertSingle(tx, userId);
       for (const type of PARTICIPATION_CONSENTS) {
         if (!(await this.consent.isActive(tx, userId, type))) {
           throw new AppError(
@@ -687,6 +738,29 @@ export class ParticipantsService {
    * Genotype (ADR 0038): stored encrypted with its own consent, read only by the matching rule.
    * The audit entry never carries the answer.
    */
+  /** Your prompt answers, in order (ADR 0046). */
+  async prompts(userId: string): Promise<ProfilePromptAnswer[]> {
+    const rows = await this.prisma.profilePrompt.findMany({ where: { userId }, orderBy: { position: 'asc' } });
+    return rows.filter((r) => r.prompt in PROFILE_PROMPTS).map((r) => ({ prompt: r.prompt as ProfilePromptKey, answer: r.answer }));
+  }
+
+  /** Replaces your prompt answers. A like on a prompt you remove still arrives, without the quote. */
+  async setPrompts(userId: string, list: { prompt: ProfilePromptKey; answer: string }[], requestId?: string): Promise<ProfilePromptAnswer[]> {
+    const seen = new Set<string>();
+    const clean = list
+      .map((p) => ({ prompt: p.prompt, answer: p.answer.replace(/\s+/g, ' ').trim() }))
+      .filter((p) => p.answer.length >= 2 && !seen.has(p.prompt) && seen.add(p.prompt));
+    await this.prisma.$transaction(async (tx) => {
+      await this.ownProfile(tx, userId);
+      await tx.profilePrompt.deleteMany({ where: { userId } });
+      if (clean.length) {
+        await tx.profilePrompt.createMany({ data: clean.map((p, position) => ({ userId, prompt: p.prompt, answer: p.answer, position })) });
+      }
+      await this.record(tx, userId, 'participant.prompts_set', requestId);
+    });
+    return this.prompts(userId);
+  }
+
   async setGenotype(userId: string, dto: SetGenotypeDto, requestId?: string) {
     await this.prisma.$transaction(async (tx) => {
       await this.ownProfile(tx, userId);
@@ -779,7 +853,7 @@ export class ParticipantsService {
       let data: Prisma.MatchmakingPoolSettingUpdateInput;
 
       switch (action) {
-        case 'OPT_IN':
+        case 'OPT_IN': {
           if (p.status !== 'ACTIVE') {
             throw new AppError(
               HttpStatus.CONFLICT,
@@ -804,6 +878,7 @@ export class ParticipantsService {
           await this.consent.grant(tx, userId, 'PLATFORM_DISCOVERY', 'WEB_SETTINGS', requestId);
           data = { status: 'OPTED_IN', pausedUntil: null };
           break;
+        }
         case 'PAUSE': {
           if (pool.status === 'OPTED_OUT') {
             throw invalid("You're not open right now.");

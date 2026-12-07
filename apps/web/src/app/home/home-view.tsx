@@ -245,7 +245,7 @@ export function HomeView() {
               </Link>
             )}
             <FeedbackPrompt />
-            {helper && (
+            {helper && !participant?.recommenderOnly && (
               <p className="px-1 text-footnote text-ink-soft">
                 Looking for someone yourself?{' '}
                 <Link href="/join" className="font-semibold text-clay">

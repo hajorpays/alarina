@@ -56,12 +56,6 @@ model User {
   deletedAt            DateTime?  @map("deleted_at") @db.Timestamptz(3)
   /// Self-declared 18+ confirmation at registration (ADR 0007).
   ageConfirmedAt       DateTime?  @map("age_confirmed_at") @db.Timestamptz(3)
-  /// argon2id hash of the password (ADR 0029). Null for accounts that never set one.
-  passwordHash         String?    @map("password_hash")
-  passwordSetAt        DateTime?  @map("password_set_at") @db.Timestamptz(3)
-  /// Consecutive wrong passwords; sign-in pauses at the limit until `passwordLockedUntil`.
-  failedPasswordCount  Int        @default(0) @map("failed_password_count")
-  passwordLockedUntil  DateTime?  @map("password_locked_until") @db.Timestamptz(3)
   /// HMAC of the Google account id ("sub") once linked (ADR 0029). Never the raw id.
   googleSubHash        String?    @unique @map("google_sub_hash")
   /// HMAC of the Apple account id ("sub") once linked (ADR 0035). Never the raw id.
@@ -72,62 +66,74 @@ model User {
   createdAt            DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  roles               UserRole[]                @relation("UserRoles")
-  granted             UserRole[]                @relation("RoleGrants")
-  sessions            Session[]
-  pushDevices         PushDevice[]
-  consents            ConsentRecord[]
-  nominations         Nomination[]              @relation("Nominator")
-  acceptedInvitations Invitation[]              @relation("AcceptedBy")
-  participantProfile  ParticipantProfile?
-  trustedMatchmakers  TrustedCircleMember[]     @relation("TrustGiver")
-  trustedBy           TrustedCircleMember[]     @relation("TrustHolder")
-  trustInvites        TrustInvite[]             @relation("TrustInviter")
-  trustInvitesUsed    TrustInvite[]             @relation("TrustInviteAcceptor")
-  verifications       VerificationRecord[]      @relation("Verified")
-  verificationReviews VerificationRecord[]      @relation("VerificationReviewer")
-  recommendationsGot  Recommendation[]          @relation("Recommended")
-  recommendationsGave Recommendation[]          @relation("Recommender")
-  candidatesA         MatchCandidate[]          @relation("CandidateA")
-  candidatesB         MatchCandidate[]          @relation("CandidateB")
-  introductionParties IntroductionParty[]
-  facilitations       IntroductionFacilitator[]
-  referralsSent       NetworkReferral[]         @relation("Referrer")
-  referralsReceived   NetworkReferral[]         @relation("ReferralRecipient")
-  referralsAbout      NetworkReferral[]         @relation("ReferralSubject")
-  blocksMade          Block[]                   @relation("Blocker")
-  blocksReceived      Block[]                   @relation("Blocked")
-  conversations       ConversationMember[]
-  checkInInvites      CheckInInvite[]
-  messagesSent        Message[]
-  reportsFiled        Report[]                  @relation("Reporter")
-  reportsAgainst      Report[]                  @relation("Reported")
-  safetyIncidents     SafetyIncident[]          @relation("IncidentSubject")
-  safetyDecisions     SafetyIncident[]          @relation("IncidentReviewer")
-  privacyRequests     PrivacyRequest[]          @relation("PrivacyRequester")
-  privacyHandled      PrivacyRequest[]          @relation("PrivacyHandler")
-  notifications       Notification[]
-  notificationPrefs   NotificationPreference?
-  appeals             SafetyAppeal[]            @relation("Appellant")
-  appealsDecided      SafetyAppeal[]            @relation("AppealReviewer")
-  feedback            Feedback[]
-  circles             Circle[]                  @relation("CircleOwner")
-  circleMemberships   CircleMember[]
-  circlePasses        CirclePass[]              @relation("PassHolder")
-  interestsSent       Interest[]                @relation("InterestFrom")
-  interestsReceived   Interest[]                @relation("InterestTo")
-  spotlights          Spotlight[]               @relation("SpotlightSeeker")
-  circleLinks         CircleLink[]
+  roles                UserRole[]                @relation("UserRoles")
+  granted              UserRole[]                @relation("RoleGrants")
+  sessions             Session[]
+  staffTotp            StaffTotp?
+  pushDevices          PushDevice[]
+  consents             ConsentRecord[]
+  nominations          Nomination[]              @relation("Nominator")
+  acceptedInvitations  Invitation[]              @relation("AcceptedBy")
+  participantProfile   ParticipantProfile?
+  trustedMatchmakers   TrustedCircleMember[]     @relation("TrustGiver")
+  trustedBy            TrustedCircleMember[]     @relation("TrustHolder")
+  trustInvites         TrustInvite[]             @relation("TrustInviter")
+  trustInvitesUsed     TrustInvite[]             @relation("TrustInviteAcceptor")
+  verifications        VerificationRecord[]      @relation("Verified")
+  verificationReviews  VerificationRecord[]      @relation("VerificationReviewer")
+  recommendationsGot   Recommendation[]          @relation("Recommended")
+  recommendationsGave  Recommendation[]          @relation("Recommender")
+  candidatesA          MatchCandidate[]          @relation("CandidateA")
+  candidatesB          MatchCandidate[]          @relation("CandidateB")
+  introductionParties  IntroductionParty[]
+  facilitations        IntroductionFacilitator[]
+  referralsSent        NetworkReferral[]         @relation("Referrer")
+  referralsReceived    NetworkReferral[]         @relation("ReferralRecipient")
+  referralsAbout       NetworkReferral[]         @relation("ReferralSubject")
+  blocksMade           Block[]                   @relation("Blocker")
+  blocksReceived       Block[]                   @relation("Blocked")
+  conversations        ConversationMember[]
+  checkInInvites       CheckInInvite[]
+  messagesSent         Message[]
+  messageOpens         MessageOpen[]
+  messageHides         MessageHide[]
+  messageStars         MessageStar[]
+  messageReactions     MessageReaction[]
+  reportsFiled         Report[]                  @relation("Reporter")
+  reportsAgainst       Report[]                  @relation("Reported")
+  safetyIncidents      SafetyIncident[]          @relation("IncidentSubject")
+  safetyDecisions      SafetyIncident[]          @relation("IncidentReviewer")
+  privacyRequests      PrivacyRequest[]          @relation("PrivacyRequester")
+  privacyHandled       PrivacyRequest[]          @relation("PrivacyHandler")
+  notifications        Notification[]
+  notificationPrefs    NotificationPreference?
+  appeals              SafetyAppeal[]            @relation("Appellant")
+  appealsDecided       SafetyAppeal[]            @relation("AppealReviewer")
+  feedback             Feedback[]
+  helpRequests         HelpRequest[]
+  circles              Circle[]                  @relation("CircleOwner")
+  circleMemberships    CircleMember[]
+  circlePasses         CirclePass[]              @relation("PassHolder")
+  interestsSent        Interest[]                @relation("InterestFrom")
+  interestsReceived    Interest[]                @relation("InterestTo")
+  spotlights           Spotlight[]               @relation("SpotlightSeeker")
+  circleLinks          CircleLink[]
   /// A short private code a person can share to be added as a friend (ADR 0032). Never searchable.
-  friendCode          String?                   @unique @map("friend_code") @db.VarChar(16)
+  friendCode           String?                   @unique @map("friend_code") @db.VarChar(16)
   /// Friends can see my photos and basics: name, age, area, bio, interests (ADR 0032). Never
   /// what I'm looking for. Off unless I turn it on.
-  shareWithFriends    Boolean                   @default(false) @map("share_with_friends")
-  friendshipsLow      Friendship[]              @relation("FriendLow")
-  friendshipsHigh     Friendship[]              @relation("FriendHigh")
-  friendshipsAsked    Friendship[]              @relation("FriendAsker")
-  broughtIntoCircles  CircleMember[]            @relation("CircleBroughtBy")
-  circleVisits        CircleVisitRequest[]      @relation("VisitSeeker")
+  shareWithFriends     Boolean                   @default(false) @map("share_with_friends")
+  /// The person's own answer (ADR 0048). Anything but SINGLE makes the account recommender-only:
+  /// never in matchmaking, circles or Discover. Never shown to anyone else.
+  relationshipStatus   RelationshipStatus?       @map("relationship_status")
+  passOffers           CirclePassOffer[]         @relation("PassOffers")
+  passLinksUsed        CirclePassLink[]          @relation("PassLinksUsed")
+  relationshipStatusAt DateTime?                 @map("relationship_status_at") @db.Timestamptz(3)
+  friendshipsLow       Friendship[]              @relation("FriendLow")
+  friendshipsHigh      Friendship[]              @relation("FriendHigh")
+  friendshipsAsked     Friendship[]              @relation("FriendAsker")
+  broughtIntoCircles   CircleMember[]            @relation("CircleBroughtBy")
+  circleVisits         CircleVisitRequest[]      @relation("VisitSeeker")
 
   @@map("users")
 }
@@ -187,6 +193,8 @@ enum OtpPurpose {
   SIGN_IN
   /// Confirms a guest matchmaker's email before a no-account nomination (ADR 0030).
   GUEST_ACTION
+  /// "Confirm it's you" before a sensitive action (ADR 0051). Never signs anyone in.
+  REAUTH
 }
 
 /// One-time-code challenge. The code is stored only as an HMAC (ADR 0011).
@@ -243,6 +251,10 @@ model Session {
   expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
   revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
   revokedReason String?   @map("revoked_reason") @db.VarChar(40)
+  /// When this session passed the staff second factor (authenticator code). Null for members.
+  twoFactorAt   DateTime? @map("two_factor_at") @db.Timestamptz(3)
+  /// Held by the phone app (ADR 0051): stays signed in while used, instead of the web's limits.
+  app           Boolean   @default(false)
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   pushDevices PushDevice[]
@@ -553,6 +565,8 @@ model ParticipantProfile {
   preferences ParticipantPreferences?
   disclosure  DisclosurePermission[]
   photos      ProfilePhoto[]
+  /// Up to three short prompt answers shown on the profile (ADR 0046).
+  prompts     ProfilePrompt[]
   pool        MatchmakingPoolSetting?
 
   @@index([status])
@@ -786,9 +800,18 @@ model TrustInvite {
 
 // ─── Trust framework (Phase 4, ADRs 0007, 0008, 0014) ───────────────────────
 
+/// ADR 0048: only SINGLE may take part in matchmaking; the rest help friends as recommenders.
+enum RelationshipStatus {
+  SINGLE
+  IN_RELATIONSHIP
+  ENGAGED
+  MARRIED
+}
+
 enum VerificationProvider {
   MOCK
   SMILE_ID
+  DOJAH
 }
 
 /// NOT_STARTED is the absence of a record, so it is not stored.
@@ -1148,6 +1171,8 @@ enum ConversationKind {
   /// A matchmaker checking in on two people they matched (ADR 0043): a group chat that each of the
   /// pair joins only by saying yes; closes after 24 hours if nobody does.
   CHECK_IN
+  /// Two members of the same circle who are both shown there (ADR 0053). Open while both still are.
+  CIRCLE
 }
 
 /// One private conversation per confirmed introduction (CLAUDE.md §6.11), or between two mutual
@@ -1160,6 +1185,10 @@ model Conversation {
   proposalId        String?                  @unique @map("proposal_id") @db.Uuid
   /// FRIEND only: the pair's key (lower id + ":" + higher id), one chat per pair of friends.
   friendKey         String?                  @unique @map("friend_key")
+  /// CIRCLE only: the pair's key, one chat per pair of members whatever the circle.
+  circleKey         String?                  @unique @map("circle_key")
+  /// CIRCLE only: the circle it started in (it stays open while both share it).
+  circleId          String?                  @map("circle_id") @db.Uuid
   /// CHECK_IN only: the match it's about. Several over time, one open at a time.
   checkInProposalId String?                  @map("check_in_proposal_id") @db.Uuid
   /// CHECK_IN only: closes at this time unless someone has said yes (then cleared).
@@ -1168,10 +1197,13 @@ model Conversation {
   closeReason       ConversationCloseReason? @map("close_reason")
   closedAt          DateTime?                @map("closed_at") @db.Timestamptz(3)
   lastMessageAt     DateTime?                @map("last_message_at") @db.Timestamptz(3)
+  /// Disappearing messages (ADR 0052): new messages delete this many seconds after sending. Null = off.
+  disappearSeconds  Int?                     @map("disappear_seconds")
   createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
 
   proposal        IntroductionProposal? @relation(fields: [proposalId], references: [id], onDelete: Cascade)
   checkInProposal IntroductionProposal? @relation("CheckIns", fields: [checkInProposalId], references: [id], onDelete: Cascade)
+  circle          Circle?               @relation(fields: [circleId], references: [id], onDelete: SetNull)
   checkInInvites  CheckInInvite[]
   members         ConversationMember[]
   messages        Message[]
@@ -1212,6 +1244,11 @@ model ConversationMember {
   conversationId String    @map("conversation_id") @db.Uuid
   userId         String    @map("user_id") @db.Uuid
   lastReadAt     DateTime? @map("last_read_at") @db.Timestamptz(3)
+  /// Your own list only (ADR 0052): archived chats sit apart; favourites have their own filter.
+  archived       Boolean   @default(false)
+  favourite      Boolean   @default(false)
+  /// "Delete chat" for you: messages before this are gone from your view; the chat returns on a new message.
+  clearedAt      DateTime? @map("cleared_at") @db.Timestamptz(3)
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1221,21 +1258,146 @@ model ConversationMember {
   @@map("conversation_members")
 }
 
-/// Text only (ADR 0010). Body is AES-256-GCM at the application level on top of database
-/// encryption — not end-to-end encryption, and never described as such.
-model Message {
-  id             String   @id @default(uuid()) @db.Uuid
-  conversationId String   @map("conversation_id") @db.Uuid
-  senderId       String   @map("sender_id") @db.Uuid
-  bodyEncrypted  String   @map("body_encrypted")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+enum MessageKind {
+  TEXT
+  /// View-once by default (ADR 0052); bytes in MessageMedia until opened or expired.
+  PHOTO
+  VIDEO
+  /// Voice notes stay in the chat like text.
+  VOICE
+  /// "X took a screenshot": sent by the person who took it.
+  SCREENSHOT
+  /// "X turned on disappearing messages": body holds the seconds ("0" = off).
+  TIMER
+}
 
-  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+/// Text, media and chat events (ADRs 0010, 0052). Body is AES-256-GCM at the application level on
+/// top of database encryption — not end-to-end encryption, and never described as such.
+model Message {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @map("conversation_id") @db.Uuid
+  senderId       String      @map("sender_id") @db.Uuid
+  kind           MessageKind @default(TEXT)
+  /// Text, or a media caption ("" when none).
+  bodyEncrypted  String      @map("body_encrypted")
+  replyToId      String?     @map("reply_to_id") @db.Uuid
+  /// Photo or video that each recipient can open once, then it's gone (ADR 0052).
+  viewOnce       Boolean     @default(false) @map("view_once")
+  /// "Delete for everyone": the body and media are cleared; a placeholder stays.
+  deletedAt      DateTime?   @map("deleted_at") @db.Timestamptz(3)
+  /// Disappearing messages: deleted for both after this time.
+  expiresAt      DateTime?   @map("expires_at") @db.Timestamptz(3)
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User              @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  replyTo      Message?          @relation("Replies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies      Message[]         @relation("Replies")
+  media        MessageMedia?
+  opens        MessageOpen[]
+  hides        MessageHide[]
+  stars        MessageStar[]
+  reactions    MessageReaction[]
 
   @@index([conversationId, createdAt])
   @@index([senderId])
+  @@index([expiresAt])
   @@map("messages")
+}
+
+/// A message's photo, video or voice note (ADR 0052). Encrypted bytes; never served by URL.
+/// `data` is cleared once a view-once item has been opened by everyone, expires, or is deleted.
+model MessageMedia {
+  messageId  String    @id @map("message_id") @db.Uuid
+  mime       String
+  sizeBytes  Int       @map("size_bytes")
+  width      Int?
+  height     Int?
+  durationMs Int?      @map("duration_ms")
+  data       Bytes?
+  purgedAt   DateTime? @map("purged_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([purgedAt])
+  @@map("message_media")
+}
+
+/// A recipient opening a view-once photo or video. `closedAt` ends their one look.
+model MessageOpen {
+  messageId String    @map("message_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  openedAt  DateTime  @default(now()) @map("opened_at") @db.Timestamptz(3)
+  closedAt  DateTime? @map("closed_at") @db.Timestamptz(3)
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId])
+  @@map("message_opens")
+}
+
+/// "Delete for me".
+model MessageHide {
+  messageId String   @map("message_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId])
+  @@map("message_hides")
+}
+
+/// Starred messages: yours only.
+model MessageStar {
+  messageId String   @map("message_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId, createdAt])
+  @@map("message_stars")
+}
+
+/// One reaction per person per message, from a short fixed set (ADR 0052).
+model MessageReaction {
+  messageId String   @map("message_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  emoji     String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId])
+  @@map("message_reactions")
+}
+
+/// A report's own copy of media from the chat (ADR 0052), kept and purged with the report.
+model ReportMedia {
+  id        String      @id @default(uuid()) @db.Uuid
+  reportId  String      @map("report_id") @db.Uuid
+  /// REPORTER or REPORTED: who sent it.
+  sender    String
+  kind      MessageKind
+  mime      String
+  data      Bytes
+  sentAt    DateTime    @map("sent_at") @db.Timestamptz(3)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId])
+  @@map("report_media")
 }
 
 enum ReportCategory {
@@ -1280,6 +1442,7 @@ model Report {
   proposal     IntroductionProposal? @relation(fields: [proposalId], references: [id], onDelete: SetNull)
   conversation Conversation?         @relation(fields: [conversationId], references: [id], onDelete: SetNull)
   incident     SafetyIncident?       @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+  media        ReportMedia[]
 
   @@index([status, createdAt])
   @@index([reportedUserId])
@@ -1364,6 +1527,8 @@ enum NotificationKind {
   CIRCLE_UPDATE
   /// A matchmaker asked "Can I check in?" (ADR 0043).
   CHECK_IN_REQUEST
+  /// The Alárinà team replied to a help request (ADR 0053).
+  SUPPORT_REPLY
 }
 
 enum NotificationStatus {
@@ -1516,8 +1681,12 @@ model Circle {
   interests     Interest[]
   spotlights    Spotlight[]
   links         CircleLink[]
+  passOffers    CirclePassOffer[]
+  passLinks     CirclePassLink[]
 
   referrals NetworkReferral[]
+
+  conversations Conversation[]
 
   @@index([ownerId])
   @@index([listed, state])
@@ -1645,6 +1814,56 @@ model CircleMember {
 
 /// Temporary access for a single friend to look through a circle (ADR 0031). Ends at `expiresAt`
 /// or when the recommender revokes it.
+/// A coordinator offers a friend outside the circle a pass for a few days (ADR 0049). It starts
+/// only when the friend says yes; the coordinator sees "Offered" whatever they do.
+model CirclePassOffer {
+  id          String          @id @default(uuid()) @db.Uuid
+  circleId    String          @map("circle_id") @db.Uuid
+  friendId    String          @map("friend_id") @db.Uuid
+  days        Int             @db.SmallInt
+  status      PassOfferStatus @default(PENDING)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// The friend can say yes until then.
+  expiresAt   DateTime        @map("expires_at") @db.Timestamptz(3)
+  respondedAt DateTime?       @map("responded_at") @db.Timestamptz(3)
+  passId      String?         @unique @map("pass_id") @db.Uuid
+
+  circle Circle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  friend User   @relation("PassOffers", fields: [friendId], references: [id], onDelete: Cascade)
+
+  @@index([friendId, status])
+  @@index([circleId, status])
+  @@map("circle_pass_offers")
+}
+
+/// A one-use pass link for a friend not on Alárinà yet (ADR 0049). Opening it while signed in
+/// makes you friends with the coordinator and turns it into a pass offer to you.
+model CirclePassLink {
+  id        String    @id @default(uuid()) @db.Uuid
+  circleId  String    @map("circle_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  days      Int       @db.SmallInt
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  /// Who opened it, so opening it again keeps working for them alone.
+  usedById  String?   @map("used_by_id") @db.Uuid
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  circle Circle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  usedBy User?  @relation("PassLinksUsed", fields: [usedById], references: [id], onDelete: SetNull)
+
+  @@index([circleId])
+  @@map("circle_pass_links")
+}
+
+enum PassOfferStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+}
+
 model CirclePass {
   id        String    @id @default(uuid()) @db.Uuid
   circleId  String    @map("circle_id") @db.Uuid
@@ -1654,6 +1873,9 @@ model CirclePass {
   revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
   /// A visitor from outside the circle: sees only members who chose "Show me to visitors".
   visitor   Boolean   @default(false)
+  /// Came from a coordinator's pass offer (ADR 0049). Never listed to the coordinator, so they
+  /// can't tell an accepted offer from an ignored or declined one.
+  fromOffer Boolean   @default(false) @map("from_offer")
 
   circle Circle @relation(fields: [circleId], references: [id], onDelete: Cascade)
   seeker User   @relation("PassHolder", fields: [seekerId], references: [id], onDelete: Cascade)
@@ -1684,18 +1906,22 @@ enum InterestStatus {
 /// One person's interest in another inside a circle. One row per ordered pair, ever, so nobody
 /// is asked twice.
 model Interest {
-  id          String         @id @default(uuid()) @db.Uuid
-  fromId      String         @map("from_id") @db.Uuid
-  toId        String         @map("to_id") @db.Uuid
+  id               String         @id @default(uuid()) @db.Uuid
+  fromId           String         @map("from_id") @db.Uuid
+  toId             String         @map("to_id") @db.Uuid
   /// The circle it came through; null for the open pool (ADR 0034).
-  circleId    String?        @map("circle_id") @db.Uuid
-  source      InterestSource
-  status      InterestStatus
-  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  expiresAt   DateTime       @map("expires_at") @db.Timestamptz(3)
-  respondedAt DateTime?      @map("responded_at") @db.Timestamptz(3)
+  circleId         String?        @map("circle_id") @db.Uuid
+  source           InterestSource
+  status           InterestStatus
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt        DateTime       @map("expires_at") @db.Timestamptz(3)
+  respondedAt      DateTime?      @map("responded_at") @db.Timestamptz(3)
   /// The introduction created when both said yes.
-  proposalId  String?        @unique @map("proposal_id") @db.Uuid
+  proposalId       String?        @unique @map("proposal_id") @db.Uuid
+  /// What they liked (ADR 0046): "photo:<position>" or "prompt:<key>". Null for a plain Interested.
+  likedTarget      String?        @map("liked_target") @db.VarChar(60)
+  /// Their short comment on it, encrypted. Shown only to the person it was sent to.
+  commentEncrypted String?        @map("comment_encrypted")
 
   from   User    @relation("InterestFrom", fields: [fromId], references: [id], onDelete: Cascade)
   to     User    @relation("InterestTo", fields: [toId], references: [id], onDelete: Cascade)
@@ -1753,4 +1979,116 @@ model Spotlight {
   @@index([seekerId, createdAt])
   @@index([circleId, createdAt])
   @@map("spotlights")
+}
+
+/// A profile prompt and the member's answer (ADR 0046), e.g. "My ideal Sunday" → "Church, then
+/// suya with friends". Shown on their card to people who can already see them.
+model ProfilePrompt {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  prompt    String   @db.VarChar(40)
+  answer    String   @db.VarChar(160)
+  position  Int      @db.SmallInt
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  profile ParticipantProfile @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@unique([userId, prompt])
+  @@index([userId, position])
+  @@map("profile_prompts")
+}
+
+/// A staff member's authenticator app (TOTP, RFC 6238): the second factor for staff tools.
+model StaffTotp {
+  userId          String    @id @map("user_id") @db.Uuid
+  /// AES-256-GCM ciphertext of the base32 shared secret.
+  secretEncrypted String    @map("secret_encrypted")
+  /// Null until the first code from the app proves it was set up.
+  confirmedAt     DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  /// The last 30-second step accepted, so one code can't be used twice.
+  lastUsedStep    BigInt?   @map("last_used_step")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("staff_totp")
+}
+
+/// Sign-in identity tokens already accepted (SHA-256 only), kept until they expire, so a token
+/// copied in transit can't be replayed (ADR 0050). Swept by maintenance.
+model UsedIdentityToken {
+  tokenHash String   @id @map("token_hash")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("used_identity_tokens")
+}
+
+// ─── Help (ADR 0053) ─────────────────────────────────────────────────────────
+
+enum HelpTopic {
+  ACCOUNT
+  SAFETY
+  CIRCLES
+  MATCHES_CHATS
+  VERIFICATION
+  PRIVACY
+  BUG
+  IDEA
+  OTHER
+}
+
+/// Where it was written: the Help screen, or to the companion (who passes it to the team).
+enum HelpVia {
+  HELP_CENTER
+  COMPANION
+}
+
+enum HelpStatus {
+  /// Waiting for the team.
+  OPEN
+  /// The team replied; waiting for the member (a member reply makes it OPEN again).
+  ANSWERED
+  CLOSED
+}
+
+/// A member asking the Alárinà team for help or making a complaint. Only the member and support
+/// staff (SUPPORT_AGENT, OPERATIONS_ADMIN, SUPER_ADMIN) can read it; every staff view is audited.
+/// Deleted with the account, or HELP_RETENTION_DAYS after it closes.
+model HelpRequest {
+  id            String     @id @default(uuid()) @db.Uuid
+  userId        String     @map("user_id") @db.Uuid
+  topic         HelpTopic
+  via           HelpVia    @default(HELP_CENTER)
+  status        HelpStatus @default(OPEN)
+  /// The member has read everything up to here.
+  memberReadAt  DateTime?  @map("member_read_at") @db.Timestamptz(3)
+  lastMessageAt DateTime   @default(now()) @map("last_message_at") @db.Timestamptz(3)
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  closedAt      DateTime?  @map("closed_at") @db.Timestamptz(3)
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages HelpMessage[]
+
+  @@index([status, lastMessageAt])
+  @@index([userId, lastMessageAt])
+  @@index([closedAt])
+  @@map("help_requests")
+}
+
+model HelpMessage {
+  id            String   @id @default(uuid()) @db.Uuid
+  requestId     String   @map("request_id") @db.Uuid
+  /// False: the member. True: a staff member (who is never named to the member).
+  fromStaff     Boolean  @default(false) @map("from_staff")
+  /// The staff account that wrote it (kept for the audit trail, never shown to the member).
+  staffId       String?  @map("staff_id") @db.Uuid
+  /// AES-256-GCM.
+  bodyEncrypted String   @map("body_encrypted")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  request HelpRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
+  @@map("help_messages")
 }

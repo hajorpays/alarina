@@ -114,6 +114,13 @@ export class RealtimeService implements OnModuleDestroy {
     });
   }
 
+  /** Messages changed in place (deleted, reacted to, opened, disappeared): members refetch (ADR 0052). */
+  messagesChanged(conversationId: string, memberIds: string[]) {
+    this.safely(() => {
+      for (const id of memberIds) this.server?.to(userRoom(id)).emit('messages:changed', { conversationId });
+    });
+  }
+
   /** The other member: you've read their messages (for read ticks). */
   messagesRead(conversationId: string, otherId: string) {
     this.safely(() => {

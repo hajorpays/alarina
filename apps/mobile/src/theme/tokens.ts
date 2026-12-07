@@ -35,24 +35,24 @@ const light = {
 
   red: '#E5372F',
   green: '#22B573',
-  orange: '#F08A1C',
-  yellow: '#F5BE2E',
-  blue: '#3A7BF7',
+  orange: '#8E8E93',
+  yellow: '#8E8E93',
+  blue: '#F2454B',
   gray: '#8D8A96',
 
   ink: '#111114',
   onInk: '#FFFFFF',
-  indigo: '#5B4BDB',
-  plum: '#8A55D6',
-  rose: '#F0607E',
-  marigold: '#F5A524',
+  indigo: '#F2454B',
+  plum: '#D93A40',
+  rose: '#FF6B6F',
+  marigold: '#F2454B',
 
   peach: '#FFE6DE',
   blush: '#FFE3E6',
-  lilac: '#ECE5FF',
-  mint: '#DDF5EA',
-  sky: '#DDEBFF',
-  butter: '#FFF2CC',
+  lilac: '#FFEDEA',
+  mint: '#F2F2F7',
+  sky: '#F2F2F7',
+  butter: '#FFEDEA',
 
   onIndigo: '#111114',
   onIndigoSecondary: 'rgba(17, 17, 20, 0.6)',
@@ -90,24 +90,24 @@ const dark: typeof light = {
 
   red: '#FF453A',
   green: '#30D158',
-  orange: '#FF9F0A',
-  yellow: '#FFD60A',
-  blue: '#0A84FF',
+  orange: '#98989D',
+  yellow: '#98989D',
+  blue: '#FF4F55',
   gray: '#8E8E93',
 
   ink: '#F5F5F7',
   onInk: '#111114',
-  indigo: '#7D6FF0',
-  plum: '#A77BEA',
-  rose: '#FF7A93',
-  marigold: '#FFB340',
+  indigo: '#FF4F55',
+  plum: '#FF6B6F',
+  rose: '#FF7A7E',
+  marigold: '#FF4F55',
 
   peach: '#3A2620',
   blush: '#3A2226',
-  lilac: '#2A2440',
-  mint: '#1C3329',
-  sky: '#1C2A40',
-  butter: '#3A3220',
+  lilac: '#3A2226',
+  mint: '#2C2C2E',
+  sky: '#2C2C2E',
+  butter: '#3A2226',
 
   onIndigo: '#F5F5F7',
   onIndigoSecondary: 'rgba(245, 245, 247, 0.62)',
@@ -121,10 +121,11 @@ export const palette = { light, dark } as const;
 
 /** Soft washes for empty states and tiles. */
 export const gradients = {
-  aura: ['#FFE6DE', '#FFE3E6', '#ECE5FF'] as const,
-  morning: ['#FFF2CC', '#FFE6DE', '#FFE3E6'] as const,
-  lavender: ['#ECE5FF', '#DDEBFF', '#F6F5F8'] as const,
-  fresh: ['#DDF5EA', '#DDEBFF', '#ECE5FF'] as const,
+  // Flat tints, not washes: iOS screens use plain fills (each set is one colour).
+  aura: ['#FFEDEA', '#FFEDEA', '#FFEDEA'] as const,
+  morning: ['#FFEDEA', '#FFEDEA', '#FFEDEA'] as const,
+  lavender: ['#F2F2F7', '#F2F2F7', '#F2F2F7'] as const,
+  fresh: ['#F2F2F7', '#F2F2F7', '#F2F2F7'] as const,
 };
 export type GradientName = keyof typeof gradients;
 

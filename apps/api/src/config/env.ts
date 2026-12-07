@@ -35,7 +35,12 @@ const EnvSchema = z
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
-      ),
+      )
+      // Exact http(s) origins only: never "*" or "null" (sandboxed frames and file pages send
+      // Origin: null, so allowing it would let any of them through CORS and the CSRF check).
+      .refine((list) => list.every((o) => /^https?:\/\/[^/\s*]+$/.test(o)), {
+        message: 'WEB_ORIGINS must be exact origins like https://alarina.ng (no "*", "null" or paths)',
+      }),
     TRUST_PROXY: bool,
     DISABLE_IP_THROTTLE: bool,
 
@@ -45,6 +50,25 @@ const EnvSchema = z
       (v) => Buffer.from(v, 'base64').length === 32,
       { message: 'FIELD_ENCRYPTION_KEY must be exactly 32 bytes (AES-256)' },
     ),
+    // Key rotation (ADR 0050): extra named keys "id:base64key,id2:base64key" and the one new data is
+    // written with. Unset = FIELD_ENCRYPTION_KEY only, as before. Old keys stay listed until
+    // `rotate-field-keys` has re-encrypted everything.
+    FIELD_ENCRYPTION_KEYS: z
+      .string()
+      .optional()
+      .transform((v, ctx) => {
+        const ring = new Map<string, string>();
+        for (const part of (v ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
+          const [id, key] = part.split(':');
+          if (!id || !key || !/^[a-z0-9]{1,16}$/.test(id) || id === 'v1' || Buffer.from(key, 'base64').length !== 32) {
+            ctx.addIssue({ code: 'custom', message: 'FIELD_ENCRYPTION_KEYS entries must be "id:<32 bytes base64>" with a lowercase id other than v1' });
+            return z.NEVER;
+          }
+          ring.set(id, key);
+        }
+        return ring;
+      }),
+    FIELD_ENCRYPTION_KEY_ID: z.string().regex(/^[a-z0-9]{1,16}$/).optional(),
 
     TERMS_VERSION: z.string().min(1).max(20),
     PRIVACY_POLICY_VERSION: z.string().min(1).max(20),
@@ -55,9 +79,15 @@ const EnvSchema = z
      */
     SMS_PROVIDER: z.enum(['none', 'mock']).default('none'),
 
-    /** Invitation email (ADR 0022). `brevo` needs the key and a verified sender address. */
+    /**
+     * All email (ADR 0022). `brevo` sends through Brevo's SMTP relay and needs the SMTP login
+     * (Brevo › SMTP & API › SMTP) and a sender address verified in Brevo.
+     */
     EMAIL_PROVIDER: z.enum(['mock', 'brevo']).default('mock'),
-    BREVO_API_KEY: z.string().min(20).optional(),
+    SMTP_HOST: z.string().min(1).default('smtp-relay.brevo.com'),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_USER: z.string().min(1).optional(),
+    SMTP_PASS: z.string().min(8).optional(),
     EMAIL_FROM_ADDRESS: z.string().email().optional(),
     EMAIL_FROM_NAME: z.string().min(1).max(60).default('Alárinà'),
 
@@ -83,24 +113,23 @@ const EnvSchema = z
      */
     APPLE_SIGN_IN: z.enum(['off', 'mock', 'apple']).default('off'),
     APPLE_AUDIENCES: z.string().default('ng.alarina.app'),
-    /** Wrong passwords in a row before password sign-in pauses for that account (ADR 0029). */
-    PASSWORD_MAX_FAILURES: z.coerce.number().int().min(3).max(50).default(10),
-    PASSWORD_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
-    // Off: an email code only proves the address while setting a password (create account,
-    // reset); nobody signs in with a code alone. Tests turn it on for their sign-in helpers.
-    EMAIL_CODE_SIGN_IN: z.enum(['true', 'false']).default('false'),
-
     SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
     SESSION_IDLE_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+    // The phone app stays signed in while it's used (ADR 0051): signed out only after this long unused.
+    APP_SESSION_IDLE_DAYS: z.coerce.number().int().min(7).max(730).default(180),
     // Staff accounts (any admin role) get much shorter sessions: privileged access shouldn't linger.
     STAFF_SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(72).default(12),
     STAFF_SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(480).default(60),
     // Email "New sign-in to your account" when an existing account signs in again.
     SIGN_IN_ALERTS: z.enum(['true', 'false']).default('true'),
+    // Staff second factor (authenticator app). Unset = required everywhere except development and tests.
+    STAFF_2FA_REQUIRED: z.enum(['true', 'false']).optional(),
     OTP_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(300),
     OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
     OTP_RESEND_SECONDS: z.coerce.number().int().min(0).max(600).default(60),
     OTP_MAX_PER_HOUR: z.coerce.number().int().min(1).max(20).default(5),
+    // Codes one address can be sent in 24 hours, whatever they're for (sign-in, guest, invitation).
+    OTP_MAX_PER_DAY: z.coerce.number().int().min(1).max(100).default(15),
 
     /** Public web origin used to build invitation links. */
     WEB_BASE_URL: z.string().url().default('http://localhost:3000'),
@@ -144,13 +173,22 @@ const EnvSchema = z
     POOL_MAX_PAUSE_DAYS: z.coerce.number().int().min(1).max(365).default(90),
 
     // Identity verification (ADRs 0007, 0008, 0014)
-    VERIFICATION_PROVIDER: z.enum(['mock']).default('mock'),
+    VERIFICATION_PROVIDER: z.enum(['mock', 'dojah']).default('mock'),
+    /** ADR 0047: Dojah keys (Dashboard → Developers). `sandbox` never charges; `live` draws on the wallet. */
+    DOJAH_ENV: z.enum(['sandbox', 'live']).default('sandbox'),
+    DOJAH_APP_ID: z.string().min(1).optional(),
+    DOJAH_PUBLIC_KEY: z.string().min(1).optional(),
+    DOJAH_SECRET_KEY: z.string().min(1).optional(),
+    DOJAH_WIDGET_ID: z.string().min(1).optional(),
+    DOJAH_WEBHOOK_SECRET: z.string().min(1).optional(),
     VERIFICATION_VALID_DAYS: z.coerce.number().int().min(30).max(1825).default(730),
     VERIFICATION_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
     VERIFICATION_ATTEMPT_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     VERIFICATION_PENDING_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     /** ADR 0031: ID verification is optional for now. `true` restores ADR 0007's requirement. */
     REQUIRE_ID_VERIFICATION: z.enum(['true', 'false']).default('false'),
+    /** ADR 0046: a verified ID before sending in a dating chat (friend and check-in chats are exempt). */
+    REQUIRE_ID_FOR_MESSAGING: z.enum(['true', 'false']).default('true'),
     // ADR 0034: a photo is needed to finish setup.
     REQUIRE_PHOTO: z.enum(['true', 'false']).default('true'),
     // ADR 0034: the engine no longer sends anonymous "someone may be right for you" proposals; it
@@ -194,6 +232,8 @@ const EnvSchema = z
     MESSAGES_PER_CONVERSATION_PER_DAY: z.coerce.number().int().min(10).max(5000).default(300),
     CLOSED_CONVERSATION_RETENTION_DAYS: z.coerce.number().int().min(1).max(730).default(90),
     REPORT_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(365),
+    /** ADR 0053: closed help requests are deleted this many days after closing. */
+    HELP_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(180),
     REPORTS_PER_DAY: z.coerce.number().int().min(1).max(50).default(5),
     ACCOUNT_TOMBSTONE_DAYS: z.coerce.number().int().min(30).max(3650).default(365),
     PRIVACY_DETAILS_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(90),
@@ -224,6 +264,9 @@ const EnvSchema = z
     NOTIFY_RETENTION_DAYS: z.coerce.number().int().min(7).max(365).default(90),
   })
   .superRefine((env, ctx) => {
+    if (env.FIELD_ENCRYPTION_KEY_ID && env.FIELD_ENCRYPTION_KEY_ID !== 'v1' && !env.FIELD_ENCRYPTION_KEYS.has(env.FIELD_ENCRYPTION_KEY_ID)) {
+      ctx.addIssue({ code: 'custom', path: ['FIELD_ENCRYPTION_KEY_ID'], message: 'FIELD_ENCRYPTION_KEY_ID must name a key in FIELD_ENCRYPTION_KEYS' });
+    }
     const deployed = env.NODE_ENV === 'production' || env.NODE_ENV === 'staging';
     if (deployed && env.SMS_PROVIDER === 'mock') {
       ctx.addIssue({
@@ -274,11 +317,39 @@ const EnvSchema = z
         message: 'The mock email provider cannot be used in staging/production (ADR 0022).',
       });
     }
-    if (env.EMAIL_PROVIDER === 'brevo' && (!env.BREVO_API_KEY || !env.EMAIL_FROM_ADDRESS)) {
+    if (env.NODE_ENV === 'test' && env.EMAIL_PROVIDER !== 'mock') {
+      ctx.addIssue({ code: 'custom', path: ['EMAIL_PROVIDER'], message: 'Tests must use the mock email provider.' });
+    }
+    if (env.EMAIL_PROVIDER === 'brevo' && (!env.SMTP_USER || !env.SMTP_PASS || !env.EMAIL_FROM_ADDRESS)) {
       ctx.addIssue({
         code: 'custom',
         path: ['EMAIL_PROVIDER'],
-        message: 'EMAIL_PROVIDER=brevo needs BREVO_API_KEY and EMAIL_FROM_ADDRESS.',
+        message: 'EMAIL_PROVIDER=brevo needs SMTP_USER, SMTP_PASS and EMAIL_FROM_ADDRESS.',
+      });
+    }
+    if (
+      env.VERIFICATION_PROVIDER === 'dojah' &&
+      !(env.DOJAH_APP_ID && env.DOJAH_PUBLIC_KEY && env.DOJAH_SECRET_KEY && env.DOJAH_WIDGET_ID)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['VERIFICATION_PROVIDER'],
+        message:
+          'VERIFICATION_PROVIDER=dojah needs DOJAH_APP_ID, DOJAH_PUBLIC_KEY, DOJAH_SECRET_KEY and DOJAH_WIDGET_ID.',
+      });
+    }
+    if (deployed && env.VERIFICATION_PROVIDER === 'dojah' && !env.DOJAH_WEBHOOK_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DOJAH_WEBHOOK_SECRET'],
+        message: 'Deployed environments need DOJAH_WEBHOOK_SECRET to authenticate Dojah webhooks.',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.VERIFICATION_PROVIDER === 'dojah' && env.DOJAH_ENV !== 'live') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DOJAH_ENV'],
+        message: 'Production must use DOJAH_ENV=live: sandbox results are not real checks (ADR 0047).',
       });
     }
     if (deployed && env.VERIFICATION_PROVIDER === 'mock') {
@@ -308,22 +379,31 @@ export interface AppConfig {
   webOrigins: string[];
   trustProxy: boolean;
   disableIpThrottle: boolean;
-  secrets: { lookupHmac: Buffer; otpHmac: Buffer; fieldEncryption: Buffer };
+  secrets: {
+    lookupHmac: Buffer;
+    otpHmac: Buffer;
+    /** The original field key: decrypts `v1.` values, and encrypts while no other key is current. */
+    fieldEncryption: Buffer;
+    /** Named keys for rotation, and the id new values use ('v1' = the original key). */
+    fieldKeys: Map<string, Buffer>;
+    fieldKeyId: string;
+  };
   policy: { termsVersion: string; privacyVersion: string; combined: string };
   sms: { provider: Env['SMS_PROVIDER']; enabled: boolean };
   push: { provider: Env['PUSH_PROVIDER']; enabled: boolean; expoAccessToken: string | null };
   email: {
     provider: Env['EMAIL_PROVIDER'];
-    brevoApiKey: string | null;
+    smtp: { host: string; port: number; user: string | null; pass: string | null };
     fromAddress: string | null;
     fromName: string;
   };
-  session: { ttlDays: number; idleDays: number; staffTtlHours: number; staffIdleMinutes: number };
+  session: { ttlDays: number; idleDays: number; appIdleDays: number; staffTtlHours: number; staffIdleMinutes: number };
+  /** Staff must pass an authenticator code before any staff (admin) route. */
+  staffTwoFactorRequired: boolean;
   signInAlerts: boolean;
   google: { mode: 'off' | 'mock' | 'google'; clientId: string | null; clientSecret: string | null };
   apple: { mode: 'off' | 'mock' | 'apple'; audiences: string[] };
-  password: { maxFailures: number; lockMinutes: number; codeSignIn: boolean };
-  otp: { ttlSeconds: number; maxAttempts: number; resendSeconds: number; maxPerHour: number };
+  otp: { ttlSeconds: number; maxAttempts: number; resendSeconds: number; maxPerHour: number; maxPerDay: number };
   webBaseUrl: string;
   redisUrl: string;
   runWorkers: boolean;
@@ -346,12 +426,24 @@ export interface AppConfig {
   };
   verification: {
     provider: Env['VERIFICATION_PROVIDER'];
+    /** ADR 0047. Present when the provider is Dojah. */
+    dojah: {
+      env: 'sandbox' | 'live';
+      baseUrl: string;
+      appId: string;
+      publicKey: string;
+      secretKey: string;
+      widgetId: string;
+      webhookSecret: string | null;
+    } | null;
     validDays: number;
     maxAttempts: number;
     attemptWindowDays: number;
     pendingHours: number;
     /** ADR 0031: false = members can be introduced without ID verification. */
     required: boolean;
+    /** ADR 0046: a verified ID before sending in a dating chat. */
+    forMessaging: boolean;
   };
   circles: {
     passDays: number;
@@ -374,6 +466,7 @@ export interface AppConfig {
     messagesPerConversationPerDay: number;
     closedConversationRetentionDays: number;
     reportRetentionDays: number;
+    helpRetentionDays: number;
     reportsPerDay: number;
     accountTombstoneDays: number;
     privacyDetailsRetentionDays: number;
@@ -419,6 +512,8 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       lookupHmac: Buffer.from(e.LOOKUP_HMAC_SECRET, 'base64'),
       otpHmac: Buffer.from(e.OTP_HMAC_SECRET, 'base64'),
       fieldEncryption: Buffer.from(e.FIELD_ENCRYPTION_KEY, 'base64'),
+      fieldKeys: new Map([...e.FIELD_ENCRYPTION_KEYS].map(([id, key]) => [id, Buffer.from(key, 'base64')])),
+      fieldKeyId: e.FIELD_ENCRYPTION_KEY_ID ?? 'v1',
     },
     policy: {
       termsVersion: e.TERMS_VERSION,
@@ -433,11 +528,15 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     email: {
       provider: e.EMAIL_PROVIDER,
-      brevoApiKey: e.BREVO_API_KEY ?? null,
+      smtp: { host: e.SMTP_HOST, port: e.SMTP_PORT, user: e.SMTP_USER ?? null, pass: e.SMTP_PASS ?? null },
       fromAddress: e.EMAIL_FROM_ADDRESS ?? null,
       fromName: e.EMAIL_FROM_NAME,
     },
-    session: { ttlDays: e.SESSION_TTL_DAYS, idleDays: e.SESSION_IDLE_DAYS, staffTtlHours: e.STAFF_SESSION_TTL_HOURS, staffIdleMinutes: e.STAFF_SESSION_IDLE_MINUTES },
+    staffTwoFactorRequired:
+      e.STAFF_2FA_REQUIRED === undefined
+        ? e.NODE_ENV !== 'development' && e.NODE_ENV !== 'test'
+        : e.STAFF_2FA_REQUIRED === 'true',
+    session: { ttlDays: e.SESSION_TTL_DAYS, idleDays: e.SESSION_IDLE_DAYS, appIdleDays: e.APP_SESSION_IDLE_DAYS, staffTtlHours: e.STAFF_SESSION_TTL_HOURS, staffIdleMinutes: e.STAFF_SESSION_IDLE_MINUTES },
     signInAlerts: e.SIGN_IN_ALERTS === 'true',
     google: {
       mode: e.GOOGLE_SIGN_IN,
@@ -448,16 +547,12 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       mode: e.APPLE_SIGN_IN,
       audiences: e.APPLE_AUDIENCES.split(',').map((a) => a.trim()).filter(Boolean),
     },
-    password: {
-      maxFailures: e.PASSWORD_MAX_FAILURES,
-      lockMinutes: e.PASSWORD_LOCK_MINUTES,
-      codeSignIn: e.EMAIL_CODE_SIGN_IN === 'true',
-    },
     otp: {
       ttlSeconds: e.OTP_TTL_SECONDS,
       maxAttempts: e.OTP_MAX_ATTEMPTS,
       resendSeconds: e.OTP_RESEND_SECONDS,
       maxPerHour: e.OTP_MAX_PER_HOUR,
+      maxPerDay: e.OTP_MAX_PER_DAY,
     },
     webBaseUrl: e.WEB_BASE_URL.replace(/\/+$/, ''),
     redisUrl: e.REDIS_URL,
@@ -481,11 +576,24 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     verification: {
       provider: e.VERIFICATION_PROVIDER,
+      dojah:
+        e.VERIFICATION_PROVIDER === 'dojah'
+          ? {
+              env: e.DOJAH_ENV,
+              baseUrl: e.DOJAH_ENV === 'live' ? 'https://api.dojah.io' : 'https://sandbox.dojah.io',
+              appId: e.DOJAH_APP_ID!,
+              publicKey: e.DOJAH_PUBLIC_KEY!,
+              secretKey: e.DOJAH_SECRET_KEY!,
+              widgetId: e.DOJAH_WIDGET_ID!,
+              webhookSecret: e.DOJAH_WEBHOOK_SECRET ?? null,
+            }
+          : null,
       validDays: e.VERIFICATION_VALID_DAYS,
       maxAttempts: e.VERIFICATION_MAX_ATTEMPTS,
       attemptWindowDays: e.VERIFICATION_ATTEMPT_WINDOW_DAYS,
       pendingHours: e.VERIFICATION_PENDING_HOURS,
       required: e.REQUIRE_ID_VERIFICATION === 'true',
+      forMessaging: e.REQUIRE_ID_FOR_MESSAGING === 'true',
     },
     circles: {
       passDays: e.CIRCLE_PASS_DAYS,
@@ -508,6 +616,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       messagesPerConversationPerDay: e.MESSAGES_PER_CONVERSATION_PER_DAY,
       closedConversationRetentionDays: e.CLOSED_CONVERSATION_RETENTION_DAYS,
       reportRetentionDays: e.REPORT_RETENTION_DAYS,
+      helpRetentionDays: e.HELP_RETENTION_DAYS,
       reportsPerDay: e.REPORTS_PER_DAY,
       accountTombstoneDays: e.ACCOUNT_TOMBSTONE_DAYS,
       privacyDetailsRetentionDays: e.PRIVACY_DETAILS_RETENTION_DAYS,

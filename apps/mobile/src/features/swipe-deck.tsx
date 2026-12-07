@@ -33,7 +33,7 @@ export type SwipeHandle = { swipe: (dir: SwipeDir) => void };
 
 const GREEN = '#2FD67B';
 const SLATE = '#F2F2F7';
-const AMBER = '#FFB443';
+const AMBER = '#8E8E93';
 
 /** The next card settles into place from just behind. */
 function settle(values: EntryAnimationsValues) {

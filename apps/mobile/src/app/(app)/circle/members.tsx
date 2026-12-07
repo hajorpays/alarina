@@ -166,7 +166,7 @@ export default function Members() {
           )}
         </View>
 
-        {all.length > 3 ? (
+        {all.length ? (
           <SearchField
             value={q}
             onChange={setQ}
@@ -499,7 +499,7 @@ function MemberRow({
           overflow: 'hidden',
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: '#E0457B',
+          backgroundColor: '#F2454B',
         }}
       >
         <Text weight="800" style={{ color: '#FFFFFF', fontSize: 18 }}>
@@ -559,7 +559,7 @@ function MemberCard({
   const first = m.name.split(' ')[0];
   const tags: { icon: IconName; color: string }[] = [
     ...(m.pass ? [{ icon: 'ticket' as const, color: '#F2454B' }] : []),
-    ...(m.spotlightPending ? [{ icon: 'sparkles' as const, color: '#6E58E6' }] : []),
+    ...(m.spotlightPending ? [{ icon: 'sparkles' as const, color: '#F2454B' }] : []),
     ...(!m.shown ? [{ icon: 'eyeSlash' as const, color: '#5E5E66' }] : []),
   ];
   return (
@@ -587,7 +587,7 @@ function MemberCard({
         <PersonPhoto userId={m.userId} style={StyleSheet.absoluteFill} />
       ) : (
         <LinearGradient
-          colors={['#FFB08F', '#E0457B']}
+          colors={['#F2454B', '#F2454B']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}

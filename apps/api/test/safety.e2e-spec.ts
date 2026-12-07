@@ -1,3 +1,4 @@
+import { probeAsStranger } from './bola-probe';
 import { DELETE_ACCOUNT_CONFIRMATION } from '@alarina/shared';
 import { MaintenanceService } from '../src/maintenance/maintenance.service';
 import { MatchingService } from '../src/matching/matching.service';
@@ -26,6 +27,9 @@ interface Ready {
   a: Api;
   id: string;
 }
+
+// The stranger probe at the end of some scenarios sends a few thousand requests.
+jest.setTimeout(600_000);
 
 describe('Communication and safety (Phase 6)', () => {
   let ctx: TestContext;
@@ -183,7 +187,7 @@ describe('Communication and safety (Phase 6)', () => {
       const { b, d, convId } = await chatting();
       await b.a.post(`/conversations/${convId}/messages`, { text: 'Hi Dayo' }).expect(201);
       // B's list: their own message, not read yet.
-      expect((await b.a.get('/conversations').expect(200)).body[0].lastMessage).toEqual({ text: 'Hi Dayo', mine: true, read: false });
+      expect((await b.a.get('/conversations').expect(200)).body[0].lastMessage).toEqual({ text: 'Hi Dayo', mine: true, read: false, kind: 'TEXT', deleted: false, senderName: null });
       // D's list: B's message, unread.
       const dList = (await d.a.get('/conversations').expect(200)).body[0];
       expect(dList).toMatchObject({ unread: 1, lastMessage: { text: 'Hi Dayo', mine: false, read: false } });
@@ -294,6 +298,8 @@ describe('Communication and safety (Phase 6)', () => {
       // The reported person learns nothing; the reporter sees their own receipt.
       expect((await d.a.get('/reports/mine').expect(200)).body).toEqual([]);
       expect((await b.a.get('/reports/mine').expect(200)).body).toHaveLength(1);
+      // A stranger with every id in this world gets nothing (OWASP API1, ADR 0050).
+      expect(await probeAsStranger(ctx)).toMatchObject({ hits: [], unchecked: [] });
     });
 
     it('only parties can report, and the daily limit applies', async () => {

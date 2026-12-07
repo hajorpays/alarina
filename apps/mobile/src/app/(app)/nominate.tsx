@@ -212,8 +212,8 @@ function LinkReady({ name, share }: { name: string; share: ShareDetails }) {
       <Stack.Screen options={{ title: '', headerLeft: () => null, headerRight: () => null }} />
       <View style={{ flex: 1, justifyContent: 'center', padding: space.xl, gap: space.lg, backgroundColor: c.background }}>
         <View style={{ alignItems: 'center', gap: space.md }}>
-          <View style={{ width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tintedFill }}>
-            <Icon name="link" size={26} color={c.tint} />
+          <View style={{ alignItems: 'center' }}>
+            <Icon name="link" size={40} color={c.tint} weight="regular" />
           </View>
           <Text variant="title1" align="center">
             {`${name}’s invite is ready`}

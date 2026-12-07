@@ -1,14 +1,16 @@
+import { timeOfDay } from '@/lib/format';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { REQUIREMENT_LABELS, VISITOR_PASS_HOURS, type CircleCoverKey, type RequirementCheck, type VisitView } from '@alarina/shared';
 import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
-import { Icon } from '@/ui/icon';
+import { Icon, type IconName } from '@/ui/icon';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { showActionSheet } from '@/ui/action-sheet';
 import { Button, haptic, Text } from '@/ui/primitives';
 import { CircleCover, CoverChip, daysLeft } from './circle-ui';
+import { JoinSheet } from './join-sheet';
 
 /** "Sat, 6 Dec": when a pass ends. */
 export function untilDate(iso: string): string {
@@ -167,6 +169,7 @@ export function CircleCard({
   action = 'View',
   compact,
   width,
+  footer,
   onPress,
 }: {
   id: string;
@@ -183,6 +186,8 @@ export function CircleCard({
   action?: string;
   compact?: boolean;
   width?: number;
+  /** Actions under the card, e.g. Ask to join and Visit. Replaces the action button. */
+  footer?: ReactNode;
   onPress: () => void;
 }) {
   const c = useColors();
@@ -193,7 +198,7 @@ export function CircleCard({
   };
 
   if (compact) {
-    return (
+    const row = (
       <Pressable
         onPress={press}
         accessibilityRole="button"
@@ -218,6 +223,13 @@ export function CircleCard({
           <Icon name="chevron" size={13} color={c.tertiaryLabel} />
         )}
       </Pressable>
+    );
+    if (!footer) return row;
+    return (
+      <View style={{ borderRadius: radius.card - 6, borderCurve: 'continuous', backgroundColor: c.surface, paddingBottom: space.md, gap: space.xs }}>
+        {row}
+        <View style={{ paddingHorizontal: space.md }}>{footer}</View>
+      </View>
     );
   }
 
@@ -267,7 +279,7 @@ export function CircleCard({
             <Text variant="footnote" weight="700" color="secondaryLabel">
               {status}
             </Text>
-          ) : (
+          ) : footer ? null : (
             <View style={{ height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: c.tint, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Text variant="subheadline" weight="700" style={{ color: '#FFFFFF' }}>
                 {action}
@@ -276,6 +288,7 @@ export function CircleCard({
             </View>
           )}
         </View>
+        {footer && !status ? <View style={{ marginTop: space.sm }}>{footer}</View> : null}
       </View>
     </Pressable>
   );
@@ -358,6 +371,87 @@ export function InviteCard({
           <Button size="medium" kind="gray" title="Not now" disabled={!!busy} onPress={() => void send('no', 'invite/decline')} style={{ flex: 1 }} />
           <Button size="medium" title={busy === 'yes' ? 'Joining…' : broughtBy ? 'Say Yes' : 'Join'} icon="check" disabled={!!busy} onPress={join} style={{ flex: 1.4 }} />
         </View>
+        {error ? (
+          <Text variant="footnote" style={{ color: c.red }}>
+            {error}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const daysLabel = (d: number) => (d === 1 ? '1 day' : d === 7 ? 'a week' : `${d} days`);
+
+/**
+ * A friend offered you a pass to their circle (ADR 0049). It starts only when you say yes;
+ * "Not now" is never shown to them.
+ */
+export function PassOfferCard({
+  offerId,
+  circleId,
+  circleName,
+  owner,
+  days,
+  cover,
+  onDone,
+}: {
+  offerId: string;
+  circleId: string;
+  circleName: string;
+  owner: string;
+  days: number;
+  cover: CircleCoverKey | null;
+  onDone: (accepted: boolean) => void;
+}) {
+  const c = useColors();
+  const [busy, setBusy] = useState<'yes' | 'no'>();
+  const [error, setError] = useState<string>();
+  const [setup, setSetup] = useState(false);
+  const ownerFirst = owner.split(' ')[0];
+  const send = async (accept: boolean) => {
+    setBusy(accept ? 'yes' : 'no');
+    setError(undefined);
+    try {
+      await api(`/circles/pass-offers/${offerId}/respond`, { method: 'POST', body: { accept } });
+      if (accept) haptic.success();
+      onDone(accept);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'NOT_READY') setSetup(true);
+      else setError(errorMessage(e));
+    } finally {
+      setBusy(undefined);
+    }
+  };
+  return (
+    <View style={{ borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 3 }}>
+      <CircleCover id={circleId} cover={cover} ringScale={1} style={{ height: 100 }}>
+        <View style={{ position: 'absolute', top: space.md, left: space.md }}>
+          <CoverChip icon="ticket" label={`Pass · ${daysLabel(days)}`} tone="tint" />
+        </View>
+      </CircleCover>
+      <View style={{ padding: space.lg, gap: space.md }}>
+        <View style={{ gap: 4 }}>
+          <Text variant="title3" weight="800">
+            {`${ownerFirst} offered you a pass to ${circleName}`}
+          </Text>
+          <Text variant="subheadline" color="secondaryLabel">
+            {`Browse the singles there for ${daysLabel(days)}, from when you say yes.`}
+          </Text>
+        </View>
+        {setup ? (
+          <View style={{ gap: space.sm }}>
+            <Text variant="subheadline" weight="600">
+              First, add your details and a photo. The offer will wait here.
+            </Text>
+            <Button size="medium" title="Finish Setting Up" icon="arrowRight" onPress={() => router.push('/onboarding/about')} />
+          </View>
+        ) : (
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            <Button size="medium" kind="gray" title="Not now" disabled={!!busy} onPress={() => void send(false)} style={{ flex: 1 }} />
+            <Button size="medium" title={busy === 'yes' ? 'Starting…' : 'Start My Pass'} icon="ticket" disabled={!!busy} onPress={() => void send(true)} style={{ flex: 1.4 }} />
+          </View>
+        )}
         {error ? (
           <Text variant="footnote" style={{ color: c.red }}>
             {error}
@@ -460,35 +554,41 @@ export function VisitCard({ circleId, owner }: { circleId: string; owner: string
       setBusy(false);
     }
   };
-  const until = view.pass ? new Date(view.pass.expiresAt).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' }) : null;
+  const until = view.pass ? timeOfDay(view.pass.expiresAt) : null;
+  // A browse pass: look through members who chose to be shown to visitors, without joining.
+  // Automatic when the coordinator allows it (you meet the requirements), or by asking them.
   const title = view.pass
-    ? `Visiting until ${until}`
+    ? `Browse pass · until ${until}`
     : view.asked
-      ? `You asked ${first}`
+      ? 'Browse pass asked'
       : view.blocked === 'OFF'
-        ? 'Members only'
-        : `Look around for ${VISITOR_PASS_HOURS} hours`;
+        ? 'No browse passes here'
+        : view.mode === 'ASK'
+          ? 'Ask for a browse pass'
+          : `Get a ${VISITOR_PASS_HOURS}-hour browse pass`;
   const body = view.pass
     ? 'You see members who chose to be shown to visitors.'
     : view.asked
       ? `It shows up here if ${first} says yes.`
       : view.blocked === 'OFF'
-        ? `${first} isn't taking visitors. You join through a friend inside.`
+        ? `${first} only lets members browse. Ask to join instead.`
         : view.blocked === 'NOT_READY'
-          ? 'Finish your profile to visit.'
+          ? 'Finish your profile to get one.'
           : view.blocked === 'REQUIREMENTS'
             ? 'This circle asks for a few things first.'
             : view.blocked === 'RECENT'
-              ? 'One visit a month. You can visit again later.'
+              ? 'One browse pass a month per circle. Try again later.'
               : view.blocked === 'FULL'
-                ? 'Visits are full for today. Try tomorrow.'
+                ? 'Passes are full for today. Try tomorrow.'
                 : view.mode === 'ASK'
-                  ? `${first} sees your profile and decides.`
-                  : 'See members who chose to be shown to visitors.';
+                  ? `Look around without joining. ${first} decides.`
+                  : `Look around without joining. Free, once a month.`;
   return (
-    <View style={{ padding: space.lg, gap: space.md, borderRadius: radius.card - 6, borderCurve: 'continuous', backgroundColor: view.pass ? c.tintedFill : c.surface }}>
+    <View style={{ padding: space.lg, gap: space.md, borderRadius: radius.card - 6, borderCurve: 'continuous', backgroundColor: c.surface }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <Icon name={view.pass ? 'clock' : view.blocked === 'OFF' ? 'lock' : 'ticket'} size={22} color={c.tint} />
+        <View style={{ width: 28, alignItems: 'center' }}>
+          <Icon name={view.pass ? 'hourglass' : view.blocked === 'OFF' ? 'lockLine' : 'ticket'} size={22} color={view.blocked === 'OFF' ? c.secondaryLabel : c.label} weight="regular" />
+        </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="headline" weight="800">
             {title}
@@ -499,10 +599,11 @@ export function VisitCard({ circleId, owner }: { circleId: string; owner: string
         </View>
       </View>
       {!view.pass && view.blocked !== 'OFF' ? <Checks checks={view.checks} compact /> : null}
+      {/* Never the main button: on this page that's Request to join. */}
       {view.pass ? (
-        <Button size="medium" title="Browse" icon="heart" onPress={() => router.navigate({ pathname: '/discover', params: { circle: circleId } })} />
+        <Button size="medium" kind="tinted" title="Browse Now" icon="arrowRight" onPress={() => router.navigate({ pathname: '/discover', params: { circle: circleId } })} />
       ) : !view.asked && !view.blocked ? (
-        <Button size="medium" title={busy ? '…' : view.mode === 'ASK' ? `Ask ${first} to Visit` : 'Visit for 24 Hours'} icon="ticket" disabled={busy} onPress={() => void go()} />
+        <Button size="medium" kind="gray" title={busy ? '…' : view.mode === 'ASK' ? 'Ask for a Pass' : 'Get Browse Pass'} icon="ticket" disabled={busy} onPress={() => void go()} />
       ) : null}
       {error ? (
         <Text variant="footnote" style={{ color: c.red }}>
@@ -510,5 +611,105 @@ export function VisitCard({ circleId, owner }: { circleId: string; owner: string
         </Text>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * On a circle's card when you're not in it (single members only): ask to join, or look around for
+ * 24 hours (automatic, or the coordinator decides). A "Not now" never shows: an unanswered ask
+ * just reads as asked.
+ */
+export function JoinOrVisit({ circleId, circleName, owner, onChanged, prefetch }: { circleId: string; circleName: string; owner: string; onChanged?: () => void; /** Load where you stand first (a few cards only; long lists check on tap). */ prefetch?: boolean }) {
+  const c = useColors();
+  const [joining, setJoining] = useState(false);
+  const [visit, setVisit] = useState<VisitView | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    if (!prefetch) return;
+    let live = true;
+    api<VisitView>(`/circles/${circleId}/visit`).then(
+      (v) => live && setVisit(v),
+      () => live && setVisit(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [circleId, prefetch]);
+
+  async function go() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const v = await api<VisitView>(`/circles/${circleId}/visit`, { method: 'POST' });
+      setVisit(v);
+      haptic.success();
+      if (v.pass) router.navigate({ pathname: '/discover', params: { circle: circleId } });
+    } catch (e) {
+      setError(errorMessage(e));
+      haptic.warning();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const visitButton = !visit ? (
+    prefetch ? null : <SmallAction icon="ticket" label={busy ? '…' : 'Browse pass'} disabled={busy} onPress={() => void go()} />
+  ) : visit.blocked === 'OFF' ? null : visit.pass ? (
+    <SmallAction icon="heart" label="Browse" onPress={() => router.navigate({ pathname: '/discover', params: { circle: circleId } })} />
+  ) : visit.asked ? (
+    <SmallAction icon="clock" label="Pass asked" disabled />
+  ) : visit.blocked ? (
+    <SmallAction icon="ticket" label="Browse pass" disabled />
+  ) : (
+    <SmallAction icon="ticket" label={busy ? '…' : visit.mode === 'ASK' ? 'Ask for pass' : 'Browse pass'} disabled={busy} onPress={() => void go()} />
+  );
+  const note = visit?.blocked === 'NOT_READY' ? 'Finish your profile to get a browse pass.' : visit?.blocked === 'REQUIREMENTS' ? 'This circle asks for a few things first.' : visit?.blocked === 'RECENT' ? 'One browse pass a month per circle.' : visit?.blocked === 'FULL' ? 'Passes are full today.' : visit?.asked ? `It shows here if ${owner} says yes.` : null;
+
+  return (
+    <View style={{ gap: space.sm }}>
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        <SmallAction primary icon="personAdd" label="Ask to join" onPress={() => setJoining(true)} />
+        {visitButton}
+      </View>
+      {note || error ? (
+        <Text variant="caption1" style={{ color: error ? c.red : c.secondaryLabel }}>
+          {error ?? note}
+        </Text>
+      ) : null}
+      <JoinSheet
+        open={joining}
+        circleId={circleId}
+        circleName={circleName}
+        owner={owner}
+        onClose={() => setJoining(false)}
+        onSent={() => {
+          setJoining(false);
+          onChanged?.();
+        }}
+      />
+    </View>
+  );
+}
+
+function SmallAction({ icon, label, onPress, primary, disabled }: { icon: IconName; label: string; onPress?: () => void; primary?: boolean; disabled?: boolean }) {
+  const c = useColors();
+  const fg = primary ? '#FFFFFF' : disabled ? c.secondaryLabel : c.label;
+  return (
+    <Pressable
+      onPress={() => {
+        haptic.tap();
+        onPress?.();
+      }}
+      disabled={disabled || !onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({ flex: 1, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: primary ? c.tint : c.fill, opacity: pressed ? 0.85 : 1 })}
+    >
+      <Icon name={icon} size={14} color={fg} />
+      <Text variant="subheadline" weight="700" numberOfLines={1} style={{ color: fg }}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }

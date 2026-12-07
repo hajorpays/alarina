@@ -51,7 +51,7 @@ type DragApi = {
   end: (p: SuggestablePerson, x: number, y: number) => void;
 };
 
-const PINK = ['#FF7A8A', '#E0457B'] as const;
+const PINK = ['#F2454B', '#F2454B'] as const;
 /** Quick ways to say why; tapping one adds it to the note. */
 const REASONS = ['Same sense of humour', 'Both big foodies', 'Love to travel', 'Same values', 'Both so kind', 'Both ambitious', 'Same energy'];
 const VIA: Record<SuggestablePerson['via'], string> = { NOMINATION: 'Invited', CIRCLE: 'Your circle', TRUSTED_CIRCLE: 'Trusts you' };
@@ -300,7 +300,7 @@ export default function Introduce() {
         {/* Step 1: pick */}
         <View style={{ paddingHorizontal: space.lg, gap: space.md }}>
           <StepHead n={1} title="Pick two members" hint={picked === 2 ? 'Tap a name again to swap someone out' : 'Tap a name to add them'} done={picked === 2} />
-          {members.length > 5 ? <SearchField value={query} onChange={setQuery} placeholder="Search members" /> : null}
+          {members.length ? <SearchField value={query} onChange={setQuery} placeholder="Search members" /> : null}
           {hidden?.size ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.xs }}>
               <Icon name="lock" size={11} color={c.tertiaryLabel} />
@@ -711,10 +711,10 @@ function InvitedRow({ p, first: top }: { p: SuggestablePerson; first: boolean })
 }
 
 function Initial({ name, seed, size, ring, userId }: { name: string; seed: string; size: number; ring?: string; userId?: string }) {
-  const [a, b] = paletteFor(seed);
+  const [a] = paletteFor(seed);
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: ring ? 3 : 0, borderColor: ring }}>
-      <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: a }]} />
       <Text weight="800" style={{ color: '#FFFFFF', fontSize: size * 0.4, lineHeight: size * 0.48 }}>
         {name.trim().charAt(0).toUpperCase() || '·'}
       </Text>

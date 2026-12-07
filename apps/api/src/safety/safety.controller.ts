@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -23,6 +24,7 @@ import {
   type CheckInRequest, type ConversationSummary,
   type ConversationView,
   type MessageView,
+  type StarredMessage,
   type PrivacyRequestAdminView,
   type PrivacyRequestView,
   type ReportReceipt,
@@ -35,11 +37,19 @@ import { AppError } from '../common/app-error';
 import { requestIdOf, type AppRequest, type AuthContext } from '../common/request-context';
 import { ConversationsService } from '../conversations/conversations.service';
 import { CheckInsService } from '../conversations/check-ins.service';
+import { ChatActionsService } from '../conversations/chat-actions.service';
 import { IntroductionsService } from '../introductions/introductions.service';
 import { PrivacyService } from '../privacy/privacy.service';
 import {
+  ConversationPrefsDto,
   CreateReportDto,
   DeleteAccountDto,
+  DeleteMessagesDto,
+  MediaQueryDto,
+  MessageIdsDto,
+  ReactionDto,
+  StarMessagesDto,
+  TimerDto,
   LegalHoldDto,
   OpenCaseDto,
   PrivacyRequestDto,
@@ -65,11 +75,108 @@ export class ConversationsController {
     private readonly introductions: IntroductionsService,
     private readonly photos: PhotosService,
     private readonly checkIns: CheckInsService,
+    private readonly chat: ChatActionsService,
   ) {}
 
   @Get()
   list(@CurrentAuth() auth: AuthContext): Promise<ConversationSummary[]> {
     return this.conversations.list(auth.userId);
+  }
+
+  // ─── Rich chats (ADR 0052) ────────────────────────────────────────────────
+
+  @Get('starred')
+  @ApiOperation({ summary: 'Your starred messages, from chats you can still see.' })
+  starred(@CurrentAuth() auth: AuthContext): Promise<StarredMessage[]> {
+    return this.chat.starred(auth.userId);
+  }
+
+  @Post('clear')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: '"Delete chat" for you: clears your view of these chats. The others keep theirs.' })
+  async clear(@CurrentAuth() auth: AuthContext, @Body() dto: MessageIdsDto): Promise<void> {
+    await this.chat.clear(auth.userId, dto.ids);
+  }
+
+  @Patch(':id/prefs')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Archive or favourite a chat in your own list.' })
+  async prefs(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Body() dto: ConversationPrefsDto): Promise<void> {
+    await this.chat.setPrefs(auth.userId, id, dto);
+  }
+
+  @Put(':id/timer')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Pausable('MESSAGING')
+  @ApiOperation({ summary: 'Disappearing messages for this chat: 0 (off), 24 hours or 7 days.' })
+  async timer(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Body() dto: TimerDto): Promise<void> {
+    await this.chat.setTimer(auth.userId, id, dto.seconds);
+  }
+
+  @Post(':id/screenshot')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Tell everyone in the chat that you took a screenshot.' })
+  async screenshot(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string): Promise<void> {
+    await this.chat.screenshot(auth.userId, id);
+  }
+
+  @Post(':id/media')
+  @Pausable('MESSAGING')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Send a photo (image/jpeg), video (video/mp4) or voice note (audio/mp4) as the raw body.' })
+  sendMedia(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', UUID) id: string,
+    @Query() q: MediaQueryDto,
+    @Req() req: AppRequest,
+  ): Promise<MessageView> {
+    const mime = (req.header('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+    return this.chat.sendMedia(auth.userId, id, q.kind, mime, req.body, { viewOnce: q.viewOnce !== 'false', replyToId: q.replyTo ?? null });
+  }
+
+  @Get(':id/messages/:messageId/media')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'A photo, video or voice note. View-once items open once for each recipient.' })
+  async media(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', UUID) id: string,
+    @Param('messageId', UUID) messageId: string,
+  ): Promise<StreamableFile> {
+    const file = await this.chat.media(auth.userId, id, messageId);
+    return new StreamableFile(file.data, { type: file.mime, length: file.data.length });
+  }
+
+  @Post(':id/messages/:messageId/closed')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Done looking at a view-once item: it is gone for you.' })
+  async closeMedia(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Param('messageId', UUID) messageId: string): Promise<void> {
+    await this.chat.closeMedia(auth.userId, id, messageId);
+  }
+
+  @Post(':id/messages/delete')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete messages for you, or (your own, recent) for everyone.' })
+  async deleteMessages(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Body() dto: DeleteMessagesDto): Promise<void> {
+    await this.chat.remove(auth.userId, id, dto.ids, dto.forEveryone);
+  }
+
+  @Post(':id/messages/star')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async star(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Body() dto: StarMessagesDto): Promise<void> {
+    await this.chat.star(auth.userId, id, dto.ids, dto.starred);
+  }
+
+  @Put(':id/messages/:messageId/reaction')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async react(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', UUID) id: string,
+    @Param('messageId', UUID) messageId: string,
+    @Body() dto: ReactionDto,
+  ): Promise<void> {
+    await this.chat.react(auth.userId, id, messageId, dto.emoji);
   }
 
   @Get('check-ins')
@@ -166,7 +273,7 @@ export class ConversationsController {
     @Param('id', UUID) id: string,
     @Body() dto: SendMessageDto,
   ): Promise<MessageView> {
-    return this.conversations.send(auth.userId, id, dto.text);
+    return this.conversations.send(auth.userId, id, dto.text, dto.replyToId);
   }
 }
 
@@ -285,6 +392,19 @@ export class SafetyAdminController {
     @Req() req: AppRequest,
   ): Promise<SafetyCaseView> {
     return this.safety.open(auth.userId, id, dto.purpose, requestIdOf(req));
+  }
+
+  @Get('reports/:id/media/:mediaId')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'A reported photo, video or voice note, from an opened case. Audited.' })
+  async evidenceMedia(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', UUID) id: string,
+    @Param('mediaId', UUID) mediaId: string,
+    @Req() req: AppRequest,
+  ): Promise<StreamableFile> {
+    const file = await this.safety.evidenceMedia(auth.userId, id, mediaId, requestIdOf(req));
+    return new StreamableFile(file.data, { type: file.mime, length: file.data.length });
   }
 
   @Post('reports/:id/resolve')

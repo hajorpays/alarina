@@ -1,9 +1,8 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition, useReducedMotion } from 'react-native-reanimated';
-import type { MembershipView } from '@alarina/shared';
+import type { IncomingPassOffer, MembershipView } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 import { radius, rounded, space } from '@/theme/tokens';
@@ -15,18 +14,23 @@ import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { untilDate } from '@/features/circle-cards';
 import { CircleCover, QuietButton } from '@/features/circle-ui';
 
-type Filter = 'all' | 'invites' | 'spotlight';
+type Filter = 'all' | 'invites' | 'passes' | 'spotlight';
+const AMBER = '#F08A24';
 const VIOLET = '#6A55E8';
 
-/** Circles inbox: invites into a circle and Spotlight offers, each waiting for your yes. */
+/** Circles inbox: invites into a circle, passes friends offered you, and Spotlight offers, each waiting for your yes. */
 export default function CircleInbox() {
   const c = useColors();
-  const { data, error, refresh, refreshing, reload } = useLoad(() => api<MembershipView[]>('/circles/memberships'));
+  const { data: loaded, error, refresh, refreshing, reload } = useLoad(() =>
+    Promise.all([api<MembershipView[]>('/circles/memberships'), api<IncomingPassOffer[]>('/circles/pass-offers')]),
+  );
   const [filter, setFilter] = useState<Filter>('all');
-  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
+  if (!loaded) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
+  const [data, passes] = loaded;
   const invites = data.filter((m) => m.status === 'INVITED');
   const offers = data.filter((m) => m.spotlightOffer);
-  const total = invites.length + offers.length;
+  const total = invites.length + offers.length + passes.length;
+  const kinds = [invites.length, passes.length, offers.length].filter(Boolean).length;
   const done = () => void reload();
 
   return (
@@ -43,15 +47,17 @@ export default function CircleInbox() {
               Nothing happens until you say so.
             </Text>
           </View>
-          {invites.length && offers.length ? (
+          {kinds > 1 ? (
             <View style={{ flexDirection: 'row', gap: 6, marginHorizontal: space.lg, marginBottom: space.xs }}>
               <FilterChip label="All" count={total} on={filter === 'all'} onPress={() => setFilter('all')} />
-              <FilterChip label="Invites" count={invites.length} on={filter === 'invites'} onPress={() => setFilter('invites')} />
-              <FilterChip label="Spotlight" count={offers.length} on={filter === 'spotlight'} onPress={() => setFilter('spotlight')} />
+              {invites.length ? <FilterChip label="Invites" count={invites.length} on={filter === 'invites'} onPress={() => setFilter('invites')} /> : null}
+              {passes.length ? <FilterChip label="Passes" count={passes.length} on={filter === 'passes'} onPress={() => setFilter('passes')} /> : null}
+              {offers.length ? <FilterChip label="Spotlight" count={offers.length} on={filter === 'spotlight'} onPress={() => setFilter('spotlight')} /> : null}
             </View>
           ) : null}
-          {filter !== 'spotlight' ? invites.map((m, i) => <InviteItem key={m.circleId} m={m} index={i} onDone={done} />) : null}
-          {filter !== 'invites' ? offers.map((m, i) => <SpotlightItem key={m.spotlightOffer!.id} m={m} index={invites.length + i} onDone={done} />) : null}
+          {filter === 'all' || filter === 'invites' ? invites.map((m, i) => <InviteItem key={m.circleId} m={m} index={i} onDone={done} />) : null}
+          {filter === 'all' || filter === 'passes' ? passes.map((o, i) => <PassItem key={o.id} o={o} index={invites.length + i} onDone={done} />) : null}
+          {filter === 'all' || filter === 'spotlight' ? offers.map((m, i) => <SpotlightItem key={m.spotlightOffer!.id} m={m} index={invites.length + passes.length + i} onDone={done} />) : null}
         </>
       ) : (
         <CaughtUp />
@@ -95,7 +101,7 @@ function Item({
   error,
   children,
 }: {
-  m: MembershipView;
+  m: Pick<MembershipView, 'circleId' | 'cover'>;
   index: number;
   badge: IconName;
   accent: string;
@@ -196,6 +202,33 @@ function InviteItem({ m, index, onDone }: { m: MembershipView; index: number; on
   );
 }
 
+const daysLabel = (d: number) => (d === 1 ? '1 day' : d === 7 ? 'a week' : `${d} days`);
+
+/** A friend offered you a pass to their circle (ADR 0049). "Not now" is never shown to them. */
+function PassItem({ o, index, onDone }: { o: IncomingPassOffer; index: number; onDone: () => void }) {
+  const { busy, error, run } = useAction(onDone);
+  const respond = (accept: boolean) =>
+    run(accept ? 'yes' : 'no', async () => {
+      await api(`/circles/pass-offers/${o.id}/respond`, { method: 'POST', body: { accept } });
+      if (accept) router.push('/discover');
+    });
+  return (
+    <Item
+      m={o}
+      index={index}
+      badge="ticket"
+      accent={AMBER}
+      title={`${o.ownerName.split(' ')[0]} offered you a pass to ${o.circleName}`}
+      subtitle={`Browse the singles there for ${daysLabel(o.days)}, from when you say yes.`}
+      meta={`Offer ends ${untilDate(o.expiresAt)}`}
+      error={error}
+    >
+      <QuietButton label="Not now" disabled={!!busy} onPress={() => void respond(false)} />
+      <QuietButton label={busy === 'yes' ? 'Starting…' : 'Start my pass'} icon="ticket" accent disabled={!!busy} onPress={() => void respond(true)} />
+    </Item>
+  );
+}
+
 function SpotlightItem({ m, index, onDone }: { m: MembershipView; index: number; onDone: () => void }) {
   const { busy, error, run } = useAction(onDone);
   const id = m.spotlightOffer!.id;
@@ -237,7 +270,7 @@ function CaughtUp() {
         <View style={{ position: 'absolute', width: 120, height: 120, borderRadius: 60, backgroundColor: c.tintedFill }} />
         <View style={{ position: 'absolute', width: 84, height: 84, borderRadius: 42, backgroundColor: `${c.tint}26` }} />
         <View style={{ width: 54, height: 54, borderRadius: 27, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-          <LinearGradient colors={['#FF7A59', c.tint]} style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: c.tint }]} />
           <Icon name="check" size={22} color="#FFFFFF" />
         </View>
       </View>
@@ -245,7 +278,7 @@ function CaughtUp() {
         All caught up
       </Text>
       <Text variant="subheadline" color="secondaryLabel" align="center">
-        Circle invites and Spotlight offers land here.
+        Circle invites, passes and Spotlight offers land here.
       </Text>
     </View>
   );

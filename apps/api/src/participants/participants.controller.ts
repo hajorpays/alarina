@@ -18,6 +18,7 @@ import {
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type {
+  ProfilePromptAnswer,
   DisclosurePreview,
   DisclosureSettings,
   ParticipantView,
@@ -36,7 +37,9 @@ import {
   PoolActionDto,
   SetFaithDto,
   SetGenotypeDto,
+  SetPromptsDto,
   SetIntentionDto,
+  RelationshipStatusDto,
   StartParticipationDto,
   TrustPermissionDto,
   TrustTokenDto,
@@ -156,11 +159,23 @@ export class ParticipantsController {
   })
   start(
     @CurrentAuth() auth: AuthContext,
-    // Validated by the DTO (both must be literally true); values are not otherwise used.
-    @Body() _dto: StartParticipationDto,
+    // Validated by the DTO (both consents must be literally true).
+    @Body() dto: StartParticipationDto,
     @Req() req: AppRequest,
   ): Promise<ParticipantView> {
-    return this.participants.start(auth.userId, requestIdOf(req));
+    return this.participants.start(auth.userId, requestIdOf(req), dto.relationshipStatus);
+  }
+
+  @Put('relationship-status')
+  @ApiOperation({
+    summary: 'Your relationship status (ADR 0048). Anything but SINGLE leaves matchmaking: you help friends as a recommender.',
+  })
+  relationshipStatus(
+    @CurrentAuth() auth: AuthContext,
+    @Body() dto: RelationshipStatusDto,
+    @Req() req: AppRequest,
+  ): Promise<ParticipantView> {
+    return this.participants.setRelationshipStatus(auth.userId, dto.status, requestIdOf(req));
   }
 
   @Patch('basics')
@@ -204,6 +219,19 @@ export class ParticipantsController {
   @ApiOperation({ summary: 'Withdraw faith consent and delete the answer.' })
   removeFaith(@CurrentAuth() auth: AuthContext, @Req() req: AppRequest): Promise<ParticipantView> {
     return this.participants.removeFaith(auth.userId, requestIdOf(req));
+  }
+
+  @Get('prompts')
+  @ApiOperation({ summary: 'Your prompt answers (ADR 0046).' })
+  prompts(@CurrentAuth() auth: AuthContext): Promise<ProfilePromptAnswer[]> {
+    return this.participants.prompts(auth.userId);
+  }
+
+  @Put('prompts')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Replace your prompt answers (up to three), shown on your card.' })
+  setPrompts(@CurrentAuth() auth: AuthContext, @Body() dto: SetPromptsDto, @Req() req: AppRequest): Promise<ProfilePromptAnswer[]> {
+    return this.participants.setPrompts(auth.userId, dto.prompts, requestIdOf(req));
   }
 
   @Put('genotype')

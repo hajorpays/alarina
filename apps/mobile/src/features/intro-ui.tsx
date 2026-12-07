@@ -12,7 +12,8 @@ import { Icon, type IconName } from '@/ui/icon';
 import { Glass, PersonPhoto } from '@/ui/kit';
 import { Text } from '@/ui/primitives';
 
-export const CORAL = ['#FF8A6B', '#F2454B'] as const;
+/** Solid, iOS-style: a pair of the same colour so gradient call sites draw flat. */
+export const CORAL = ['#F2454B', '#F2454B'] as const;
 export const CORAL_DEEP = '#F2454B';
 export { Aurora } from '@/ui/glow';
 
@@ -89,8 +90,7 @@ function Orb({ size, ring, initial }: { size: number; ring: number; initial?: st
         </Animated.View>
       )}
       <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: ring, borderColor: c.background, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-        <LinearGradient colors={['#FFB08F', '#FF6B5E', '#F2454B']} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
-        <LinearGradient colors={['rgba(255,255,255,0.45)', 'rgba(255,255,255,0)']} locations={[0, 0.5]} style={StyleSheet.absoluteFill} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: c.tint }]} />
         {initial ? (
           <Text weight="800" style={{ color: '#FFFFFF', fontSize: size * 0.42, lineHeight: size * 0.5 }}>
             {initial}
@@ -165,14 +165,14 @@ export function CountdownRing({ left, days, size = 58 }: { left: number; days: n
 /** An icon and a colour pair for each thing someone may share. */
 export function factLook(label: string): { icon: IconName; colors: readonly [string, string] } {
   const l = label.toLowerCase();
-  if (l.includes('age')) return { icon: 'calendar', colors: ['#FFB08F', '#F2454B'] };
-  if (l.includes('location') || l.includes('area') || l.includes('lives')) return { icon: 'location', colors: ['#5CC8FF', '#3A6BD9'] };
-  if (l.includes('looking') || l.includes('intention')) return { icon: 'heart', colors: ['#FF7A9A', '#D9336E'] };
-  if (l.includes('trust') || l.includes('verif')) return { icon: 'shield', colors: ['#3CD3B4', '#11897A'] };
-  if (l.includes('interest')) return { icon: 'star', colors: ['#FFC24B', '#F28A1C'] };
-  if (l.includes('about') || l.includes('bio')) return { icon: 'quote', colors: ['#A487FF', '#5B4BDB'] };
-  if (l.includes('name')) return { icon: 'person', colors: ['#A487FF', '#5B4BDB'] };
-  return { icon: 'info', colors: ['#9AA0AE', '#5E6472'] };
+  if (l.includes('age')) return { icon: 'calendar', colors: ['#F2454B', '#F2454B'] };
+  if (l.includes('location') || l.includes('area') || l.includes('lives')) return { icon: 'location', colors: ['#F2454B', '#F2454B'] };
+  if (l.includes('looking') || l.includes('intention')) return { icon: 'heart', colors: ['#F2454B', '#F2454B'] };
+  if (l.includes('trust') || l.includes('verif')) return { icon: 'shield', colors: ['#F2454B', '#F2454B'] };
+  if (l.includes('interest')) return { icon: 'star', colors: ['#F2454B', '#F2454B'] };
+  if (l.includes('about') || l.includes('bio')) return { icon: 'quote', colors: ['#F2454B', '#F2454B'] };
+  if (l.includes('name')) return { icon: 'person', colors: ['#F2454B', '#F2454B'] };
+  return { icon: 'info', colors: ['#8E8E93', '#8E8E93'] };
 }
 
 export const factIcon = (label: string) => factLook(label).icon;

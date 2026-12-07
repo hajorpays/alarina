@@ -454,9 +454,26 @@ export interface PoolView {
   blockers: string[];
 }
 
+/**
+ * The person's own relationship status (ADR 0048). Only SINGLE may take part in matchmaking;
+ * anyone else helps friends as a recommender. Never shown to anyone else.
+ */
+export const RELATIONSHIP_STATUSES = {
+  SINGLE: 'Single',
+  IN_RELATIONSHIP: 'In a relationship',
+  ENGAGED: 'Engaged',
+  MARRIED: 'Married',
+} as const;
+export type RelationshipStatus = keyof typeof RELATIONSHIP_STATUSES;
+export const RELATIONSHIP_STATUS_KEYS = Object.keys(RELATIONSHIP_STATUSES) as RelationshipStatus[];
+
 /** The participant's own record — returned only to its owner. */
 export interface ParticipantView {
   status: ParticipantStatus | 'NOT_STARTED';
+  /** Your own answer, or null if you haven't said yet. */
+  relationshipStatus: RelationshipStatus | null;
+  /** Not single: you help friends as a recommender and can't join matchmaking (ADR 0048). */
+  recommenderOnly: boolean;
   dateOfBirth: string | null;
   age: number | null;
   state: NigerianState | null;

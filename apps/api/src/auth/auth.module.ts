@@ -12,17 +12,18 @@ import { GOOGLE_PROVIDER } from './google/google-provider';
 import { GoogleOAuthProvider } from './google/google-oauth.provider';
 import { MockGoogleProvider } from './google/mock-google.provider';
 import { OtpService } from './otp.service';
-import { PasswordService } from './password.service';
 import { SessionService } from './session.service';
+import { StaffTwoFactorAdminController, StaffTwoFactorController } from './staff-two-factor.controller';
+import { StaffTwoFactorService } from './staff-two-factor.service';
 
 @Module({
-  controllers: [AuthController, GoogleAuthController, AppleAuthController],
+  controllers: [AuthController, GoogleAuthController, AppleAuthController, StaffTwoFactorController, StaffTwoFactorAdminController],
   providers: [
     AuthService,
     GuestIdentityService,
     OtpService,
-    PasswordService,
     SessionService,
+    StaffTwoFactorService,
     {
       // Null when GOOGLE_SIGN_IN=off: the Google routes then answer 404.
       provide: GOOGLE_PROVIDER,

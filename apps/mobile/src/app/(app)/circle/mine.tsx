@@ -18,6 +18,7 @@ import { Icon, type IconName } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { Banner, haptic, Loading, Screen, Text, ErrorState } from '@/ui/primitives';
 import { Toggle } from '@/ui/toggle';
+import { matches, NoResults, SearchField } from '@/ui/search-field';
 
 /** The fewest friends you pick to start a circle (ADR 0036; the server checks too). */
 const MIN_FRIENDS = 2;
@@ -238,11 +239,11 @@ export default function MyCircle() {
           accessibilityRole="button"
           style={({ pressed }) => ({ marginHorizontal: space.lg, borderRadius: 26, opacity: nameOk ? 1 : 0.45, transform: [{ scale: pressed ? 0.97 : 1 }] })}
         >
-          <LinearGradient colors={['#FF7A59', c.tint]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint }}>
             <Text variant="headline" weight="800" style={{ color: '#FFFFFF' }}>
               {busy === 'save' ? 'Saving…' : 'Save changes'}
             </Text>
-          </LinearGradient>
+          </View>
         </Pressable>
       </View>
       <View style={{ flexDirection: 'row', gap: 6, marginHorizontal: space.xl, marginTop: space.lg }}>
@@ -256,19 +257,16 @@ export default function MyCircle() {
 }
 
 
-function Heading({ title, count, muted }: { title: string; count?: number; muted?: boolean }) {
-  const c = useColors();
+function Heading({ title, count }: { title: string; count?: number; muted?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginHorizontal: space.xl, marginTop: space.xl, marginBottom: space.md }}>
       <Text variant="title3" weight="800" style={{ fontFamily: rounded }}>
         {title}
       </Text>
       {count ? (
-        <View style={{ minWidth: 24, height: 24, paddingHorizontal: 7, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: muted ? c.fill : c.tint }}>
-          <Text variant="caption1" weight="800" style={{ color: muted ? c.secondaryLabel : '#FFFFFF' }}>
-            {count}
-          </Text>
-        </View>
+        <Text variant="headline" weight="600" color="tertiaryLabel">
+          {count}
+        </Text>
       ) : null}
     </View>
   );
@@ -406,6 +404,7 @@ function CreateCircle({
   const [cover, setCover] = useState<(typeof CIRCLE_COVER_KEYS)[number] | null>(CIRCLE_COVER_KEYS[0] ?? null);
   const { data: friends } = useLoad(() => api<FriendView[]>('/circles/friends'));
   const [picked, setPicked] = useState<string[]>([]);
+  const [q, setQ] = useState('');
   const toggle = (id: string) => {
     haptic.tap();
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
@@ -506,7 +505,9 @@ function CreateCircle({
             </View>
           ) : (
             <View style={{ gap: 2 }}>
-              {friends.map((f) => {
+              <SearchField value={q} onChange={setQ} placeholder="Search friends" style={{ marginBottom: space.sm }} />
+              {q.trim() && !friends.some((f) => matches(f.name, q)) ? <NoResults query={q} /> : null}
+              {friends.filter((f) => matches(f.name, q)).map((f) => {
                 const on = picked.includes(f.userId);
                 return (
                   <Pressable
@@ -666,12 +667,12 @@ function Requirements({ value, state, onToggle }: { value: EntryRequirement[]; s
               accessibilityLabel={label}
               style={({ pressed }) => ({ width: '48.5%', flexGrow: 1, minHeight: 92, borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', borderWidth: on ? 0 : 1.5, borderColor: c.separator, opacity: disabled ? 0.4 : 1, transform: [{ scale: pressed ? 0.96 : 1 }] })}
             >
-              {on ? <LinearGradient colors={['#3CD3B4', '#11897A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
+              {on ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#F2454B' }]} /> : null}
               <View style={{ flex: 1, padding: 12, justifyContent: 'space-between', gap: 8 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Icon name={REQUIREMENT_ICONS[k]} size={18} color={on ? '#FFFFFF' : c.secondaryLabel} />
                   <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? '#FFFFFF' : 'transparent', borderWidth: on ? 0 : 2, borderColor: c.fillStrong }}>
-                    {on ? <Icon name="check" size={10} color="#11897A" /> : null}
+                    {on ? <Icon name="check" size={10} color="#F2454B" /> : null}
                   </View>
                 </View>
                 <Text variant="subheadline" weight="700" numberOfLines={2} style={{ color: on ? '#FFFFFF' : c.label }}>

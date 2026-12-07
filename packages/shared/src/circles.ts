@@ -65,6 +65,47 @@ export type RemoveReason = keyof typeof REMOVE_REASONS;
 /** "Something else": the coordinator types it (required then). Stored encrypted, staff only. */
 export const REMOVE_NOTE_MAX = 200;
 
+// ─── Prompts and likes (ADR 0046) ──────────────────────────────────────────
+
+/** Short prompts a member can answer on their profile (up to three). */
+export const PROFILE_PROMPTS = {
+  IDEAL_SUNDAY: 'My ideal Sunday looks like',
+  GREEN_FLAG: 'A green flag I look for',
+  FRIENDS_SAY: 'My friends would say I’m',
+  LOVE_LANGUAGE: 'My love language is',
+  FIRST_DATE: 'A perfect first date',
+  GET_ALONG: 'We’ll get along if',
+  FAMILY: 'Family to me means',
+  THIS_YEAR: 'This year I really want to',
+  NON_NEGOTIABLE: 'A non-negotiable for me',
+  SIMPLE_JOY: 'My simplest pleasure',
+  JOLLOF: 'The best jollof is made by',
+  ASK_ME: 'Ask me about',
+} as const;
+export type ProfilePromptKey = keyof typeof PROFILE_PROMPTS;
+export const PROFILE_PROMPT_KEYS = Object.keys(PROFILE_PROMPTS) as ProfilePromptKey[];
+export const MAX_PROMPTS = 3;
+export const PROMPT_ANSWER_MAX = 150;
+/** A comment sent with a like. */
+export const LIKE_COMMENT_MAX = 140;
+
+export interface ProfilePromptAnswer {
+  prompt: ProfilePromptKey;
+  answer: string;
+}
+
+/** What a like was on: one of their photos, or one of their prompt answers. */
+export type LikeTarget = { kind: 'PHOTO'; position: number } | { kind: 'PROMPT'; prompt: ProfilePromptKey };
+/** As the API takes it: "photo:2" or "prompt:IDEAL_SUNDAY". */
+export const likeTargetKey = (t: LikeTarget) => (t.kind === 'PHOTO' ? `photo:${t.position}` : `prompt:${t.prompt}`);
+export function parseLikeTarget(s: string | null | undefined): LikeTarget | null {
+  if (!s) return null;
+  const [kind, value] = s.split(':');
+  if (kind === 'photo' && /^\d{1,2}$/.test(value ?? '')) return { kind: 'PHOTO', position: Number(value) };
+  if (kind === 'prompt' && value && value in PROFILE_PROMPTS) return { kind: 'PROMPT', prompt: value as ProfilePromptKey };
+  return null;
+}
+
 export interface PersonCard {
   userId: string;
   firstName: string;
@@ -72,6 +113,10 @@ export interface PersonCard {
   location: string | null;
   intention: string | null;
   bio: string | null;
+  /** Their prompt answers, in their order (ADR 0046). */
+  prompts: ProfilePromptAnswer[];
+  /** Identity verified (ADR 0046): a separate indicator, never a promise of character (§3.4). */
+  verified: boolean;
   interests: string[];
   /** e.g. "Known personally by Ada". */
   vouch: string;
@@ -269,6 +314,63 @@ export interface MyCircleView {
   matchesBand: string | null;
   /** When the recommender can send their next Spotlight, if not now. */
   nextSpotlightAt: string | null;
+  /** Passes you offered friends outside the circle. Always "Offered": never whether they said yes. */
+  passOffers: OwnerPassOffer[];
+  /** Pass links you shared that nobody has opened yet (ADR 0049). */
+  passLinks: OwnerPassLink[];
+}
+
+/** A one-use pass link for someone not on Alárinà yet. Once opened it becomes an offer to them. */
+export interface OwnerPassLink {
+  id: string;
+  days: number;
+  createdAt: string;
+  expiresAt: string;
+}
+
+/** A pass link you just made. The token is shown once, in the link you share. */
+export interface PassLinkView {
+  token: string;
+  expiresAt: string;
+}
+
+/**
+ * Opening a pass link. STARTED: your pass is running. WAITING: finish setting up, then say yes in
+ * your Circles inbox. MEMBER: you're already in the circle. NOT_FOR_YOU: passes are for singles.
+ */
+export interface PassLinkClaim {
+  circleId: string;
+  ownerName: string;
+  days: number;
+  status: 'STARTED' | 'WAITING' | 'MEMBER' | 'NOT_FOR_YOU';
+}
+
+/** How long someone has to open a pass link. */
+export const PASS_LINK_OPEN_DAYS = 14;
+
+/** How long a pass offered to a friend outside the circle lasts once they say yes (ADR 0049). */
+export const PASS_OFFER_DAYS = [1, 3, 7] as const;
+export type PassOfferDays = (typeof PASS_OFFER_DAYS)[number];
+/** How long the friend has to say yes. */
+export const PASS_OFFER_OPEN_DAYS = 7;
+
+export interface OwnerPassOffer {
+  id: string;
+  userId: string;
+  name: string;
+  days: number;
+  offeredAt: string;
+}
+
+/** A pass a friend's coordinator offered you, waiting for your yes. */
+export interface IncomingPassOffer {
+  id: string;
+  circleId: string;
+  circleName: string;
+  ownerName: string;
+  cover: CircleCoverKey | null;
+  days: number;
+  expiresAt: string;
 }
 
 export interface MembershipView {
@@ -340,21 +442,30 @@ export interface FriendView {
   photo: boolean;
   /** Their photos and basics, when they chose "Friends can see my photos and basics". */
   profile: FriendProfile | null;
-  /** Their circle, if they run one you're in or that's listed. */
-  circle: {
-    id: string;
-    name: string;
-    bio: string | null;
-    cover: CircleCoverKey | null;
-    state: NigerianState | null;
-    membersBand: string | null;
-    yours: 'MEMBER' | 'REQUESTED' | 'INVITED' | null;
-    pass: { expiresAt: string } | null;
-    /** When you asked them for a pass, while that ask still stands. */
-    passAskedAt: string | null;
-    /** With a pass: people there you haven't answered yet. */
-    left: number | null;
-  } | null;
+  /** Their main circle for you: the one you're part of, else the first you can see. */
+  circle: FriendCircle | null;
+  /** Every circle they run that you can see: ones you're part of, and ones not set to private. */
+  circles: FriendCircle[];
+  /** You're a single in matchmaking, so you can ask to join or visit (recommenders can't). */
+  canJoin: boolean;
+}
+
+/** A circle a friend runs, and where you stand with it. */
+export interface FriendCircle {
+  id: string;
+  name: string;
+  bio: string | null;
+  cover: CircleCoverKey | null;
+  state: NigerianState | null;
+  membersBand: string | null;
+  yours: 'MEMBER' | 'REQUESTED' | 'INVITED' | null;
+  pass: { expiresAt: string } | null;
+  /** When you asked them for a pass, while that ask still stands. */
+  passAskedAt: string | null;
+  /** With a pass: people there you haven't answered yet. */
+  left: number | null;
+  /** A pass they offered you, waiting for your yes (ADR 0049). */
+  passOffer: { id: string; days: number } | null;
 }
 
 /** A circle you can browse in Discover: one you're a member of, or one you hold a pass for. */
@@ -399,6 +510,9 @@ export interface BestFit {
 export interface IncomingInterest {
   id: string;
   person: PersonCard;
+  /** What of yours they liked, and what they said about it (ADR 0046). */
+  liked: { target: LikeTarget; answer: string | null } | null;
+  comment: string | null;
   source: 'PASS' | 'SPOTLIGHT' | 'OPEN';
   circleName: string;
   createdAt: string;
@@ -499,4 +613,28 @@ export interface CircleLinkClaim {
 
 export interface CircleInviteClaim {
   circleId: string;
+}
+
+/** Where you stand with a fellow member (ADR 0053). Never says whether they liked you. */
+export type CircleMemberState = 'NEW' | 'INTERESTED' | 'NOT_NOW' | 'MATCHED' | 'CHATTING';
+
+export interface CircleMemberEntry {
+  card: PersonCard;
+  state: CircleMemberState;
+  /** Your chat with them (a match or circle chat), if there is one. */
+  conversationId: string | null;
+  /** You can still say Interested (not answered yet, and every hard rule is met). */
+  canLike: boolean;
+}
+
+/**
+ * Everyone shown in a circle you're a member of (ADR 0053), the people you haven't answered first.
+ * Only members who chose to be shown; never anyone hidden from you by a hard rule or a block.
+ */
+export interface CirclePeopleView {
+  circleId: string;
+  name: string;
+  members: CircleMemberEntry[];
+  /** People you haven't answered yet: what Browse would show. */
+  fresh: number;
 }

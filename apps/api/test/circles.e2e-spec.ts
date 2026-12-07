@@ -29,6 +29,8 @@ interface Who {
 
 /** Circles, passes, "Interested" and Spotlights (ADR 0031). */
 describe('Circles', () => {
+  // Each test builds a circle of seven signed-in, onboarded people first; 30s is too tight on a busy machine.
+  jest.setTimeout(120_000);
   let ctx: TestContext;
 
   beforeAll(async () => {
@@ -595,7 +597,7 @@ describe('Circles', () => {
     expect(mine.visitRequests.map((x: { name: string }) => x.name).sort()).toEqual(['Obi', 'Tolu']);
     expect(mine.visitRequests[0].person.firstName).toEqual(expect.any(String));
     await ctx.http().get(`/api/v1/people/${o.id}/photos/0`).set(H).set('Cookie', s.r.cookie).expect(200);
-    const byName = (n: string) => mine.visitRequests.find((x: { name: string }) => x.name === n).id;
+    const byName = (n: string) => mine.visitRequests.find((x: { name: string }) => x.name === n).id as string;
     await s.r.a.post(`/circles/mine/visit-requests/${byName('Obi')}`, { approve: false }).expect(200);
     await s.r.a.post(`/circles/mine/visit-requests/${byName('Tolu')}`, { approve: true }).expect(200);
     // Obi still just sees "asked"; Tolu has a pass.
@@ -633,7 +635,7 @@ describe('Circles', () => {
     const o = await participant(O, 'MAN');
     await befriend(o, t);
     const photo = () => ctx.http().get(`/api/v1/people/${t.id}/photos/0`).set(H).set('Cookie', o.cookie);
-    const view = async () => (await o.a.get('/circles/friends').expect(200)).body.find((f: { userId: string }) => f.userId === t.id);
+    const view = async () => (await o.a.get('/circles/friends').expect(200)).body.find((f: { userId: string }) => f.userId === t.id) as { photo: boolean; profile: unknown };
     expect((await view()).profile).toBeNull();
     await photo().expect(404);
     expect((await t.a.put('/friends/settings', { shareWithFriends: true }).expect(200)).body).toEqual({ shareWithFriends: true });
@@ -659,7 +661,7 @@ describe('Circles', () => {
     // New photos fill Discover while there's room: 0, 1, 2.
     const me = (await s.w2.a.get('/participants/me').expect(200)).body;
     expect(me.photos.map((x: { discover: boolean }) => x.discover)).toEqual([true, true, true, false]);
-    const zara = async () => (await s.m1.a.get('/discover').expect(200)).body.cards.find((c: { userId: string }) => c.userId === s.w2.id);
+    const zara = async () => (await s.m1.a.get('/discover').expect(200)).body.cards.find((c: { userId: string }) => c.userId === s.w2.id) as { photos: number[] };
     expect((await zara()).photos).toEqual([0, 1, 2]);
     const photo = (who: Who, pos: number) => ctx.http().get(`/api/v1/people/${s.w2.id}/photos/${pos}`).set(H).set('Cookie', who.cookie);
     await photo(s.m1, 2).expect(200);
@@ -901,7 +903,7 @@ describe('Circles', () => {
   it('lets a recommender suggest two circle members for an introduction', async () => {
     const s = await setup();
     const people = (await s.r.a.get('/introduction-proposals/people').expect(200)).body;
-    const ref = (name: string) => people.find((x: { name: string }) => x.name === name).ref;
+    const ref = (name: string) => people.find((x: { name: string }) => x.name === name).ref as string;
     expect(ref('Musa')).toMatch(/^circle:/);
     await s.r.a
       .post('/introduction-proposals', { people: [ref('Wunmi'), ref('Musa')], note: 'You both love books' })

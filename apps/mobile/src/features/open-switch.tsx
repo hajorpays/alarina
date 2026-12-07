@@ -1,38 +1,34 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import type { PoolView } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { shortDate } from '@/lib/format';
-import { space } from '@/theme/tokens';
+import { radius, rounded, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
-import { confirm, showActionSheet } from '@/ui/action-sheet';
-import { Icon } from '@/ui/icon';
-import { Glass } from '@/ui/kit';
+import { confirm, confirmPoints } from '@/ui/action-sheet';
+import { Icon, type IconName } from '@/ui/icon';
 import { haptic, Text } from '@/ui/primitives';
 import { toast } from '@/ui/toast-store';
-import { Toggle } from '@/ui/toggle';
 
-const CORAL = ['#FF8A6B', '#F2454B'] as const;
 
-/** What "Be open" does, said plainly before anyone turns it on (ADR 0034). Off by default. */
-export const BE_OPEN_TITLE = 'Be open to singles who fit?';
-const PARAGRAPH = String.fromCharCode(10, 10);
-export const BE_OPEN_EXPLAINER = [
-  'Other open singles who fit what you want, and whom you fit, will see your photos, first name, age and area in Discover. Not just people in your circles.',
-  'You’ll see theirs too.',
-  'You’re never public or searchable, and nobody learns who passed.',
-  'Turn it off any time and you disappear from their Discover.',
-].join(PARAGRAPH);
+/** What "Everyone who fits" does, said plainly before anyone turns it on (ADR 0034). Off by default. */
+export const BE_OPEN_TITLE = 'Let everyone who fits see you?';
+export const BE_OPEN_POINTS: { icon: IconName; text: string }[] = [
+  { icon: 'peopleLine', text: 'Singles who fit what you want, and want someone like you, see you in Discover.' },
+  { icon: 'eyeLine', text: 'They see your photos, first name, age and area. You see theirs.' },
+  { icon: 'lockLine', text: 'Never public or searchable. Nobody is told if someone passes.' },
+  { icon: 'undo', text: 'Switch back to just your circles any time.' },
+];
 
-/** Asks once, with the full picture, before turning "Be open" on. */
+/** Asks once, with the full picture, before turning "Everyone who fits" on. */
 export function confirmBeOpen(onYes: () => void) {
-  confirm(BE_OPEN_TITLE, BE_OPEN_EXPLAINER, 'Turn on', onYes, false);
+  confirmPoints(BE_OPEN_TITLE, BE_OPEN_POINTS, 'Yes, Let Them See Me', onYes, 'Not Now');
 }
 
 /**
- * "Be open" (ADR 0034): see, and be seen by, other open singles who fit. Turning it on asks once
- * with what it shares; turning it off offers a break first.
+ * "Meet singles" on the You page (ADR 0034). It answers one question at a glance — who can see
+ * me? — with two lines: your circles (always) and singles outside them (this switch). Turning it
+ * on asks once with what it shares; turning it off offers a break first.
  */
 export function OpenSwitch({ pool, onChange }: { pool: PoolView; onChange: (p: PoolView) => void }) {
   const c = useColors();
@@ -40,9 +36,7 @@ export function OpenSwitch({ pool, onChange }: { pool: PoolView; onChange: (p: P
   const on = pool.status === 'OPTED_IN';
   const paused = pool.status === 'PAUSED';
   const ready = on && pool.considered;
-  const dot = ready ? c.green : on || paused ? c.orange : c.tertiaryLabel;
-  const label = ready ? 'Open' : on ? 'Almost open' : paused ? 'On a break' : 'Not open';
-  const hint = on && !ready ? pool.blockers[0] : paused && pool.pausedUntil ? `Until ${shortDate(pool.pausedUntil)}` : undefined;
+  const blocker = on && !ready ? (pool.blockers[0] ?? 'Finishing setup') : null;
 
   async function act(action: 'OPT_IN' | 'PAUSE' | 'RESUME' | 'OPT_OUT', pauseDays?: number) {
     setBusy(true);
@@ -56,62 +50,87 @@ export function OpenSwitch({ pool, onChange }: { pool: PoolView; onChange: (p: P
     }
   }
   const turnOn = () => confirmBeOpen(() => void act('OPT_IN'));
+  // Same words as the cards, no new ideas: a plain yes or no.
   const turnOff = () =>
-    showActionSheet('Stop being open?', 'Circles and friends aren’t affected.', [
-      { label: 'Take 2 weeks off', onPress: () => void act('PAUSE', 14) },
-      { label: 'Take a month off', onPress: () => void act('PAUSE', 30) },
-      { label: 'Turn off', destructive: true, onPress: () => void act('OPT_OUT') },
-    ]);
+    confirm('Just your circles?', 'Singles outside your circles will stop seeing you, and you’ll stop seeing them. You can switch back any time.', 'Just My Circles', () => void act('OPT_OUT'), false);
+
+  const pick = (everyone: boolean) => {
+    if (busy) return;
+    haptic.tap();
+    if (everyone && !on) return paused ? void act('RESUME') : turnOn();
+    if (!everyone && (on || paused)) turnOff();
+  };
+  const everyone = on;
+  const status = blocker
+    ? { color: c.orange, icon: 'clock' as const, text: blocker }
+    : paused
+      ? { color: c.orange, icon: 'pause' as const, text: `Paused${pool.pausedUntil ? ` until ${shortDate(pool.pausedUntil)}` : ''}. Tap “Everyone who fits” to come back.` }
+      : ready
+        ? { color: c.green, icon: 'checkCircle' as const, text: 'You’re visible to singles who fit. Never public or searchable.' }
+        : null;
 
   return (
-    <Glass style={{ marginHorizontal: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: 10, paddingRight: space.md, borderRadius: 26 }}>
-      <View style={{ width: 46, height: 46, borderRadius: 23, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-        <LinearGradient colors={CORAL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-        <Icon name="sparkles" size={19} color="#FFFFFF" />
-      </View>
-      <View style={{ flex: 1 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />
-          <Text variant="headline" weight="800">
-            {label}
+    <View style={{ marginHorizontal: space.lg, gap: space.sm }} accessibilityRole="radiogroup">
+      <Choice
+        on={!everyone}
+        title="Just my circles"
+        body="Only people in circles I’ve joined can see me."
+        onPress={() => pick(false)}
+        disabled={busy}
+      />
+      <Choice
+        on={everyone}
+        title="Everyone who fits"
+        body="Any single on Alárinà who fits what I want, and wants someone like me. I see them too."
+        onPress={() => pick(true)}
+        disabled={busy}
+      />
+      {status ? (
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: space.xs, paddingTop: 2 }}>
+          <View style={{ marginTop: 1 }}>
+            <Icon name={status.icon} size={14} color={status.color} />
+          </View>
+          <Text variant="footnote" color="secondaryLabel" style={{ flex: 1 }}>
+            {status.text}
           </Text>
         </View>
-        <Text variant="caption1" color="secondaryLabel" numberOfLines={2}>
-          {hint ?? (on ? 'Open singles who fit can see you' : 'Off. Only your circles can see you')}
+      ) : null}
+    </View>
+  );
+}
+
+/** One option: a title, one line under it, and a radio mark. The chosen one gets a coral outline. */
+function Choice({ on, title, body, onPress, disabled }: { on: boolean; title: string; body: string; onPress: () => void; disabled?: boolean }) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="radio"
+      accessibilityState={{ selected: on, disabled }}
+      accessibilityLabel={`${title}. ${body}`}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.md,
+        padding: space.lg,
+        borderRadius: radius.card - 4,
+        borderCurve: 'continuous',
+        borderWidth: 1.5,
+        borderColor: on ? c.tint : 'transparent',
+        backgroundColor: c.surface,
+        opacity: pressed ? 0.8 : 1,
+      })}
+    >
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text weight="600" style={{ fontSize: 17, fontFamily: rounded }}>
+          {title}
+        </Text>
+        <Text variant="footnote" color="secondaryLabel">
+          {body}
         </Text>
       </View>
-      {paused ? (
-        <Pressable
-          onPress={() => {
-            haptic.tap();
-            void act('RESUME');
-          }}
-          disabled={busy}
-          accessibilityRole="button"
-          style={({ pressed }) => ({ height: 34, paddingHorizontal: 16, borderRadius: 17, overflow: 'hidden', justifyContent: 'center', opacity: pressed || busy ? 0.7 : 1 })}
-        >
-          <LinearGradient colors={CORAL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
-          <Text variant="subheadline" weight="800" style={{ color: '#FFFFFF' }}>
-            Resume
-          </Text>
-        </Pressable>
-      ) : (
-        <Toggle
-          value={on}
-          disabled={busy}
-          onValueChange={(v) => {
-            haptic.tap();
-            if (v) turnOn();
-            else turnOff();
-          }}
-          trackColor={{ true: '#F2454B', false: c.fillStrong }}
-          thumbColor="#FFFFFF"
-          // react-native-web colours the thumb separately when on.
-          {...({ activeThumbColor: '#FFFFFF' } as object)}
-          ios_backgroundColor={c.fillStrong}
-          accessibilityLabel="Be open"
-        />
-      )}
-    </Glass>
+      <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: on ? 7 : 1.5, borderColor: on ? c.tint : c.tertiaryLabel }} />
+    </Pressable>
   );
 }

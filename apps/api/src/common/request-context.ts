@@ -8,6 +8,8 @@ export interface AuthContext {
   roles: Role[];
   /** When this session was created by an OTP sign-in — used for step-up checks. */
   signedInAt: Date;
+  /** When this session passed the staff second factor; null if it hasn't (or isn't staff). */
+  twoFactorAt: Date | null;
 }
 
 /** `id` is attached by pino-http (see AppModule genReqId). */

@@ -33,6 +33,9 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): IN
   app.useBodyParser('json', { limit: '100kb' });
   // Member photo uploads only (ADR 0027): a raw JPEG body, checked and re-validated server-side.
   app.useBodyParser('raw', { type: 'image/jpeg', limit: '3mb' });
+  // Chat videos and voice notes (ADR 0052): checked, measured and stripped of metadata server-side.
+  app.useBodyParser('raw', { type: ['video/mp4', 'video/quicktime'], limit: '16mb' });
+  app.useBodyParser('raw', { type: ['audio/mp4', 'audio/m4a', 'audio/x-m4a'], limit: '4mb' });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -45,7 +48,9 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): IN
   app.useWebSocketAdapter(new RealtimeIoAdapter(app, config, app.get(REALTIME_REDIS)));
   app.enableShutdownHooks();
 
-  if (!config.isProduction) {
+  // API docs only on a developer's machine: on staging they'd hand pen testers (and anyone) a map
+  // of every route.
+  if (config.env === 'development') {
     const doc = new DocumentBuilder()
       .setTitle('Alárinà API')
       .setDescription('Private, friend-powered matchmaking — v1')

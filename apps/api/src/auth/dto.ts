@@ -48,14 +48,6 @@ export class VerifyOtpDto extends RequestOtpDto {
   @IsString()
   @MaxLength(120)
   deviceLabel?: string;
-
-  @ApiPropertyOptional({
-    description: 'Set or reset the password (email only). At least 10 characters (ADR 0029).',
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(128)
-  newPassword?: string;
 }
 
 export class UpdateMeDto {
@@ -73,41 +65,11 @@ export class UpdateMeDto {
   preferredName: string;
 }
 
-/** Email + password sign-in (ADR 0029). */
-export class PasswordSignInDto {
-  @ApiProperty({ example: 'tolu@example.com' })
-  @IsString()
-  @MaxLength(254)
-  email: string;
-
-  @ApiProperty()
-  @IsString()
-  @MaxLength(128)
-  password: string;
-
-  @ApiPropertyOptional({ description: 'Agreement to updated Terms and Privacy Notice' })
-  @IsOptional()
-  @IsBoolean()
-  acceptTerms?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  confirmAdult?: boolean;
-
-  @ApiPropertyOptional({ example: 'Chrome on Android' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  deviceLabel?: string;
-}
-
-/** Confirm it's you with your password, for staff actions that need a recent sign-in (ADR 0020). */
+/** Confirm it's you with a code from your email (ADR 0020, 0051). */
 export class ReauthDto {
-  @ApiProperty()
-  @IsString()
-  @MaxLength(128)
-  password: string;
+  @ApiProperty({ example: '123456' })
+  @Matches(/^\d{6}$/, { message: 'code must be 6 digits' })
+  code: string;
 
   @ApiPropertyOptional()
   @IsOptional()

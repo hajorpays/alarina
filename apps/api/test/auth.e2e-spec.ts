@@ -88,6 +88,26 @@ describe('Authentication (phone OTP + sessions)', () => {
       expect(res.body.code).toBe('OTP_RATE_LIMITED');
     });
 
+    it('caps codes to one address per day, even once each hour is clear', async () => {
+      const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000);
+      for (let round = 0; round < 3; round++) {
+        for (let i = 0; i < 5; i++) {
+          await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ phone: PHONE }).expect(202);
+        }
+        // Move this hour's codes back out of the hourly window (still within the day).
+        await ctx.prisma.otpChallenge.updateMany({
+          where: { createdAt: { gt: hoursAgo(1) } },
+          data: { createdAt: hoursAgo(2 + round) },
+        });
+      }
+      const res = await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ phone: PHONE });
+      expect(res.status).toBe(429);
+      expect(res.body.code).toBe('OTP_RATE_LIMITED');
+      // A day later the address can be sent codes again.
+      await ctx.prisma.otpChallenge.updateMany({ data: { createdAt: hoursAgo(25) } });
+      await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ phone: PHONE }).expect(202);
+    });
+
     it('reports delivery failure honestly and does not leave a usable challenge', async () => {
       ctx.sms.simulateFailureOnce();
       const res = await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ phone: PHONE });
@@ -445,6 +465,20 @@ describe('Authentication (phone OTP + sessions)', () => {
       expect(me.body.emailMasked).toBeTruthy();
       const stored = await ctx.prisma.session.findMany({ select: { tokenHash: true } });
       expect(JSON.stringify(stored)).not.toContain(token);
+    });
+
+    it('refuses a staff account in the app and ends that session; the web still works (ADR 0054)', async () => {
+      const token = await nativeSignIn();
+      const user = await ctx.prisma.user.findFirstOrThrow({ where: { sessions: { some: {} } }, orderBy: { createdAt: 'desc' }, select: { id: true } });
+      await ctx.prisma.userRole.create({ data: { userId: user.id, role: 'SUPPORT_AGENT' } });
+      const bearer = { ...NATIVE, Authorization: `Bearer ${token}` };
+      const refused = await ctx.http().get('/api/v1/auth/me').set(bearer).expect(403);
+      expect(refused.body.code).toBe('STAFF_NOT_IN_APP');
+      // The session is over: even a member route now answers 401, not 403.
+      await ctx.http().get('/api/v1/auth/me').set(bearer).expect(401);
+      const cookie = await signInByEmail(ctx, EMAIL);
+      await ctx.http().get('/api/v1/auth/me').set('Cookie', cookie).expect(200);
+      await ctx.prisma.userRole.deleteMany({ where: { userId: user.id, role: 'SUPPORT_AGENT' } });
     });
 
     it('never returns the token to web clients', async () => {

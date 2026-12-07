@@ -22,7 +22,7 @@ export async function createTestApp(): Promise<TestContext> {
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule.forRoot(config)],
   }).compile();
-  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false, rawBody: true });
   configureApp(app, config);
   await app.init();
   return {
@@ -36,11 +36,24 @@ export async function createTestApp(): Promise<TestContext> {
 
 /** Clears mutable tables. audit_logs is append-only by design and is left in place. */
 export async function resetDb(ctx: TestContext): Promise<void> {
+  // Work a timed-out test left running can still hold row locks; a deadlock here is retried.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await truncateAll(ctx);
+      break;
+    } catch (e) {
+      if (attempt >= 5 || !String((e as Error).message).includes('40P01')) throw e;
+      await new Promise((r) => setTimeout(r, 200 * attempt));
+    }
+  }
+  ctx.sms.clear();
+  ctx.email.clear();
+}
+
+async function truncateAll(ctx: TestContext): Promise<void> {
   await ctx.prisma.$executeRawUnsafe(
     'TRUNCATE TABLE "privacy_requests", "reports", "safety_incidents", "messages", "conversation_members", "conversations", "blocks", "disclosure_events", "introduction_facilitators", "introduction_parties", "introduction_proposals", "match_candidates", "network_referrals", "recommendations", "verification_records", "trust_invites", "trusted_circle", "matchmaking_pool_settings", "disclosure_permissions", "participant_preferences", "relationship_intentions", "participant_profiles", "contact_suppressions", "invitations", "nominations", "sessions", "user_roles", "consent_records", "otp_challenges", "pending_google_sign_ins", "users", "feature_flags" CASCADE',
   );
-  ctx.sms.clear();
-  ctx.email.clear();
 }
 
 export const H = { [CLIENT_HEADER]: CLIENT_HEADER_VALUE };
@@ -146,7 +159,7 @@ export function api(ctx: TestContext, cookie: string) {
   };
 }
 
-export const START = { consentParticipation: true, consentPreferenceProcessing: true };
+export const START = { consentParticipation: true, consentPreferenceProcessing: true, relationshipStatus: 'SINGLE' };
 
 export async function onboard(ctx: TestContext, cookie: string) {
   const a = api(ctx, cookie);

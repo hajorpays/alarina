@@ -7,6 +7,8 @@ const config = {
     lookupHmac: randomBytes(32),
     otpHmac: randomBytes(32),
     fieldEncryption: randomBytes(32),
+    fieldKeys: new Map<string, Buffer>(),
+    fieldKeyId: 'v1',
   },
 } as AppConfig;
 
@@ -77,4 +79,38 @@ describe('CryptoService', () => {
     } as AppConfig);
     expect(() => crypto.decrypt(other.encrypt('secret'))).toThrow();
   });
+
+  describe('key rotation (ADR 0050)', () => {
+    const k2 = randomBytes(32);
+    const rotated = new CryptoService({ secrets: { ...config.secrets, fieldKeys: new Map([['k2', k2]]), fieldKeyId: 'k2' } } as AppConfig);
+
+    it('writes with the current key, names it, and still reads values under the original key', () => {
+      const old = crypto.encrypt('08031234567');
+      expect(old.startsWith('v1.')).toBe(true);
+      const fresh = rotated.encrypt('08031234567');
+      expect(fresh.startsWith('v2.k2.')).toBe(true);
+      expect(rotated.currentKeyPrefix()).toBe('v2.k2.');
+      expect(rotated.decrypt(old)).toBe('08031234567');
+      expect(rotated.decrypt(fresh)).toBe('08031234567');
+    });
+
+    it('refuses an unknown key id and tampered key ids', () => {
+      const fresh = rotated.encrypt('x');
+      expect(() => crypto.decrypt(fresh)).toThrow('Unknown field key');
+      expect(() => rotated.decrypt(fresh.replace('v2.k2.', 'v2.k3.'))).toThrow();
+      expect(() => rotated.decrypt('v2.k2.abc')).toThrow('Unsupported ciphertext format');
+    });
+  });
+  describe('bytes (ADR 0052)', () => {
+    it('round-trips binary data and rejects tampering', () => {
+      const plain = Buffer.from([0, 1, 2, 250, 255, 7]);
+      const sealed = crypto.encryptBytes(plain);
+      expect(sealed.includes(plain)).toBe(false);
+      expect(crypto.decryptBytes(sealed).equals(plain)).toBe(true);
+      sealed.writeUInt8(sealed.readUInt8(sealed.length - 1) ^ 1, sealed.length - 1);
+      expect(() => crypto.decryptBytes(sealed)).toThrow();
+      expect(() => crypto.decryptBytes(Buffer.from([3]))).toThrow();
+    });
+  });
 });
+

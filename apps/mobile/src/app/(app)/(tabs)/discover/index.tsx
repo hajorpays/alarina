@@ -1,9 +1,9 @@
+import { timeOfDay } from '@/lib/format';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useScreen } from '@/lib/screen';
-import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DiscoverPass, DiscoverView, InterestResult, ParticipantView, PersonCard } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
@@ -21,11 +21,12 @@ import { Banner, Button, haptic, Loading, Text, ErrorState } from '@/ui/primitiv
 import { MatchSheet } from '@/features/match-sheet';
 import { TourTarget, useTour } from '@/features/tour';
 import { SetupHero } from '@/features/setup-hero';
+import { RecommenderHome } from '@/features/recommender-home';
 import { CircleCover } from '@/features/circle-ui';
 import { untilDate } from '@/features/circle-cards';
 import { NextCard, SwipeCard, type SwipeDir, type SwipeHandle } from '@/features/swipe-deck';
 import { confirmBeOpen } from '@/features/open-switch';
-import { BestFitSheet, bestFitAsked, markBestFitAsked } from '@/features/best-fit';
+import { BestFitBar, BestFitSheet, bestFitAsked, markBestFitAsked } from '@/features/best-fit';
 import { syncPassActivity } from '@/lib/pass-activity';
 
 const discoverPath = (circle: string | null) => (circle ? `/discover?circle=${encodeURIComponent(circle)}` : '/discover');
@@ -112,6 +113,7 @@ export default function Discover() {
   const card = deck[0];
   const next = deck[1];
   const selected = passes.find((p) => p.circleId === discover.circleId) ?? null;
+  const fitTarget = selected ?? (passes.length === 1 ? passes[0] : null);
   const passOf = (p: PersonCard) => passes.find((x) => x.circleId === p.circleId);
   const canLike = discover.interestsLeft > 0;
 
@@ -212,12 +214,22 @@ export default function Discover() {
   const openProfile = (p: PersonCard) => router.push({ pathname: '/person/[id]', params: { id: p.userId, from: 'discover' } });
 
   const deckWidth = width - space.lg * 2;
+  const showFit = !!(fitTarget && fitTarget.left > 1 && card);
   const top = passes.length > 1 ? 62 : 26;
   // As tall as the screen allows: the buttons overlap the card's bottom edge, and the tab bar sits below.
   // Measured, not guessed: from where the deck starts down to the tab bar, minus the buttons' overhang.
   // On iOS the screen runs under the tab bar and the bottom safe area already includes it.
   const tabBar = Platform.OS === 'ios' ? insets.bottom : insets.bottom + 80;
   const cardHeight = deckTop ? Math.max(380, height - deckTop - tabBar - 38 - 6) : Math.max(380, height - insets.top - 88 - top - tabBar - 46);
+
+  // Re-measured from the deck's container too: when something above it appears or goes (the
+  // best-fit bar, pass tabs) the deck moves without changing size, so its own onLayout doesn't
+  // fire and the buttons would slide under the tab bar.
+  function measureDeck() {
+    deckBox.current?.measureInWindow((_x, y) => {
+      if (y > 0) setDeckTop((t) => (Math.abs(y - t) > 1 ? y : t));
+    });
+  }
 
   const pills = (p: PersonCard) => {
     const ps = passOf(p);
@@ -279,17 +291,6 @@ export default function Discover() {
                   )}
                 </Pressable>
               ) : null}
-              {passes.some((p) => p.left > 0) ? (
-                <GlassButton
-                  icon="sparkles"
-                  label="Who fits me best"
-                  size={36}
-                  onPress={() => {
-                    const p = selected ?? passes.find((x) => x.left > 0)!;
-                    setBest({ circle: { id: p.circleId, name: p.circleName }, ask: false });
-                  }}
-                />
-              ) : null}
               {passes.length || discover.open ? <GlassButton icon="list" label="Second thoughts" size={36} onPress={() => router.push('/discover/not-now')} /> : null}
             </View>
           ) : undefined
@@ -297,7 +298,9 @@ export default function Discover() {
       />
       {error ? <Banner message={error} /> : null}
 
-      {me.status !== 'ACTIVE' ? (
+      {me.recommenderOnly ? (
+        <RecommenderHome />
+      ) : me.status !== 'ACTIVE' ? (
         <SetupHero view={me} />
       ) : !me.photos.length ? (
         <PhotoGate />
@@ -325,18 +328,24 @@ export default function Discover() {
               {(() => {
                 const p = (selected ?? passes[0])!;
                 if (p.kind === 'MEMBER' || !p.expiresAt) return `You're a member · ${p.circleName}`;
-                if (p.kind === 'VISITOR') return `Visiting ${p.circleName} until ${new Date(p.expiresAt).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' })}`;
+                if (p.kind === 'VISITOR') return `Browse pass · ${p.circleName} until ${timeOfDay(p.expiresAt)}`;
                 return `${p.ownerName}'s pass · ${p.circleName} until ${untilDate(p.expiresAt)}`;
               })()}
             </Text>
           ) : null}
 
+          {/* Best fit, labelled and in reach: for the circle you're looking at, while there are
+              at least two people left to choose between. */}
+          {showFit && fitTarget ? (
+            <BestFitBar circleName={fitTarget.circleName} onPress={() => setBest({ circle: { id: fitTarget.circleId, name: fitTarget.circleName }, ask: false })} />
+          ) : null}
+
           {card ? (
-            <View style={{ flex: 1, paddingHorizontal: space.lg }}>
+            <View onLayout={measureDeck} style={{ flex: 1, paddingHorizontal: space.lg }}>
               <TourTarget id="discover.deck">
               <View
                 ref={deckBox}
-                onLayout={() => deckBox.current?.measureInWindow((_x, y) => y > 0 && Math.abs(y - deckTop) > 1 && setDeckTop(y))}
+                onLayout={measureDeck}
                 style={{ width: deckWidth, height: cardHeight }}
               >
                 {next ? <NextCard key={`n-${next.userId}`} card={next} width={deckWidth} height={cardHeight} bottomInset={34} /> : null}
@@ -414,27 +423,18 @@ export default function Discover() {
 
 
 /**
- * "New to the circle" (ADR 0032): someone who joined in the last few days, shown first, with a
- * light sweeping across the ribbon every few seconds.
+ * "New to the circle" (ADR 0032): someone who joined in the last few days, shown first.
  */
 function NewcomerRibbon({ welcomedBy }: { welcomedBy: string }) {
-  const sweep = useSharedValue(-1);
-  useEffect(() => {
-    sweep.set(withRepeat(withDelay(900, withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.quad) })), -1, false));
-  }, [sweep]);
-  const shine = useAnimatedStyle(() => ({ transform: [{ translateX: sweep.get() * 220 }, { rotate: '18deg' }] }));
   return (
     <Animated.View entering={FadeIn.delay(150).duration(400)} pointerEvents="none" style={{ position: 'absolute', top: space.xl + 40, left: space.lg, alignItems: 'flex-start', gap: 6 }}>
-      <View style={{ borderRadius: 8, overflow: 'hidden', shadowColor: '#F2454B', shadowOpacity: 0.5, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }}>
-        <LinearGradient colors={['#FF8A6B', '#F2454B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 28 }}>
+      <View style={{ borderRadius: 8, overflow: 'hidden' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 28, backgroundColor: '#F2454B' }}>
           <Icon name="sparkles" size={12} color="#FFFFFF" />
           <Text variant="caption1" weight="800" style={{ color: '#FFFFFF', letterSpacing: 1.2 }}>
             NEW TO THE CIRCLE
           </Text>
-        </LinearGradient>
-        <Animated.View style={[{ position: 'absolute', top: -20, bottom: -20, width: 34, left: 0 }, shine]}>
-          <LinearGradient colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.55)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ flex: 1 }} />
-        </Animated.View>
+        </View>
       </View>
       <Glass onPhoto style={{ borderRadius: radius.capsule, paddingHorizontal: 10, height: 24, justifyContent: 'center' }}>
         <Text variant="caption2" weight="700" style={{ color: '#FFFFFF' }}>
@@ -659,8 +659,7 @@ function GetStarted({ pool, onOpened, onRefresh, refreshing }: { pool: Participa
         accessibilityLabel={`Be open. ${line}`}
         style={({ pressed }) => ({ borderRadius: 30, borderCurve: 'continuous', overflow: 'hidden', transform: [{ scale: pressed ? 0.98 : 1 }], shadowColor: '#F2454B', shadowOpacity: 0.3, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 6 })}
       >
-        <LinearGradient colors={['#FF8A6B', '#F2454B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-        <LinearGradient colors={['rgba(255,255,255,0.22)', 'rgba(255,255,255,0)']} locations={[0, 0.5]} style={StyleSheet.absoluteFill} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: c.tint }]} />
         <View pointerEvents="none" style={{ position: 'absolute', right: -50, bottom: -70, width: 200, height: 200, borderRadius: 100, borderWidth: 26, borderColor: 'rgba(255,255,255,0.12)' }} />
         <View style={{ padding: space.lg, gap: space.lg }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -688,8 +687,8 @@ function GetStarted({ pool, onOpened, onRefresh, refreshing }: { pool: Participa
       </Pressable>
 
       <View style={{ flexDirection: 'row', gap: space.md }}>
-        <WayTile icon="people" colors={['#9B7BFF', '#5B4BDB']} title="Find a circle" body="Ask to join or visit" onPress={() => router.navigate('/circles')} />
-        <WayTile icon="personAdd" colors={['#3CD3B4', '#11897A']} title="Add a friend" body="They can bring you in" onPress={() => router.push('/friends/add')} />
+        <WayTile icon="people" colors={['#F2454B', '#F2454B']} title="Find a circle" body="Ask to join or get a browse pass" onPress={() => router.navigate('/circles')} />
+        <WayTile icon="personAdd" colors={['#F2454B', '#F2454B']} title="Add a friend" body="They can bring you in" onPress={() => router.push('/friends/add')} />
       </View>
 
       {refreshing ? null : (
@@ -720,7 +719,7 @@ function PhotoGate() {
         <FanCard source={MODELS[5]} x={86} y={18} rotate={12} t={t} phase={0.25} />
         <Animated.View style={[{ width: 132, height: 172, borderRadius: 30, borderCurve: 'continuous', borderWidth: 3, borderStyle: 'dashed', borderColor: c.tint, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', gap: 6 }, pulse]}>
           <View style={{ width: 56, height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-            <LinearGradient colors={['#FF8A6B', '#F2454B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: c.tint }]} />
             <Icon name="camera" size={22} color="#FFFFFF" />
           </View>
           <Text variant="subheadline" weight="800" style={{ color: c.tint }}>
@@ -745,12 +744,12 @@ function PhotoGate() {
         accessibilityLabel="Add your photo"
         style={({ pressed }) => ({ alignSelf: 'stretch', height: 56, borderRadius: 28, overflow: 'hidden', transform: [{ scale: pressed ? 0.97 : 1 }] })}
       >
-        <LinearGradient colors={['#FF8A6B', '#F2454B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: c.tint }}>
           <Icon name="camera" size={17} color="#FFFFFF" />
           <Text variant="headline" weight="800" style={{ color: '#FFFFFF' }}>
             Add Photo
           </Text>
-        </LinearGradient>
+        </View>
       </Pressable>
     </ScrollView>
   );

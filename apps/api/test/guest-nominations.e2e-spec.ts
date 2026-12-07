@@ -58,12 +58,11 @@ describe('Guest matchmakers: nominate without an account (ADR 0030)', () => {
     expect(res.body.nomination).toMatchObject({ nomineeName: 'Yinka', status: 'SENT' });
 
     const user = await ctx.prisma.user.findFirstOrThrow({
-      select: { guestAt: true, preferredName: true, sessions: true, passwordHash: true },
+      select: { guestAt: true, preferredName: true, sessions: true },
     });
     expect(user.guestAt).not.toBeNull();
     expect(user.preferredName).toBe('Funke');
     expect(user.sessions).toHaveLength(0);
-    expect(user.passwordHash).toBeNull();
     const consent = await ctx.prisma.consentRecord.findMany({ select: { type: true } });
     expect(consent.map((c) => c.type)).toEqual(['GUEST_MATCHMAKER']);
 

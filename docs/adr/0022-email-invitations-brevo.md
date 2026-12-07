@@ -65,20 +65,25 @@ An email nomination has no phone number. So the product owner chose this accepta
     - holds emails in memory and sends nothing;
     - is readable at `GET /api/v1/dev/email-outbox`, text part only;
     - is refused at start-up in staging and production.
-  - **`BrevoEmailProvider`**:
-    - posts to Brevo's transactional API (`POST https://api.brevo.com/v3/smtp/email`) with a 10-second timeout;
-    - throws on any non-2xx response;
-    - logs only the HTTP status, never the recipient, subject, body or key.
+  - **`BrevoSmtpEmailProvider`** (changed 2026-12-07 to match AY Sync Labs' other apps):
+    - sends through Brevo's SMTP relay with nodemailer (`smtp-relay.brevo.com:587`, STARTTLS
+      required, pooled, 10–20-second timeouts);
+    - throws on any failure, so the job retries and nothing is marked sent;
+    - logs only the SMTP reply code, never the recipient, subject, body or login;
+    - tags each email with `X-Mailin-Tag` (a kind such as `invitation`, never personal data).
 - Configuration:
 
   | Variable             | Purpose                                                 |
   | -------------------- | ------------------------------------------------------- |
   | `EMAIL_PROVIDER`     | `mock` (default) or `brevo`                             |
-  | `BREVO_API_KEY`      | Brevo API v3 key (secret store only, never committed)   |
-  | `EMAIL_FROM_ADDRESS` | Sender on a domain verified in Brevo (SPF, DKIM, DMARC) |
+  | `SMTP_HOST`          | Default `smtp-relay.brevo.com`                          |
+  | `SMTP_PORT`          | Default `587` (STARTTLS); `465` uses TLS from the start |
+  | `SMTP_USER`          | Brevo SMTP login (Brevo › SMTP & API › SMTP)            |
+  | `SMTP_PASS`          | Brevo SMTP key (secret store only, never committed)     |
+  | `EMAIL_FROM_ADDRESS` | `alarina@aysynclabs.com`, verified in Brevo (SPF, DKIM, DMARC) |
   | `EMAIL_FROM_NAME`    | Display name, default `Alárinà`                         |
 
-  `EMAIL_PROVIDER=brevo` without the key and sender address fails at start-up.
+  `EMAIL_PROVIDER=brevo` without the SMTP login and sender address fails at start-up.
 
 - This replaces Resend as the email provider in ADR 0008. SMS (Termii) and identity checks (Smile ID) are unchanged.
 

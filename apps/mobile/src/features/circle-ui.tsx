@@ -11,14 +11,14 @@ import { Icon, type IconName } from '@/ui/icon';
 import { Glass, PersonPhoto } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
 
-/** Mark colours. Picked from the circle id, so each circle keeps its own colour. */
+/** Mark colours, from the app's own palette (coral and neutrals). Picked from the id. */
 const PALETTES = [
-  ['#FF8A6B', '#F2454B'],
-  ['#9B7BFF', '#5B4BDB'],
-  ['#3CCFB0', '#14907F'],
-  ['#FFBE55', '#F27A1A'],
-  ['#5AAEFF', '#2E5BEA'],
-  ['#FF8DB3', '#E0457B'],
+  ['#F2454B', '#F2454B'],
+  ['#1C1C1E', '#1C1C1E'],
+  ['#D93A40', '#D93A40'],
+  ['#3A3A3C', '#3A3A3C'],
+  ['#FF6B6F', '#FF6B6F'],
+  ['#2C2C2E', '#2C2C2E'],
 ] as const;
 
 /** Bundled circle cover photos (places and things, never people). Credits: docs/brand.md. */
@@ -42,12 +42,12 @@ export function paletteFor(id: string): readonly [string, string] {
 
 /** A circle's mark: its colour with two white rings meeting (the brand motif). No photos. */
 export function CircleMark({ id, size = 44 }: { id: string; size?: number }) {
-  const [a, b] = paletteFor(id);
+  const [a] = paletteFor(id);
   const ring = size * 0.36;
   const stroke = Math.max(2, size * 0.065);
   return (
     <View style={{ width: size, height: size, borderRadius: size * 0.3, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-      <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', inset: 0 }} />
+      <View style={{ position: 'absolute', inset: 0, backgroundColor: a }} />
       <View style={{ flexDirection: 'row' }}>
         <View style={{ width: ring, height: ring, borderRadius: ring / 2, borderWidth: stroke, borderColor: '#FFFFFF' }} />
         <View style={{ width: ring, height: ring, borderRadius: ring / 2, borderWidth: stroke, borderColor: 'rgba(255,255,255,0.65)', marginLeft: -ring * 0.38 }} />
@@ -78,9 +78,9 @@ export function CircleCover({
   faceSize?: number;
   children?: ReactNode;
 }) {
-  const [a, b] = paletteFor(id);
+  const [a] = paletteFor(id);
   return (
-    <View style={[{ overflow: 'hidden', backgroundColor: b }, style]}>
+    <View style={[{ overflow: 'hidden', backgroundColor: a }, style]}>
       {cover && COVER_IMAGES[cover] ? (
         <>
           <Image source={COVER_IMAGES[cover]} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} accessibilityIgnoresInvertColors />
@@ -88,7 +88,7 @@ export function CircleCover({
         </>
       ) : (
         <>
-          <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: a }]} />
           <Rings scale={ringScale} />
         </>
       )}
@@ -402,26 +402,9 @@ export function RequestCard({
               {[p?.location, p?.intention].filter(Boolean).join(' · ')}
             </Text>
           ) : null}
-          {how ? (
-            <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, height: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: c.tintedFill }}>
-              <Icon name="link" size={10} color={c.tint} />
-              <Text variant="caption1" weight="700" color="tint" numberOfLines={1}>
-                {how}
-              </Text>
-            </View>
-          ) : null}
-          {r.checks?.length ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
-              {r.checks.map((x) => (
-                <View key={x.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11, backgroundColor: x.ok ? `${c.green}1F` : c.fill }}>
-                  <Icon name={x.ok ? 'check' : 'close'} size={9} color={x.ok ? c.green : c.secondaryLabel} />
-                  <Text variant="caption2" weight="700" style={{ color: x.ok ? c.green : c.secondaryLabel }}>
-                    {REQUIREMENT_LABELS[x.key]}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
+          {/* Facts, not buttons: plain lines with a small icon, so the card stays calm. */}
+          {how ? <FactLine icon="link" text={how} /> : null}
+          {r.checks?.length ? <ChecksLine checks={r.checks} /> : null}
         </View>
       </View>
       {r.note ? (
@@ -437,6 +420,29 @@ export function RequestCard({
         <QuietButton label={busy ? '…' : acceptLabel} icon="check" accent onPress={onAccept} disabled={busy} a11y={`${acceptLabel}, ${r.name}`} />
       </View>
     </View>
+  );
+}
+
+function FactLine({ icon, text, color }: { icon: IconName; text: string; color?: string }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Icon name={icon} size={11} color={color ?? c.tertiaryLabel} />
+      <Text variant="footnote" weight="600" numberOfLines={1} style={{ flex: 1, color: color ?? c.secondaryLabel }}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+/** The entry requirements in one line: all met, or only what's missing. */
+function ChecksLine({ checks }: { checks: NonNullable<JoinRequestView['checks']> }) {
+  const c = useColors();
+  const missing = checks.filter((x) => !x.ok).map((x) => REQUIREMENT_LABELS[x.key]);
+  return missing.length ? (
+    <FactLine icon="close" text={`Missing: ${missing.join(', ')}`} />
+  ) : (
+    <FactLine icon="check" text="Meets your requirements" color={c.green} />
   );
 }
 

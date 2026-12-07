@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { connection } from 'next/server';
 import { Inter_Tight, Plus_Jakarta_Sans } from 'next/font/google';
 import { TabBar } from '@/components/tab-bar';
 import './globals.css';
@@ -51,7 +52,10 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Every page renders per request, so Next.js can put this request's CSP nonce on its scripts
+  // (src/middleware.ts, ADR 0050). Static pages would carry no nonce and be blocked.
+  await connection();
   return (
     <html lang="en-NG" className={`${jakarta.variable} ${interTight.variable}`}>
       <body className="antialiased">

@@ -67,18 +67,54 @@ const ICONS = {
   key: ['key.fill', 'key'],
   close: ['xmark', 'close'],
   heartOutline: ['heart', 'favorite_border'],
+  starOutline: ['star', 'star_border'],
+  chatsOutline: ['bubble.left.and.bubble.right', 'forum'],
+  ticketOutline: ['ticket', 'confirmation_number'],
+  hourglass: ['hourglass', 'hourglass_empty'],
   bolt: ['bolt.fill', 'bolt'],
   sun: ['sun.max.fill', 'light_mode'],
   moon: ['moon.fill', 'dark_mode'],
   autoMode: ['circle.lefthalf.filled', 'contrast'],
   people: ['person.3.fill', 'groups'],
   camera: ['camera.fill', 'photo_camera'],
+  mic: ['mic.fill', 'mic'],
+  reply: ['arrowshape.turn.up.left.fill', 'reply'],
+  archive: ['archivebox', 'archive'],
+  unarchive: ['archivebox.fill', 'unarchive'],
+  video: ['video.fill', 'videocam'],
+  stop: ['stop.fill', 'stop'],
+  waveform: ['waveform', 'graphic_eq'],
+  timer: ['timer', 'timer'],
+  copy: ['doc.on.doc', 'content_copy'],
+  viewOnce: ['1.circle', 'looks_one'],
+  screenshot: ['camera.viewfinder', 'screenshot'],
+  selectCircle: ['checkmark.circle', 'check_circle'],
   photo: ['photo.fill', 'image'],
   sliders: ['slider.horizontal.3', 'tune'],
   circleDashed: ['circle.dashed', 'radio_button_unchecked'],
   ticket: ['ticket.fill', 'confirmation_number'],
   crown: ['crown.fill', 'workspace_premium'],
   bubble: ['bubble.left.fill', 'chat_bubble'],
+  // Settings rows: one family of thin outline symbols, drawn in one colour, like iOS Settings.
+  heartLine: ['heart', 'favorite'],
+  pinLine: ['mappin.and.ellipse', 'location_on'],
+  slidersLine: ['slider.horizontal.3', 'tune'],
+  leafLine: ['leaf', 'eco'],
+  quoteLine: ['quote.bubble', 'chat'],
+  shieldLine: ['checkmark.shield', 'verified_user'],
+  helpLine: ['questionmark.circle', 'help'],
+  lockLine: ['lock', 'lock'],
+  lockShieldLine: ['lock.shield', 'shield_lock'],
+  bubbleLine: ['bubble.left', 'chat_bubble'],
+  installLine: ['arrow.down.app', 'install_mobile'],
+  peopleLine: ['person.2', 'group'],
+  eyeLine: ['eye', 'visibility'],
+  minusCircle: ['minus.circle.fill', 'do_not_disturb_on'],
+  sparklesLine: ['sparkle', 'auto_awesome'],
+  // Filled versions for settings rows, so every row icon has the same weight.
+  personAddFill: ['person.fill.badge.plus', 'person_add'],
+  helpFill: ['questionmark.circle.fill', 'help'],
+  installFill: ['arrow.down.app.fill', 'install_mobile'],
   more: ['ellipsis', 'more_horiz'],
   undo: ['arrow.uturn.backward', 'undo'],
   expand: ['arrow.up.left.and.arrow.down.right', 'open_in_full'],
@@ -102,7 +138,7 @@ export function Icon({
   size = 20,
   color,
   weight = 'semibold',
-  duo,
+  duo: _duo,
   bounce,
 }: {
   name: IconName;
@@ -132,7 +168,8 @@ export function Icon({
       name={{ ios, android, web: android }}
       size={size}
       tintColor={color}
-      type={duo ? 'hierarchical' : 'monochrome'}
+      // One colour everywhere: two-tone symbols read as decoration, not as icons.
+      type="monochrome"
       animationSpec={bounce && Platform.OS === 'ios' ? { effect: { type: 'bounce', direction: 'up' }, repeatCount: 1 } : undefined}
       // Android Material weights ship as separate fonts; the default weight is used there.
       weight={Platform.OS === 'ios' ? weight : undefined}

@@ -9,7 +9,6 @@ import {
   MIN_APPEAL_DETAILS,
   normalizeEmail,
   normalizeNigerianPhone,
-  passwordProblem,
   type AppealStatus,
   type OtpRequestResponse,
 } from '@alarina/shared';
@@ -20,11 +19,7 @@ import { describeDevice } from '@/lib/format';
 import { useContactChannels } from '@/lib/channels';
 
 type Step = 'start' | 'code' | 'consent' | 'unavailable';
-/**
- * signin: email + password. create/reset: an email code proves the address, then a password
- * is set (ADR 0029). code: plain email-code sign-in, or a phone number while SMS is on.
- */
-export type Purpose = 'signin' | 'create' | 'reset' | 'code';
+// No passwords (ADR 0051): one way in for new and returning people, an email code (or Google).
 
 const GOOGLE_ERRORS: Record<string, string> = {
   failed: "Google sign-in didn't finish. Please try again.",
@@ -36,22 +31,17 @@ export function SignInFlow({
   showDevHint,
   next = '/home',
   googleError,
-  initialPurpose = 'signin',
 }: {
   showDevHint: boolean;
   next?: string;
   googleError?: string;
-  initialPurpose?: Purpose;
 }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>('start');
-  const [purpose, setPurpose] = useState<Purpose>(initialPurpose);
   const [method, setMethod] = useState<'EMAIL' | 'PHONE'>('EMAIL');
   const { sms, google } = useContactChannels();
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [code, setCode] = useState('');
   const [isNewAccount, setIsNewAccount] = useState(true);
   const [acceptTerms, setAcceptTerms] = useState(false);
@@ -72,17 +62,8 @@ export function SignInFlow({
     return () => clearTimeout(t);
   }, [resendIn]);
 
-  const setsPassword = purpose === 'create' || purpose === 'reset';
   const contact = method === 'EMAIL' ? { email } : { phone };
   const sentTo = method === 'EMAIL' ? email.trim() : phone;
-
-  function choose(p: Purpose) {
-    setError(undefined);
-    setPurpose(p);
-    setMethod('EMAIL');
-    setPassword('');
-    setStep('start');
-  }
 
   /** Errors every sign-in path shares: consent needed, or a suspended account. */
   function handle(e: unknown) {
@@ -97,29 +78,6 @@ export function SignInFlow({
       setStep('unavailable');
     } else {
       setError(e instanceof ApiError ? e.message : 'Something went wrong.');
-    }
-  }
-
-  async function signInWithPassword(withConsent: boolean) {
-    setError(undefined);
-    if (!normalizeEmail(email)) return setError('Enter a valid email address.');
-    if (!password) return setError('Enter your password.');
-    setBusy(true);
-    try {
-      await api('/auth/password/sign-in', {
-        method: 'POST',
-        body: {
-          email,
-          password,
-          ...(withConsent ? { acceptTerms, confirmAdult } : {}),
-          deviceLabel: describeDevice(),
-        },
-      });
-      router.replace(next);
-    } catch (e) {
-      handle(e);
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -149,10 +107,6 @@ export function SignInFlow({
 
   async function verify(withConsent: boolean) {
     setError(undefined);
-    if (setsPassword) {
-      const problem = passwordProblem(password, email);
-      if (problem) return setError(problem);
-    }
     setBusy(true);
     try {
       await api('/auth/otp/verify', {
@@ -160,7 +114,6 @@ export function SignInFlow({
         body: {
           ...contact,
           code,
-          ...(setsPassword ? { newPassword: password } : {}),
           ...(withConsent ? { acceptTerms, confirmAdult } : {}),
           deviceLabel: describeDevice(),
         },
@@ -189,40 +142,11 @@ export function SignInFlow({
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (step === 'start') void (purpose === 'signin' ? signInWithPassword(false) : requestCode());
+    if (step === 'start') void requestCode();
     else if (step === 'code') void verify(false);
     else if (step === 'unavailable') void appeal();
-    else void (purpose === 'signin' ? signInWithPassword(true) : verify(true));
+    else void verify(true);
   };
-
-  const titles: Record<Purpose, string> = {
-    signin: 'Welcome back',
-    create: 'Create your account',
-    reset: 'Reset your password',
-    code: 'Sign in with a code',
-  };
-
-  const passwordField = (id: string, label: string, autoComplete: string) => (
-    <div className="relative">
-      <TextField
-        id={id}
-        label={label}
-        type={showPassword ? 'text' : 'password'}
-        autoComplete={autoComplete}
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        hint={setsPassword ? 'At least 10 characters.' : undefined}
-      />
-      <button
-        type="button"
-        onClick={() => setShowPassword((v) => !v)}
-        aria-pressed={showPassword}
-        className="absolute right-3 top-[2.35rem] rounded-full px-3 py-1.5 text-footnote font-semibold text-ink-soft hover:text-ink"
-      >
-        {showPassword ? 'Hide' : 'Show'}
-      </button>
-    </div>
-  );
 
   const errorLine = error && (
     <p role="alert" className="text-subheadline text-danger">
@@ -235,10 +159,10 @@ export function SignInFlow({
       {step === 'start' && (
         <>
           <h1 className="font-title text-[2.75rem] leading-[1.02] text-ink sm:text-5xl">
-            {titles[purpose]}
+            Sign in or join
           </h1>
 
-          {google && (purpose === 'signin' || purpose === 'create') && (
+          {google && (
             <>
               <GoogleButton next={next} />
               <div
@@ -259,7 +183,7 @@ export function SignInFlow({
               label="Email"
               type="email"
               inputMode="email"
-              autoComplete={purpose === 'create' ? 'email' : 'username'}
+              autoComplete="email"
               autoCapitalize="none"
               spellCheck={false}
               placeholder="tolu@example.com"
@@ -282,34 +206,21 @@ export function SignInFlow({
             />
           )}
 
-          {purpose === 'signin' && passwordField('password', 'Password', 'current-password')}
           {errorLine}
 
           <Button type="submit" busy={busy}>
-            {purpose === 'signin' ? 'Sign in' : 'Email me a code'}
+            Email me a code
           </Button>
 
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-subheadline">
-            {purpose === 'signin' ? (
-              <>
-                <TextButton onClick={() => choose('reset')}>Forgot password?</TextButton>
-                <TextButton onClick={() => choose('code')}>Use an email code</TextButton>
-              </>
-            ) : (
-              <TextButton onClick={() => choose('signin')}>Sign in with a password</TextButton>
-            )}
-            {purpose === 'code' && sms && (
+          <p className="text-subheadline text-ink-soft">
+            We&rsquo;ll email you a code. No password needed.
+          </p>
+          {sms && (
+            <div className="text-subheadline">
               <TextButton onClick={() => setMethod(method === 'EMAIL' ? 'PHONE' : 'EMAIL')}>
                 {method === 'EMAIL' ? 'Use a phone number' : 'Use email'}
               </TextButton>
-            )}
-          </div>
-
-          {purpose !== 'create' && (
-            <p className="border-t border-line pt-5 text-center text-subheadline text-ink-soft">
-              New to Alárinà?{' '}
-              <TextButton onClick={() => choose('create')}>Create an account</TextButton>
-            </p>
+            </div>
           )}
         </>
       )}
@@ -336,17 +247,11 @@ export function SignInFlow({
             onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
             autoFocus
           />
-          {setsPassword &&
-            passwordField(
-              'new-password',
-              purpose === 'reset' ? 'New password' : 'Choose a password',
-              'new-password',
-            )}
           {errorLine}
           <Button
             type="submit"
             busy={busy}
-            disabled={code.length !== 6 || (setsPassword && !password)}
+            disabled={code.length !== 6}
           >
             Continue
           </Button>

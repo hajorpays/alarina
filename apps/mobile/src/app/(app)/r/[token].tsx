@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import Animated, { FadeInDown, useReducedMotion, FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReferralReceived } from '@alarina/shared';
@@ -12,7 +12,7 @@ import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
 import { haptic, Loading, Text } from '@/ui/primitives';
 
-const TEAL: [string, string, string] = ['#5BE0C2', '#2BB59B', '#14907F'];
+const TEAL: [string, string, string] = ['#F2454B', '#F2454B', '#F2454B'];
 
 /**
  * A referral link opened in the app (alarina://r/<token>, or the web link once universal links
@@ -76,12 +76,11 @@ export default function ReferralLink() {
           </View>
         ) : ref ? (
           <>
-            <Animated.View entering={reduce ? undefined : FadeIn.duration(180)} style={{ alignSelf: 'center', width: 84, height: 84, borderRadius: 28, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-              <LinearGradient colors={TEAL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-              <Icon name="arrows" size={32} color="#FFFFFF" />
+            <Animated.View entering={reduce ? undefined : FadeIn.duration(180)} style={{ alignSelf: 'center' }}>
+              <Icon name="arrows" size={44} color={c.tint} weight="regular" />
             </Animated.View>
             <Animated.View entering={reduce ? undefined : FadeInDown.delay(80)} style={{ gap: space.sm, alignItems: 'center' }}>
-              <Text variant="footnote" weight="700" style={{ color: TEAL[2], letterSpacing: 1 }}>
+              <Text variant="footnote" weight="700" style={{ color: c.tint, letterSpacing: 1 }}>
                 PRIVATE REFERRAL
               </Text>
               <Text weight="800" align="center" style={{ fontSize: 28, lineHeight: 33, letterSpacing: -0.4, fontFamily: rounded }}>

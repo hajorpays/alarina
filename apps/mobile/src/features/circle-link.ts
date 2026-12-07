@@ -1,4 +1,4 @@
-import type { CircleLinkView } from '@alarina/shared';
+import type { CircleLinkView, PassLinkView } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { WEB_URL } from '@/lib/config';
 import { shareMessage } from '@/lib/share';
@@ -18,6 +18,23 @@ export async function shareCircleLink(circleId: string): Promise<void> {
     if (r === 'copied') toast.success('Link copied. Paste it to a friend.');
   } catch (e) {
     toast.error(errorMessage(e));
+  }
+}
+
+/**
+ * Share a one-use pass link (ADR 0049) with a friend who isn't on Alárinà yet. They sign up, open
+ * it, and the pass starts on their yes. Returns true once shared or copied.
+ */
+export async function sharePassLink(circleId: string, days: number): Promise<boolean> {
+  try {
+    const link = await api<PassLinkView>('/circles/mine/pass-links', { method: 'POST', body: { circleId, days } });
+    const url = `${WEB_URL}/p/${link.token}`;
+    const r = await shareMessage(`I saved you a pass to my circle on Alárinà: ${url}`);
+    if (r === 'copied') toast.success('Link copied. Paste it to your friend.');
+    return true;
+  } catch (e) {
+    toast.error(errorMessage(e));
+    return false;
   }
 }
 

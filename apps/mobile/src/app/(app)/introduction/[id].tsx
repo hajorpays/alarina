@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } f
 import Animated, { FadeInDown, FadeInUp, useReducedMotion, FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DisclosureItem, IntroductionDetail } from '@alarina/shared';
-import { Aurora, BackButton, CORAL, CORAL_DEEP, CountdownRing, daysLeft, FactChip, factLook, Pair, shortFact, windowLeft } from '@/features/intro-ui';
+import { BackButton, CORAL, CORAL_DEEP, CountdownRing, daysLeft, FactChip, factLook, Pair, shortFact, windowLeft } from '@/features/intro-ui';
 import { api, errorMessage } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 import { rounded, space } from '@/theme/tokens';
@@ -25,7 +25,6 @@ export default function IntroductionScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
-  const { width } = useWindowDimensions();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, setData, error, reload, refreshing, refresh } = useLoad(() => api<IntroductionDetail>(`/introductions/${id}`));
   const [busy, setBusy] = useState<string>();
@@ -91,7 +90,6 @@ export default function IntroductionScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       {header}
-      <Aurora width={width} height={insets.top + 520} />
       <BackButton top={insets.top} />
       <RefreshScroll onRefresh={refresh} refreshing={refreshing} contentInsetAdjustmentBehavior="never" contentContainerStyle={{ paddingTop: insets.top + 64, paddingBottom: yourTurn ? 200 : 80, gap: space.xl }}>
         {/* Hero */}

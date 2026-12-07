@@ -2,14 +2,15 @@ import { OpenSwitch } from '@/features/open-switch';
 import { TourTarget, useTour } from '@/features/tour';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useScreen } from '@/lib/screen';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CREDIBILITY_INDICATORS, INTENTION_SHORT, INTERESTS, locationLabel, NIGERIAN_STATES, type Interest, type ParticipantView } from '@alarina/shared';
-import { api } from '@/lib/api';
+import { CREDIBILITY_INDICATORS, INTENTION_SHORT, INTERESTS, locationLabel, NIGERIAN_STATES, RELATIONSHIP_STATUS_KEYS, RELATIONSHIP_STATUSES, type Interest, type ParticipantView, type RelationshipStatus } from '@alarina/shared';
+import { api, errorMessage } from '@/lib/api';
+import { setParticipation } from '@/lib/participation';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { WEB_URL } from '@/lib/config';
 import { forgetPeople } from '@/lib/people';
@@ -17,14 +18,14 @@ import { useSession } from '@/lib/session';
 import { useLoad } from '@/lib/use-load';
 import { radius, rounded, space } from '@/theme/tokens';
 import { useColors, useIsDark } from '@/theme/use-theme';
-import { ask, confirm } from '@/ui/action-sheet';
+import { ask, confirm, showActionSheet } from '@/ui/action-sheet';
 import { promptInstall, useInstallKind } from '@/lib/pwa';
 import { Icon, type IconName } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { Banner, haptic, Text } from '@/ui/primitives';
 import { AppearancePicker } from '@/features/appearance-picker';
 import { EditSheet, type EditSheetConfig } from '@/features/edit-sheet';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { biometry, setUnlockOn, unlockOn, type Biometry } from '@/lib/unlock';
 import { Skeleton } from '@/ui/skeleton';
 import { CompanionCard } from '@/features/word-of-the-day';
@@ -34,9 +35,49 @@ import { Toggle } from '@/ui/toggle';
 /** You: a big card of how you look to others, how complete you are, and everything editable in place. */
 export default function Profile() {
   const c = useColors();
+  const scroll = useRef<ScrollView>(null);
   const insets = useSafeAreaInsets();
   const { me, signOut, refreshMe } = useSession();
   const { data, setData, error, setError, refresh, refreshing } = useLoad(() => api<ParticipantView>('/participants/me'));
+  // Dating-only rows: for singles taking part in matchmaking (ADR 0048).
+  const dating = !!data && !data.recommenderOnly && data.status !== 'NOT_STARTED' && data.status !== 'WITHDRAWN';
+
+  /** Private, never shown to anyone. Saying you're not single leaves matchmaking, so it asks first. */
+  function changeStatus() {
+    if (!data) return;
+    const save = async (status: RelationshipStatus) => {
+      try {
+        const v = await api<ParticipantView>('/participants/me/relationship-status', { method: 'PUT', body: { status } });
+        setData(v);
+        setParticipation(v);
+        haptic.success();
+      } catch (e) {
+        setError(errorMessage(e));
+      }
+    };
+    showActionSheet(
+      'Relationship status',
+      'Private. Only singles take part in matchmaking; everyone can help friends.',
+      RELATIONSHIP_STATUS_KEYS.filter((k) => k !== data.relationshipStatus).map((k) => ({
+        label: RELATIONSHIP_STATUSES[k],
+        onPress: () => {
+          if (k !== 'SINGLE' && dating) {
+            // iOS: let the first sheet close before the next opens.
+            setTimeout(
+              () =>
+                confirm(
+                  'Leave matchmaking?',
+                  'You’ll help friends as a recommender. Your dating profile, photos and circle places are removed, and nobody is told why.',
+                  'Leave Matchmaking',
+                  () => void save(k),
+                ),
+              450,
+            );
+          } else void save(k);
+        },
+      })),
+    );
+  }
   const [sheet, setSheet] = useState<EditSheetConfig | null>(null);
   const editName = () =>
     setSheet({
@@ -67,9 +108,18 @@ export default function Profile() {
   const edit = (step: string) => () => router.push(`/onboarding/${step}`);
   const name = me?.preferredName ?? 'You';
   const tour = useTour();
+  // Replies from the team you haven't read (ADR 0053).
+  const [helpUnread, setHelpUnread] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      void api<{ unread: number }>('/help/requests/unread')
+        .then((r) => setHelpUnread(r.unread))
+        .catch(() => undefined);
+    }, []),
+  );
 
   return (
-    <RefreshScroll onRefresh={refresh} refreshing={refreshing}
+    <RefreshScroll ref={scroll} onRefresh={refresh} refreshing={refreshing}
       style={{ flex: 1, backgroundColor: c.background }}
       contentContainerStyle={{ paddingTop: insets.top + space.sm, paddingBottom: 140 }}
       showsVerticalScrollIndicator={false}
@@ -88,8 +138,8 @@ export default function Profile() {
 
           {data.status === 'ACTIVE' ? (
             <>
-              <Heading title="Meet singles" />
-              <TourTarget id="you.open">
+              <Heading title="Who can see me" />
+              <TourTarget id="you.open" scroll={scroll}>
                 <OpenSwitch pool={data.pool} onChange={(pool) => setData((d) => (d ? { ...d, pool } : d))} />
               </TourTarget>
             </>
@@ -148,8 +198,12 @@ export default function Profile() {
           <EditPill label="Edit" />
         </Pressable>
         <AccountRow icon="personAdd" title="Friend code" onPress={() => router.push('/friends/add')} />
-        <AccountRow icon="lock" title="Privacy and data" onPress={() => router.push('/privacy')} />
-        {data && data.status !== 'NOT_STARTED' ? <AccountRow icon="eyeSlash" title="Genotype (private)" onPress={() => router.push('/genotype')} /> : null}
+        {data ? <AccountRow icon="heartLine" title="Relationship status" detail={data.relationshipStatus ? RELATIONSHIP_STATUSES[data.relationshipStatus] : 'Not set'} onPress={changeStatus} /> : null}
+        {dating ? <AccountRow icon="quoteLine" title="Prompts" onPress={() => router.push('/prompts')} /> : null}
+        {dating ? <AccountRow icon="shieldLine" title={data.verificationStatus === 'VERIFIED' ? 'ID verified' : 'Verify your ID'} onPress={() => router.push('/verify')} /> : null}
+        <AccountRow icon="helpLine" title="Help" detail={helpUnread ? `${helpUnread} new` : undefined} onPress={() => router.push('/help')} />
+        <AccountRow icon="lockLine" title="Privacy and data" onPress={() => router.push('/privacy')} />
+        {dating ? <AccountRow icon="lockShieldLine" title="Genotype (private)" onPress={() => router.push('/genotype')} /> : null}
         <UnlockRow />
         <CheckInsRow />
         <InstallRow />
@@ -194,7 +248,7 @@ function Hero({ view, name, onEditPhotos }: { view: ParticipantView; name: strin
   const { width } = useScreen();
   const h = Math.min(520, Math.round((width - space.lg * 2) * 1.18));
   const main = view.photos.find((p) => p.position === 0);
-  const status = view.status === 'ACTIVE' && view.pool.status === 'PAUSED' ? { label: 'Paused', color: '#FFB443' } : view.status === 'ACTIVE' ? { label: 'Active', color: '#30D158' } : view.status === 'WITHDRAWN' ? { label: 'Stepped back', color: '#FFB443' } : { label: 'Not set up', color: '#FFFFFF' };
+  const status = view.status === 'ACTIVE' && view.pool.status === 'PAUSED' ? { label: 'Paused', color: '#C7C7CC' } : view.status === 'ACTIVE' ? { label: 'Active', color: '#30D158' } : view.status === 'WITHDRAWN' ? { label: 'Stepped back', color: '#C7C7CC' } : { label: 'Not set up', color: '#FFFFFF' };
   return (
     <Animated.View entering={FadeInDown.duration(380)} style={{ marginHorizontal: space.lg }}>
       <Pressable
@@ -210,7 +264,7 @@ function Hero({ view, name, onEditPhotos }: { view: ParticipantView; name: strin
         {main ? (
           <PersonPhoto own position={0} version={main.updatedAt} style={StyleSheet.absoluteFill} />
         ) : (
-          <LinearGradient colors={['#FF8A6B', '#E0457B', '#5B4BDB']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: '#F2454B' }]} />
         )}
         <LinearGradient colors={['rgba(0,0,0,0.35)', 'transparent', 'transparent', 'rgba(0,0,0,0.75)']} locations={[0, 0.22, 0.5, 1]} style={StyleSheet.absoluteFill} />
 
@@ -297,8 +351,8 @@ function Strength({ view }: { view: ParticipantView }) {
         {steps.map((s) => (
           <Pressable
             key={s.label}
-            disabled={s.done || s.step === 'verify'}
-            onPress={() => router.push(`/onboarding/${s.step}`)}
+            disabled={s.done}
+            onPress={() => router.push(s.step === 'verify' ? '/verify' : s.step === 'prompts' ? '/prompts' : `/onboarding/${s.step}`)}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, paddingHorizontal: 10, borderRadius: 15, backgroundColor: s.done ? `${c.green}1A` : s === next ? c.tintedFill : c.fill, opacity: pressed ? 0.7 : 1 })}
           >
             <Icon name={s.done ? 'check' : 'plus'} size={11} color={s.done ? c.green : s === next ? c.tint : c.secondaryLabel} />
@@ -342,11 +396,11 @@ function AboutYou({ view, edit, onEditBio }: { view: ParticipantView; edit: (ste
   const p = view.preferences;
   const answered = LIFESTYLE_KEYS.filter((k) => p[k] !== null).length;
   const meet = p.ageMin && p.ageMax ? `${p.ageMin}–${p.ageMax}${p.partnerStates.length ? ` · ${p.partnerStates.length === 1 ? NIGERIAN_STATES[p.partnerStates[0]!] : `${p.partnerStates.length} states`}` : ' · Anywhere'}` : null;
-  const rows: { icon: IconName; tint: string; title: string; value: string | null; step: string }[] = [
-    { icon: 'heart', tint: c.tint, title: 'Looking for', value: view.intention ? INTENTION_SHORT[view.intention.intention] : null, step: 'intention' },
-    { icon: 'location', tint: c.blue, title: 'Lives in', value: view.state ? locationLabel(view.state, view.area) : null, step: 'about' },
-    { icon: 'sliders', tint: c.indigo, title: 'Wants to meet', value: meet, step: 'partner' },
-    { icon: 'leaf', tint: c.green, title: 'Lifestyle', value: answered ? `${answered} of ${LIFESTYLE_KEYS.length} answered` : null, step: 'values' },
+  const rows: { icon: IconName; title: string; value: string | null; step: string }[] = [
+    { icon: 'heartLine', title: 'Looking for', value: view.intention ? INTENTION_SHORT[view.intention.intention] : null, step: 'intention' },
+    { icon: 'pinLine', title: 'Lives in', value: view.state ? locationLabel(view.state, view.area) : null, step: 'about' },
+    { icon: 'slidersLine', title: 'Wants to meet', value: meet, step: 'partner' },
+    { icon: 'leafLine', title: 'Lifestyle', value: answered ? `${answered} of ${LIFESTYLE_KEYS.length} answered` : null, step: 'values' },
   ];
   return (
     <View style={{ paddingHorizontal: space.lg, gap: space.md }}>
@@ -364,7 +418,7 @@ function AboutYou({ view, edit, onEditBio }: { view: ParticipantView; edit: (ste
             accessibilityLabel={`${r.title}: ${r.value ?? 'not set'}`}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingLeft: space.lg, backgroundColor: pressed ? c.surfacePressed : 'transparent' })}
           >
-            <Icon name={r.icon} size={21} color={r.tint} />
+            <RowIcon name={r.icon} />
             <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 62, paddingRight: space.lg, borderBottomWidth: i < rows.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.separator }}>
               <View style={{ flex: 1, gap: 1 }}>
                 <Text variant="caption1" weight="500" color="secondaryLabel">
@@ -482,15 +536,16 @@ function InstallRow() {
     kind === 'prompt'
       ? () => void promptInstall()
       : () => ask('Add to Home Screen', 'Tap Share, then Add to Home Screen.', [{ text: 'OK' }]);
-  return <AccountRow icon="download" title="Install the app" onPress={onPress} />;
+  return <AccountRow icon="installLine" title="Install the app" onPress={onPress} />;
 }
 
 /** Every account row's icon sits in the same slot, so titles and dividers line up. */
 function RowIcon({ name }: { name: IconName }) {
   const c = useColors();
   return (
-    <View style={{ width: 26, alignItems: 'center' }}>
-      <Icon name={name} size={19} color={c.label} weight="medium" />
+    // One look for every settings row on this page: a thin outline symbol, one size, one colour.
+    <View style={{ width: 28, alignItems: 'center' }}>
+      <Icon name={name} size={20} color={c.label} weight="regular" />
     </View>
   );
 }
@@ -516,7 +571,7 @@ function CheckInsRow() {
       }
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingLeft: space.lg }}
     >
-      <RowIcon name="bubble" />
+      <RowIcon name="bubbleLine" />
       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 64, paddingVertical: 10, paddingRight: space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }}>
         <View style={{ flex: 1, gap: 1 }}>
           <Text weight="500" numberOfLines={1} style={{ fontSize: 17, fontFamily: rounded }}>
@@ -583,7 +638,7 @@ function UnlockRow() {
   );
 }
 
-function AccountRow({ icon, title, onPress }: { icon: IconName; title: string; onPress: () => void }) {
+function AccountRow({ icon, title, detail, onPress }: { icon: IconName; title: string; detail?: string; onPress: () => void }) {
   const c = useColors();
   return (
     <Pressable
@@ -592,6 +647,7 @@ function AccountRow({ icon, title, onPress }: { icon: IconName; title: string; o
         onPress();
       }}
       accessibilityRole="button"
+      accessibilityLabel={detail ? `${title}: ${detail}` : title}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingLeft: space.lg, backgroundColor: pressed ? c.surfacePressed : 'transparent' })}
     >
       <RowIcon name={icon} />
@@ -599,6 +655,11 @@ function AccountRow({ icon, title, onPress }: { icon: IconName; title: string; o
         <Text weight="500" style={{ flex: 1, fontSize: 17, fontFamily: rounded }}>
           {title}
         </Text>
+        {detail ? (
+          <Text variant="subheadline" color="secondaryLabel" style={{ marginRight: space.sm }}>
+            {detail}
+          </Text>
+        ) : null}
         <Icon name="chevron" size={13} color={c.tertiaryLabel} />
       </View>
     </Pressable>
@@ -622,7 +683,7 @@ function BioCard({ bio, onEdit }: { bio: string | null; onEdit: (seed?: string) 
       accessibilityLabel={bio ? `About me: ${bio}. Edit` : 'Write a line about you'}
       style={({ pressed }) => ({ borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', transform: [{ scale: pressed ? 0.985 : 1 }] })}
     >
-      <LinearGradient colors={dark ? ['#2A1D22', c.surface] : ['#FFF1EC', '#FFFFFF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={dark ? ['#2A1D22', '#2A1D22'] : ['#FFF1EC', '#FFF1EC']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <Text weight="800" style={{ position: 'absolute', top: -18, left: 14, fontSize: 120, lineHeight: 140, color: c.tint, opacity: 0.12, fontFamily: rounded }} accessible={false}>
         “
       </Text>

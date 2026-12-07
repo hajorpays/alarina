@@ -66,6 +66,15 @@ describe('Sign in with Apple in the native app (ADR 0035)', () => {
     expect(reuse.status).toBe(410);
   });
 
+  it('a token signs in only once: a replayed copy is refused', async () => {
+    const nonce = randomBytes(24).toString('base64url');
+    const identityToken = MockAppleProvider.token({ sub: 'apple-replay-1', email: 'replay@example.com', rawNonce: nonce });
+    const send = () => ctx.http().post('/api/v1/auth/apple/native').set(NATIVE).send({ identityToken, nonce, deviceLabel: 'Test iPhone' });
+    await send().expect(200);
+    const again = await send().expect(401);
+    expect(again.body.code).toBe('APPLE_SIGN_IN_FAILED');
+  });
+
   it('links to an existing account with the same verified email', async () => {
     await signInByEmail(ctx, 'ngozi.apple@example.com');
     const res = await apple('apple-sub-2', 'ngozi.apple@example.com').expect(200);

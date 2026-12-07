@@ -31,9 +31,10 @@ import { requestIdOf, type AppRequest, type AuthContext } from '../common/reques
 import { AuthService } from './auth.service';
 import { deliverSession } from './session-transport';
 import { CurrentAuth, Public } from './decorators';
-import { PasswordSignInDto, ReauthDto, RequestOtpDto, UpdateMeDto, VerifyOtpDto } from './dto';
+import { ReauthDto, RequestOtpDto, UpdateMeDto, VerifyOtpDto } from './dto';
 import { resolveContact } from './contact';
 import { SessionService } from './session.service';
+import { SendsEmail } from '../common/throttle';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -60,6 +61,7 @@ export class AuthController {
   @Public()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('otp/request')
+  @SendsEmail()
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
     summary:
@@ -90,15 +92,6 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<SignInResponse> {
     const contact = resolveContact(dto);
-    // Email and password only: a code by itself never signs anyone in. Checked before the code,
-    // so the answer is the same whether or not the address has an account.
-    if (contact.kind === 'EMAIL' && dto.newPassword === undefined && !this.config.password.codeSignIn) {
-      throw new AppError(
-        HttpStatus.FORBIDDEN,
-        'PASSWORD_REQUIRED',
-        'Sign in with your email and password.',
-      );
-    }
     const result = await this.auth.verifyAndSignIn(
       {
         contact,
@@ -106,7 +99,6 @@ export class AuthController {
         acceptTerms: dto.acceptTerms,
         confirmAdult: dto.confirmAdult,
         deviceLabel: dto.deviceLabel,
-        newPassword: dto.newPassword,
       },
       requestIdOf(req),
     );
@@ -114,35 +106,26 @@ export class AuthController {
     return { user: result.me, isNewAccount: result.isNewAccount, ...delivered };
   }
 
-  @Public()
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @Post('password/sign-in')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary:
-      'Sign in with email and password (ADR 0029). Every failure returns the same INVALID_CREDENTIALS.',
-  })
-  async passwordSignIn(
-    @Body() dto: PasswordSignInDto,
-    @Req() req: AppRequest,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<SignInResponse> {
-    const result = await this.auth.signInWithPassword(dto, requestIdOf(req));
-    const delivered = deliverSession(req, res, result.token, this.config, this.sessions.ttlMs);
-    return { user: result.me, isNewAccount: result.isNewAccount, ...delivered };
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('reauth/code')
+  @SendsEmail()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: "Confirm it's you: emails a code to your own address (ADR 0051)." })
+  async reauthCode(@CurrentAuth() auth: AuthContext): Promise<void> {
+    await this.auth.requestReauthCode(auth.userId);
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('reauth')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: "Confirm it's you with your password: a fresh session replaces this one (ADR 0020)." })
+  @ApiOperation({ summary: "Confirm it's you with the emailed code: a fresh session replaces this one (ADR 0020, 0051)." })
   async reauth(
     @CurrentAuth() auth: AuthContext,
     @Body() dto: ReauthDto,
     @Req() req: AppRequest,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SignInResponse> {
-    const result = await this.auth.reauthenticate(auth.userId, auth.sessionId, dto.password, dto.deviceLabel, requestIdOf(req));
+    const result = await this.auth.reauthenticate(auth.userId, auth.sessionId, dto.code, dto.deviceLabel, requestIdOf(req));
     const delivered = deliverSession(req, res, result.token, this.config, this.sessions.ttlMs);
     return { user: result.me, isNewAccount: false, ...delivered };
   }

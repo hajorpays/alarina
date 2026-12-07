@@ -110,7 +110,7 @@ export interface CompanionToday {
  * Interested in them, setup to finish); the app adds the friendly questions ("How have you
  * been?", "Met anyone yet?") and decides how often. Members can turn check-ins off.
  */
-export type CompanionCheckInKind = 'NEW_IN_YOUR_CIRCLE' | 'NEW_IN_A_CIRCLE' | 'INTERESTS_WAITING' | 'MATCH_FOLLOW_UP' | 'FRIEND_CIRCLE_NEW' | 'FINISH_SETUP' | 'ADD_FRIENDS' | 'FIND_A_CIRCLE';
+export type CompanionCheckInKind = 'NEW_IN_YOUR_CIRCLE' | 'NEW_IN_A_CIRCLE' | 'INTERESTS_WAITING' | 'MATCH_FOLLOW_UP' | 'FRIEND_CIRCLE_NEW' | 'FINISH_SETUP' | 'ADD_FRIENDS' | 'FIND_A_CIRCLE' | 'CARE';
 
 export interface CompanionCheckIn {
   /** Shown once per key on a device. */

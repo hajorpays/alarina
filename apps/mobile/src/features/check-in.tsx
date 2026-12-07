@@ -41,8 +41,8 @@ function RequestCard({ r, onAnswer }: { r: CheckInRequest; onAnswer: (r: CheckIn
       style={{ padding: space.lg, gap: space.md, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tintedFill }}>
-          <Icon name="bubble" size={18} color={c.tint} />
+        <View style={{ width: 28, alignItems: 'center' }}>
+          <Icon name="bubble" size={20} color={c.label} weight="regular" />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="headline" weight="800" style={{ fontFamily: rounded }}>

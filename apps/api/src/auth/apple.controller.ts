@@ -61,6 +61,11 @@ export class AppleAuthController {
       this.logger.warn({ err: (err as Error).message }, 'Apple sign-in rejected');
       throw failed();
     }
+    // A token signs in once: a copy taken in transit can't be replayed before it expires.
+    if (!(await this.auth.consumeIdentityToken(dto.identityToken))) {
+      this.logger.warn('Apple sign-in token replayed');
+      throw failed();
+    }
     const outcome = await this.auth.signInWithSocial('APPLE', identity, dto.deviceLabel, requestIdOf(req));
     switch (outcome.kind) {
       case 'ok':
@@ -73,7 +78,7 @@ export class AppleAuthController {
         throw new AppError(
           HttpStatus.CONFLICT,
           'APPLE_ACCOUNT_CONFLICT',
-          'That email is linked to a different Apple account. Sign in with your password.',
+          'That email is linked to a different Apple account. Sign in with an email code instead.',
         );
       case 'unavailable':
         throw new AppError(HttpStatus.FORBIDDEN, 'ACCOUNT_UNAVAILABLE', "This account can't sign in right now.");

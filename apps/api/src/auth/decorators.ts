@@ -6,6 +6,13 @@ export const IS_PUBLIC = 'isPublic';
 /** Opt a route out of session authentication. Everything is authenticated by default. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
+export const IS_EXTERNAL_CALLBACK = 'isExternalCallback';
+/**
+ * A provider's server-to-server callback (e.g. a webhook). It carries no app header, so the CSRF
+ * check is skipped; the route must authenticate the sender itself (e.g. an HMAC signature).
+ */
+export const ExternalCallback = () => SetMetadata(IS_EXTERNAL_CALLBACK, true);
+
 export const REQUIRED_ROLES = 'requiredRoles';
 /** Require at least one of the listed roles. */
 export const Roles = (...roles: Role[]) => SetMetadata(REQUIRED_ROLES, roles);

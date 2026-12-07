@@ -1,9 +1,11 @@
+import { showActionSheet } from '@/ui/action-sheet';
+import { reportPerson } from '@/features/report-person';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { NIGERIAN_STATES, type DiscoverView, type FriendView, type MyCircleView, type PersonCard } from '@alarina/shared';
+import { NIGERIAN_STATES, type DiscoverView, type FriendCircle, type FriendView, type MyCircleView, type PersonCard } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { messageFriend } from '@/lib/friend-chat';
 import { minePath } from '@/features/active-circle';
@@ -16,10 +18,9 @@ import { Icon, type IconName } from '@/ui/icon';
 import { GlassButton, PersonPhoto } from '@/ui/kit';
 import { Banner, Button, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { CircleCover } from '@/features/circle-ui';
-import { AskPass, InviteCard, untilDate } from '@/features/circle-cards';
+import { AskPass, InviteCard, JoinOrVisit, PassOfferCard, untilDate } from '@/features/circle-cards';
 import { FriendAvatar, howLabel } from '@/features/friend-ui';
 import { ImmersiveProfile } from '@/features/immersive-profile';
-import { JoinSheet } from '@/features/join-sheet';
 
 /**
  * A friend (ADR 0031): who they are and their single friends. The people in their circle only
@@ -39,7 +40,6 @@ export default function Friend() {
     const inMine = !!mine && [...mine.members, ...mine.requests].some((m) => m.userId === friend.userId);
     return { friend, people, browse, mine, inMine };
   });
-  const [joining, setJoining] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   async function message() {
     setChatError(null);
@@ -67,24 +67,18 @@ export default function Friend() {
   }
   const { friend: f, people, browse, mine, inMine } = data;
   const circle = f.circle;
-  const joinable = !!circle && !circle.yours;
   const hero = 230 + insets.top;
   const first = f.name.split(' ')[0];
   const since = new Date(f.since).toLocaleDateString('en-NG', { month: 'short', year: 'numeric' });
   const how = howLabel(f).split(' · ')[0];
   const addable = !!mine && !inMine;
 
-  // One dark primary action, and at most one quiet secondary one.
+  // One dark primary action, and at most one quiet secondary one. Joining and visiting live on
+  // each circle's card, since a friend can run several.
   const actions = (
     <View style={{ flexDirection: 'row', gap: space.sm, paddingHorizontal: space.lg }}>
       <ActionButton primary icon="bubble" label="Message" onPress={() => void message()} />
-      {joinable ? (
-        <ActionButton icon="personAdd" label="Ask to join" onPress={() => setJoining(true)} />
-      ) : circle?.yours === 'REQUESTED' ? (
-        <ActionButton icon="clock" label="Requested" disabled />
-      ) : addable ? (
-        <ActionButton icon="personAdd" label="Add to circle" onPress={() => router.push('/circle/bring')} />
-      ) : null}
+      {addable ? <ActionButton icon="personAdd" label="Add to circle" onPress={() => router.push('/circle/bring')} /> : null}
     </View>
   );
 
@@ -99,25 +93,47 @@ export default function Friend() {
     />
   );
 
-  const circleSection = circle ? (
+  const statusOf = (k: FriendCircle) =>
+    k.yours === 'MEMBER'
+      ? k.pass
+        ? `You're in · pass until ${untilDate(k.pass.expiresAt)}`
+        : "You're in"
+      : k.yours === 'REQUESTED'
+        ? `Request sent · ${first} decides`
+        : k.yours === 'INVITED'
+          ? "You're invited"
+          : k.pass
+            ? `Your pass · until ${untilDate(k.pass.expiresAt)}`
+            : f.canJoin
+            ? `Run by ${first}`
+            : `Run by ${first} for single friends`;
+
+  const circleSection = f.circles.length ? (
     <View style={{ gap: space.md }}>
-      <CircleCard
-        circle={circle}
-        status={
-          circle.yours === 'MEMBER'
-            ? circle.pass
-              ? `You're in · pass until ${untilDate(circle.pass.expiresAt)}`
-              : "You're in"
-            : circle.yours === 'REQUESTED'
-              ? `Request sent · ${first} decides`
-              : circle.yours === 'INVITED'
-                ? "You're invited"
-                : `${first} decides who joins. A friend inside can bring you in too.`
-        }
-      />
-      {circle.yours === 'INVITED' ? (
-        <InviteCard circleId={circle.id} circleName={circle.name} owner={f.name} broughtBy={null} cover={circle.cover} onDone={() => void reload()} />
-      ) : browse ? (
+      <SectionTitle icon="people" title={f.circles.length > 1 ? `Circles ${first} runs · ${f.circles.length}` : `Circle ${first} runs`} />
+      {f.circles.map((k) => (
+        <View key={k.id} style={{ gap: space.md }}>
+          <CircleCard circle={k} status={statusOf(k)}>
+            {!k.yours && f.canJoin && !k.passOffer ? <JoinOrVisit prefetch circleId={k.id} circleName={k.name} owner={first} onChanged={() => void reload()} /> : null}
+          </CircleCard>
+          {k.passOffer ? (
+            <PassOfferCard
+              offerId={k.passOffer.id}
+              circleId={k.id}
+              circleName={k.name}
+              owner={f.name}
+              days={k.passOffer.days}
+              cover={k.cover}
+              onDone={(yes) => (yes ? router.push('/discover') : void reload())}
+            />
+          ) : k.yours === 'INVITED' ? (
+            <InviteCard circleId={k.id} circleName={k.name} owner={f.name} broughtBy={null} cover={k.cover} onDone={() => void reload()} />
+          ) : k.yours === 'MEMBER' && k.id === circle?.id && !browse ? (
+            <AskPass circleId={k.id} owner={f.name} askedAt={k.passAskedAt} onAsked={() => void reload()} />
+          ) : null}
+        </View>
+      ))}
+      {browse ? (
         <View style={{ gap: space.md }}>
           <Text variant="title3" weight="800">
             {people.length ? `New faces · ${people.length}` : 'New faces'}
@@ -134,8 +150,6 @@ export default function Friend() {
             </Text>
           )}
         </View>
-      ) : circle.yours === 'MEMBER' ? (
-        <AskPass circleId={circle.id} owner={f.name} askedAt={circle.passAskedAt} onAsked={() => void reload()} />
       ) : null}
     </View>
   ) : null;
@@ -143,9 +157,10 @@ export default function Friend() {
   const body = (
     <View style={{ gap: space.xl }}>
       {chatError ? <Banner inline message={chatError} /> : null}
-      {about}
       {circleSection}
-      {addable && (joinable || circle?.yours === 'REQUESTED') ? (
+      {f.profile?.bio || f.profile?.interests.length || f.circles.length ? <SectionTitle icon="person" title={`About ${first}`} /> : null}
+      {about}
+      {addable && f.circles.some((k) => k.yours !== 'MEMBER') ? (
         <Pressable
           onPress={() => router.push('/circle/bring')}
           accessibilityRole="button"
@@ -158,21 +173,14 @@ export default function Friend() {
           <Icon name="chevron" size={13} color={c.tertiaryLabel} />
         </Pressable>
       ) : null}
-      {joinable && circle ? (
-        <JoinSheet
-          open={joining}
-          circleId={circle.id}
-          circleName={circle.name}
-          owner={first}
-          onClose={() => setJoining(false)}
-          onSent={() => {
-            setJoining(false);
-            void reload();
-          }}
-        />
-      ) : null}
     </View>
   );
+
+  // Report a friend (ADR 0053): private, and they're never told who.
+  const more = () =>
+    showActionSheet(first, undefined, [
+      { label: `Report ${first}`, destructive: true, onPress: () => reportPerson(first, f.userId, (blocked) => blocked && router.back()) },
+    ]);
 
   // A friend who shares their photos opens full screen, then settles into their page (ADR 0032).
   if (f.profile && f.photo) {
@@ -188,6 +196,8 @@ export default function Friend() {
           location={pf.location}
           badge={how}
           onClose={() => router.back()}
+          onMore={more}
+          moreLabel={f.circles.length ? (f.circles.length > 1 ? `See ${f.circles.length} circles` : 'See circle') : undefined}
           actions={actions}
         >
           {body}
@@ -228,7 +238,7 @@ export default function Friend() {
         </View>
 
         <View style={{ paddingHorizontal: space.lg, marginTop: space.xl }}>{body}</View>
-        {!circle ? (
+        {!f.circles.length ? (
           <Text variant="subheadline" color="secondaryLabel" align="center" style={{ marginTop: space.xl, paddingHorizontal: space.xl }}>
             {`${first} doesn't run a Singles Circle yet.`}
           </Text>
@@ -238,10 +248,26 @@ export default function Friend() {
       <View style={{ position: 'absolute', top: insets.top + space.sm, left: space.lg }}>
         <GlassButton icon="back" label="Back" onPhoto onPress={() => router.back()} />
       </View>
+      <View style={{ position: 'absolute', top: insets.top + space.sm, right: space.lg }}>
+        <GlassButton icon="more" label="More" onPhoto onPress={more} />
+      </View>
 
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: space.md, paddingBottom: insets.bottom + space.md, backgroundColor: c.background, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }}>
         {actions}
       </View>
+    </View>
+  );
+}
+
+/** A heading that separates the circles a friend runs from who they are. */
+function SectionTitle({ icon, title }: { icon: IconName; title: string }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: -space.xs }}>
+      <Icon name={icon} size={16} color={c.secondaryLabel} />
+      <Text variant="title3" weight="800">
+        {title}
+      </Text>
     </View>
   );
 }
@@ -319,7 +345,7 @@ function AboutCard({ bio, interests, facts }: { bio: string | null; interests: s
 }
 
 /** Their circle: the cover, its name and size, and where you stand with it. Tap to open. */
-function CircleCard({ circle, status }: { circle: NonNullable<FriendView['circle']>; status: string }) {
+function CircleCard({ circle, status, children }: { circle: FriendCircle; status: string; children?: ReactNode }) {
   const c = useColors();
   const meta = [circle.state ? NIGERIAN_STATES[circle.state] : null, circle.membersBand ? `${circle.membersBand} singles` : null].filter(Boolean).join(' · ');
   return (
@@ -343,11 +369,17 @@ function CircleCard({ circle, status }: { circle: NonNullable<FriendView['circle
           ) : null}
         </View>
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg }}>
-        <Text variant="subheadline" color="secondaryLabel" style={{ flex: 1 }}>
-          {status}
-        </Text>
-        <Icon name="chevron" size={13} color={c.tertiaryLabel} />
+      <View style={{ padding: space.lg, gap: space.md }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+          <Text variant="subheadline" color="secondaryLabel" style={{ flex: 1 }}>
+            {status}
+          </Text>
+          <Text variant="subheadline" weight="700" style={{ color: c.tint }}>
+            Open
+          </Text>
+          <Icon name="chevron" size={13} color={c.tint} />
+        </View>
+        {children}
       </View>
     </Pressable>
   );

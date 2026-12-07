@@ -1,7 +1,9 @@
+import { APP_CONFIG, type AppConfig } from '../config/env';
 import {
   Body,
   Controller,
   Get,
+  Inject,
   HttpCode,
   HttpStatus,
   Param,
@@ -28,7 +30,10 @@ import { VerificationService } from './verification.service';
 @ApiTags('verification')
 @Controller('verification')
 export class VerificationController {
-  constructor(private readonly verification: VerificationService) {}
+  constructor(
+    private readonly verification: VerificationService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
 
   @Get('status')
   status(@CurrentAuth() auth: AuthContext): Promise<VerificationView> {
@@ -41,13 +46,19 @@ export class VerificationController {
   @ApiOperation({
     summary: 'Start identity verification (NIN + selfie on the provider page), with consent.',
   })
-  start(
+  async start(
     @CurrentAuth() auth: AuthContext,
     // Validated by the DTO (consent must be literally true).
     @Body() _dto: StartVerificationDto,
     @Req() req: AppRequest,
   ): Promise<VerificationStarted> {
-    return this.verification.start(auth.userId, requestIdOf(req));
+    const started = await this.verification.start(auth.userId, requestIdOf(req));
+    // A provider page served by this API (ADR 0047) is made absolute with our own configured
+    // address (the web proxies /api), never the request's Host header, which the caller controls.
+    if (started.redirectUrl?.startsWith('/')) {
+      started.redirectUrl = `${this.config.webBaseUrl}${started.redirectUrl}`;
+    }
+    return started;
   }
 }
 

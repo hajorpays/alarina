@@ -12,6 +12,7 @@ import { requestIdOf, type AppRequest } from '../common/request-context';
 import { GuestCodeDto } from '../nominations/guest.dto';
 import { CreateGuestRecommendationDto, GuestLinkDto } from './dto';
 import { GuestRecommendationsService } from './guest-recommendations.service';
+import { SendsEmail } from '../common/throttle';
 
 /**
  * Recommend a friend without an account (ADR 0030). Tokens travel in the body, not the URL, so
@@ -33,6 +34,7 @@ export class GuestRecommendationsController {
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('code')
+  @SendsEmail()
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: "Email a code that confirms the guest's own address." })
   async code(@Body() dto: GuestCodeDto): Promise<OtpRequestResponse> {

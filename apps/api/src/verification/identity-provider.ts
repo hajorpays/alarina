@@ -22,7 +22,7 @@ export interface NormalisedVerificationResult {
 }
 
 /**
- * Replaceable identity-verification provider (ADR 0008: Smile ID, NIN + selfie). The person
+ * Replaceable identity-verification provider (ADR 0008, ADR 0047: Dojah, NIN + selfie). The person
  * enters their NIN and takes the selfie on the provider's hosted page, so Alárinà never handles
  * the NIN or images. Results arrive asynchronously and are applied through
  * VerificationService.applyResult — implementations must authenticate their callbacks.
@@ -34,6 +34,12 @@ export interface IdentityVerificationProvider {
     reference: string;
     userId: string;
   }): Promise<{ redirectUrl: string | null }>;
+  /**
+   * Asks the provider for the finished result of `reference` (null while it is still running).
+   * Optional: providers that only push results leave it out. `force` skips the provider's own
+   * throttling (used after an authenticated webhook).
+   */
+  fetchResult?(reference: string, force?: boolean): Promise<NormalisedVerificationResult | null>;
 }
 
 export class VerificationProviderError extends Error {

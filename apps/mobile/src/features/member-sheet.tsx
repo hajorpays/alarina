@@ -58,7 +58,7 @@ function Sheet({ m, actions, browse, onClose }: { m: OwnerMemberView; actions: M
   const status: { icon: IconName; label: string; color: string }[] = [
     m.shown ? { icon: 'eye', label: 'Shown', color: c.green } : { icon: 'eyeSlash', label: 'Hidden', color: c.secondaryLabel },
     ...(m.pass ? [{ icon: 'ticket' as const, label: `Pass · ${daysLeft(m.pass.expiresAt)}d left`, color: '#F2454B' }] : []),
-    ...(m.spotlightPending ? [{ icon: 'sparkles' as const, label: 'Spotlight pending', color: '#6E58E6' }] : []),
+    ...(m.spotlightPending ? [{ icon: 'sparkles' as const, label: 'Spotlight pending', color: '#F2454B' }] : []),
     ...(!m.ready ? [{ icon: 'clock' as const, label: 'Profile unfinished', color: c.orange }] : []),
   ];
 
@@ -75,14 +75,14 @@ function Sheet({ m, actions, browse, onClose }: { m: OwnerMemberView; actions: M
     afterClose(() => confirm(title, body, label, fn));
   };
   const rows: { key: string; icon: IconName; colors: readonly [string, string]; title: string; body: string; disabled?: boolean; danger?: boolean; onPress: () => void }[] = [
-    ...(p ? [{ key: 'profile', icon: 'person' as const, colors: ['#5C8DFF', '#3A5BD9'] as const, title: 'View profile', body: 'Photos, about and interests', onPress: then(() => openPerson(p)) }] : []),
+    ...(p ? [{ key: 'profile', icon: 'person' as const, colors: ['#F2454B', '#F2454B'] as const, title: 'View profile', body: 'Photos, about and interests', onPress: then(() => openPerson(p)) }] : []),
     // Members browse the circle on their own (ADR 0032). A pass is only needed when that's off,
     // so it's offered only then, though one already running can still be ended.
     ...(m.pass
       ? [{
           key: 'pass',
           icon: 'ticket' as const,
-          colors: ['#FF8A6B', '#F2454B'] as const,
+          colors: ['#F2454B', '#F2454B'] as const,
           title: 'End their pass',
           body: `${daysLeft(m.pass.expiresAt)} days left to browse your circle`,
           onPress: sure(`End ${first}’s pass?`, `${first} stops seeing the singles in your circle straight away. They aren’t told why.`, 'End pass', () => actions.endPass(m)),
@@ -92,7 +92,7 @@ function Sheet({ m, actions, browse, onClose }: { m: OwnerMemberView; actions: M
         : [{
           key: 'pass',
           icon: 'ticket' as const,
-          colors: ['#FF8A6B', '#F2454B'] as const,
+          colors: ['#F2454B', '#F2454B'] as const,
           title: 'Give a 7-day pass',
           body: m.ready ? `For 7 days, ${first} can browse the singles here and say “Interested”` : 'Once their profile is finished',
           disabled: !m.ready,
@@ -102,7 +102,7 @@ function Sheet({ m, actions, browse, onClose }: { m: OwnerMemberView; actions: M
       ? {
           key: 'spot',
           icon: 'sparkles',
-          colors: ['#A487FF', '#5B4BDB'],
+          colors: ['#F2454B', '#F2454B'],
           title: 'Withdraw Spotlight',
           body: m.spotlight.status === 'PROPOSED' ? 'Offered, waiting for their yes' : 'Sent this week',
           onPress: sure(
@@ -117,7 +117,7 @@ function Sheet({ m, actions, browse, onClose }: { m: OwnerMemberView; actions: M
       : {
       key: 'spot',
       icon: 'sparkles',
-      colors: ['#A487FF', '#5B4BDB'],
+      colors: ['#F2454B', '#F2454B'],
       title: 'Offer a Spotlight',
       body: m.spotlightAvailableAt ? `One friend at a time. Free in ${daysLeft(m.spotlightAvailableAt)}d` : !m.ready ? 'Once their profile is finished' : `Show ${first}’s card to a few singles here who fit. ${first} agrees first`,
       disabled: !spotlightOk,
@@ -157,11 +157,11 @@ function Sheet({ m, actions, browse, onClose }: { m: OwnerMemberView; actions: M
               ))}
             </ScrollView>
           ) : (
-            <LinearGradient colors={['#FF8A6B', '#C7336E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+            <View style={[[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }], { backgroundColor: c.tint }]}>
               <Text weight="800" style={{ color: '#FFFFFF', fontSize: 72, lineHeight: 80, fontFamily: rounded }}>
                 {first.charAt(0).toUpperCase()}
               </Text>
-            </LinearGradient>
+            </View>
           )}
           <LinearGradient colors={['rgba(0,0,0,0.3)', 'transparent', 'transparent', 'rgba(0,0,0,0.72)']} locations={[0, 0.18, 0.62, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
           {photos > 1 ? (

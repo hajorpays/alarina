@@ -47,6 +47,9 @@ export function ImmersiveProfile({
   actions,
   children,
   onClose,
+  onLikePhoto,
+  moreLabel,
+  onMore,
 }: {
   userId?: string;
   /** Your own photos (preview). */
@@ -68,6 +71,12 @@ export function ImmersiveProfile({
   /** The details under the photo. */
   children: ReactNode;
   onClose: () => void;
+  /** Shows a heart on the photo to like the one showing (ADR 0046). */
+  onLikePhoto?: (position: number) => void;
+  /** A labelled button on the photo that opens the details, e.g. "See her 2 circles". */
+  moreLabel?: string;
+  /** A "more" button top right (report, message). */
+  onMore?: () => void;
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -199,6 +208,11 @@ export function ImmersiveProfile({
             {chips ? <View style={{ position: 'absolute', top: insets.top + 56, left: space.lg, right: space.lg, flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{chips}</View> : null}
 
             <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', left: space.xl, right: space.xl, gap: 6 }, caption]}>
+              {onLikePhoto ? (
+                <View style={{ position: 'absolute', right: -space.sm, bottom: 0, zIndex: 1 }}>
+                  <DarkButton icon="heart" label="Like this photo" size={52} onPress={() => onLikePhoto((photos.length ? photos : [0])[page] ?? 0)} />
+                </View>
+              ) : null}
               <Text weight="800" numberOfLines={2} style={{ color: '#FFFFFF', fontSize: 42, lineHeight: 46, letterSpacing: -1, textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 12 }}>
                 {name}
                 {age ? <Text weight="300" style={{ color: '#FFFFFF', fontSize: 38 }}>{`  ${age}`}</Text> : null}
@@ -222,12 +236,28 @@ export function ImmersiveProfile({
                 </View>
               ) : null}
               <Animated.View style={more}>
+                {moreLabel ? (
+                  <Pressable
+                    onPress={() => settle(0)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={moreLabel}
+                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 8, alignSelf: 'flex-start', height: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: pressed ? 'rgba(255,255,255,0.85)' : '#FFFFFF' })}
+                  >
+                    <Icon name="people" size={15} color="#111114" />
+                    <Text variant="subheadline" weight="800" style={{ color: '#111114' }}>
+                      {moreLabel}
+                    </Text>
+                    <Icon name="chevronDown" size={11} color="#111114" />
+                  </Pressable>
+                ) : (
                 <Pressable onPress={() => settle(0)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`More about ${name}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, alignSelf: 'flex-start' }}>
                   <Icon name="chevronDown" size={12} color="#FFFFFF" />
                   <Text variant="subheadline" weight="700" style={{ color: '#FFFFFF' }}>
                     Swipe up for more
                   </Text>
                 </Pressable>
+                )}
               </Animated.View>
             </Animated.View>
           </Animated.View>
@@ -255,6 +285,11 @@ export function ImmersiveProfile({
         <View style={{ position: 'absolute', top: insets.top + space.xs, left: space.lg }}>
           <DarkButton icon={expanded ? 'chevronDown' : 'back'} label={expanded ? 'Close' : 'Back'} onPress={onClose} />
         </View>
+        {onMore ? (
+          <View style={{ position: 'absolute', top: insets.top + space.xs, right: space.lg }}>
+            <DarkButton icon="more" label="More" onPress={onMore} />
+          </View>
+        ) : null}
 
         {actions ? (
           <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + space.md, paddingTop: space.xl }}>

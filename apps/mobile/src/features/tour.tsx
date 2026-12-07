@@ -1,7 +1,6 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { Pressable, type ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Mask, Rect } from 'react-native-svg';
@@ -39,7 +38,6 @@ const STEPS: Step[] = [
 ];
 
 const DONE_KEY = 'alarina.tour.v1';
-const CORAL = ['#FF8A6B', '#F2454B'] as const;
 const PAD = 10;
 
 interface Rect4 {
@@ -50,9 +48,15 @@ interface Rect4 {
 }
 
 type Box = ComponentRef<typeof View>;
+type Scroller = RefObject<ScrollView | null>;
+interface Target {
+  view: Box;
+  /** The page's scroll view, so the tour can bring the target into view. */
+  scroll?: Scroller;
+}
 
 interface TourValue {
-  register: (id: TargetId, view: Box | null) => void;
+  register: (id: TargetId, view: Box | null, scroll?: Scroller) => void;
   start: () => void;
   /** Starts the tour once, the first time this is called on this phone. */
   offer: () => void;
@@ -61,15 +65,17 @@ interface TourValue {
 const TourContext = createContext<TourValue | undefined>(undefined);
 
 export function TourProvider({ children }: { children: ReactNode }) {
-  const targets = useRef(new Map<TargetId, Box>());
+  const targets = useRef(new Map<TargetId, Target>());
+  const insets = useSafeAreaInsets();
+  const { height } = useScreen();
   const [step, setStep] = useState<number | null>(null);
   const [rect, setRect] = useState<Rect4 | null>(null);
   /** The step's target never showed up: the card is shown on its own, centred. */
   const [lost, setLost] = useState(false);
   const offered = useRef(false);
 
-  const register = useCallback((id: TargetId, view: Box | null) => {
-    if (view) targets.current.set(id, view);
+  const register = useCallback((id: TargetId, view: Box | null, scroll?: Scroller) => {
+    if (view) targets.current.set(id, { view, scroll });
     else targets.current.delete(id);
   }, []);
 
@@ -95,7 +101,8 @@ export function TourProvider({ children }: { children: ReactNode }) {
     router.navigate('/discover');
   }, []);
 
-  // Each step: go to its screen, then find the thing to point at (it may still be mounting).
+  // Each step: go to its screen, find the thing to point at (it may still be mounting), bring it
+  // into view if it's scrolled away, then keep following it while the screen settles.
   useEffect(() => {
     if (step === null) return;
     const s = STEPS[step]!;
@@ -103,25 +110,61 @@ export function TourProvider({ children }: { children: ReactNode }) {
     if (!s.target) return;
     let tries = 0;
     let cancelled = false;
-    const look = () => {
-      if (cancelled) return;
-      const view = targets.current.get(s.target!);
-      if (view) {
-        view.measureInWindow((x, y, w, h) => {
-          if (cancelled) return;
-          if (w > 0 && h > 0) setRect({ x, y, w, h });
-          else retry();
-        });
-      } else retry();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const later = (fn: () => void, ms: number) => {
+      timer = setTimeout(() => !cancelled && fn(), ms);
     };
-    // Screens may still be loading their data; give them up to six seconds.
-    const retry = () => (tries++ < 60 ? setTimeout(look, 100) : setLost(true));
-    const t = setTimeout(look, 380);
+    // The visible band: below the status bar, above the tab bar.
+    const top = insets.top + 8;
+    const bottom = height - insets.bottom - 64;
+    const measure = (then: (r: Rect4 | null) => void) => {
+      const t = targets.current.get(s.target!);
+      if (!t) return then(null);
+      t.view.measureInWindow((x, y, w, h) => !cancelled && then(w > 0 && h > 0 ? { x, y, w, h } : null));
+    };
+    const show = (r: Rect4) =>
+      setRect((prev) => (prev && Math.abs(prev.x - r.x) < 2 && Math.abs(prev.y - r.y) < 2 && Math.abs(prev.w - r.w) < 2 && Math.abs(prev.h - r.h) < 2 ? prev : r));
+    // Keep up with late layout (a banner arriving, photos loading) until the step changes.
+    const follow = () =>
+      measure((r) => {
+        if (r) show(r);
+        later(follow, 300);
+      });
+    const place = (r: Rect4, scrolled: boolean) => {
+      const scroll = targets.current.get(s.target!)?.scroll?.current as unknown as { scrollTo: (o: { y: number; animated?: boolean }) => void } | null | undefined;
+      const visible = r.y >= top && r.y + Math.min(r.h, bottom - top) <= bottom;
+      if (visible || !scroll || scrolled) {
+        show(r);
+        later(follow, 300);
+        return;
+      }
+      // Scroll to the top first (a known position), then down so the target sits a third of the way
+      // down the screen.
+      scroll.scrollTo({ y: 0, animated: false });
+      later(
+        () =>
+          measure((r0) => {
+            if (!r0) return find();
+            const offset = Math.max(0, r0.y - top - (bottom - top) / 3);
+            if (offset > 0) scroll.scrollTo({ y: offset, animated: false });
+            later(() => measure((r1) => (r1 ? place(r1, true) : find())), 120);
+          }),
+        120,
+      );
+    };
+    const find = () =>
+      measure((r) => {
+        if (r) place(r, false);
+        // Screens may still be loading their data; give them up to six seconds.
+        else if (tries++ < 60) later(find, 100);
+        else setLost(true);
+      });
+    later(find, 380);
     return () => {
       cancelled = true;
-      clearTimeout(t);
+      clearTimeout(timer);
     };
-  }, [step]);
+  }, [step, insets.top, insets.bottom, height]);
 
   const value = useMemo(() => ({ register, start, offer }), [register, start, offer]);
   return (
@@ -148,10 +191,10 @@ export function useTour(): TourValue {
 }
 
 /** Marks something the tour can point at. It measures the box around its children. */
-export function TourTarget({ id, children }: { id: TargetId; children: ReactNode }) {
+export function TourTarget({ id, scroll, children }: { id: TargetId; /** The page's scroll view, if the target can be scrolled away. */ scroll?: Scroller; children: ReactNode }) {
   const tour = useContext(TourContext);
   const register = tour?.register;
-  const ref = useCallback((v: Box | null) => register?.(id, v), [id, register]);
+  const ref = useCallback((v: Box | null) => register?.(id, v, scroll), [id, register, scroll]);
   return (
     <View ref={ref} collapsable={false}>
       {children}
@@ -207,8 +250,8 @@ function Overlay({ step, rect, lost, onNext, onSkip }: { step: number; rect: Rec
 
       {hole ? (
         <>
-          <View pointerEvents="none" style={{ position: 'absolute', left: hole.x, top: hole.y, width: hole.w, height: hole.h, borderRadius: r, borderWidth: 2, borderColor: '#FF8A6B' }} />
-          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: hole.x - 6, top: hole.y - 6, width: hole.w + 12, height: hole.h + 12, borderRadius: r + 6, borderWidth: 2, borderColor: '#F2454B' }, ring]} />
+          <View pointerEvents="none" style={{ position: 'absolute', left: hole.x, top: hole.y, width: hole.w, height: hole.h, borderRadius: r, borderWidth: 2, borderColor: c.tint }} />
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: hole.x - 6, top: hole.y - 6, width: hole.w + 12, height: hole.h + 12, borderRadius: r + 6, borderWidth: 2, borderColor: c.tint }, ring]} />
         </>
       ) : null}
 
@@ -216,10 +259,7 @@ function Overlay({ step, rect, lost, onNext, onSkip }: { step: number; rect: Rec
         <Animated.View entering={reduce ? undefined : FadeInDown.duration(320)} style={[{ position: 'absolute', left: space.lg, right: space.lg }, cardPos]}>
           <Glass style={{ borderRadius: 30, padding: space.lg, gap: space.md }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-              <View style={{ width: 46, height: 46, borderRadius: 23, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-                <LinearGradient colors={CORAL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-                <Icon name={s.icon} size={20} color="#FFFFFF" />
-              </View>
+              <Icon name={s.icon} size={26} color={c.tint} />
               <View style={{ flex: 1 }}>
                 <Text variant="title3" weight="800">
                   {s.title}
@@ -260,9 +300,8 @@ function Overlay({ step, rect, lost, onNext, onSkip }: { step: number; rect: Rec
                 onNext();
               }}
               accessibilityRole="button"
-              style={({ pressed }) => ({ height: 54, borderRadius: 27, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, transform: [{ scale: pressed ? 0.97 : 1 }] })}
+              style={({ pressed }) => ({ height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, backgroundColor: c.tint, opacity: pressed ? 0.85 : 1 })}
             >
-              <LinearGradient colors={CORAL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
               <Text variant="headline" weight="800" style={{ color: '#FFFFFF' }}>
                 {last ? 'Start Exploring' : 'Next'}
               </Text>
@@ -280,7 +319,7 @@ function Dots({ at }: { at: number }) {
   return (
     <View style={{ flexDirection: 'row', gap: 5, marginTop: 5 }} accessibilityLabel={`Step ${at + 1} of ${STEPS.length}`}>
       {STEPS.map((_, i) => (
-        <View key={i} style={{ width: i === at ? 18 : 6, height: 6, borderRadius: 3, backgroundColor: i === at ? '#F2454B' : i < at ? '#FF8A6B' : c.fillStrong }} />
+        <View key={i} style={{ width: i === at ? 18 : 6, height: 6, borderRadius: 3, backgroundColor: i <= at ? c.tint : c.fillStrong, opacity: i < at ? 0.5 : 1 }} />
       ))}
     </View>
   );

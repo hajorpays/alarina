@@ -97,7 +97,7 @@ export function AuthBackdrop({ dim = false }: { dim?: boolean }) {
           </View>
         ))}
       </View>
-      {/* Coral light rising from below, then the ink that the text sits on. */}
+      {/* The ink that the text sits on. */}
       <LinearGradient
         colors={dim ? ['rgba(10,10,13,0.55)', 'rgba(10,10,13,0.86)', INK] : ['rgba(10,10,13,0.35)', 'rgba(10,10,13,0)', 'rgba(10,10,13,0.2)']}
         locations={dim ? [0, 0.35, 0.62] : [0, 0.18, 0.4]}
@@ -110,24 +110,7 @@ export function AuthBackdrop({ dim = false }: { dim?: boolean }) {
           style={StyleSheet.absoluteFill}
         />
       )}
-      <Glow size={width * 1.5} left={-width * 0.25} top={dim ? -width * 0.85 : height * 0.36} strength={dim ? 0.3 : 0.26} />
     </View>
-  );
-}
-
-/** Soft coral light: a radial gradient (CSS blur isn't available on iOS). */
-function Glow({ size, left, top, strength }: { size: number; left: number; top: number; strength: number }) {
-  return (
-    <Svg width={size} height={size} style={{ position: 'absolute', left, top }}>
-      <Defs>
-        <RadialGradient id="authGlow" cx="50%" cy="50%" r="50%">
-          <Stop offset="0" stopColor={CORAL} stopOpacity={strength} />
-          <Stop offset="0.45" stopColor={CORAL} stopOpacity={strength * 0.35} />
-          <Stop offset="1" stopColor={CORAL} stopOpacity={0} />
-        </RadialGradient>
-      </Defs>
-      <Rect width="100%" height="100%" fill="url(#authGlow)" />
-    </Svg>
   );
 }
 
@@ -300,12 +283,11 @@ export function AuthButton({
     >
       {look === 'coral' ? (
         <LinearGradient
-          colors={[CORAL, CORAL_DEEP]}
+          colors={[CORAL, CORAL]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={{ height: 60, borderRadius: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, boxShadow: disabled ? undefined : `0 12px 32px ${CORAL}55` }}
+          style={{ height: 60, borderRadius: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}
         >
-          <View style={{ ...StyleSheet.absoluteFill, borderRadius: 30, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' }} />
           {content}
         </LinearGradient>
       ) : (

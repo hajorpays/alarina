@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import type { MeResponse } from '@alarina/shared';
+import { isAdminRole, type MeResponse } from '@alarina/shared';
 import { api, ApiError, IS_WEB, setUnauthorizedHandler, tokenStore } from './api';
 import { cancelComeback } from './comeback';
 import { closeRealtime } from './realtime';
@@ -13,8 +13,11 @@ import { writeWidget } from './widget';
  */
 type Status = 'loading' | 'signedOut' | 'signedIn' | 'locked' | 'offline';
 
-/** Back after this long in the background: unlock again. */
-const RELOCK_MS = 5 * 60_000;
+/**
+ * Back after this long in the background: Face ID / fingerprint again. Short, because a phone
+ * stays signed in (ADR 0051); the grace only covers a quick switch to copy a code or share a link.
+ */
+const RELOCK_MS = 30_000;
 
 async function lockWanted(): Promise<boolean> {
   if (IS_WEB) return false;
@@ -100,6 +103,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       status,
       me,
       completeSignIn: async (token, account) => {
+        // Staff use the admin dashboard on the web, never the app (ADR 0054). Using the token once
+        // ends that session on the server; nothing is kept here.
+        if (account.roles.some(isAdminRole)) {
+          if (token) await tokenStore.set(token);
+          await api('/auth/me').catch(() => undefined);
+          await forget();
+          throw new ApiError(403, 'STAFF_NOT_IN_APP', 'Staff accounts sign in on the admin dashboard, not the app.');
+        }
         await tokenStore.set(token);
         setMe(account);
         setStatus('signedIn');

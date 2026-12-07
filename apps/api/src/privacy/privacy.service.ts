@@ -270,10 +270,13 @@ export class PrivacyService {
           startedAt: c.createdAt.toISOString(),
           status: conversationState(c),
           messages: c.messages
-            .filter((m) => !hidden || m.senderId === userId)
+            .filter((m) => (!hidden || m.senderId === userId) && (!m.expiresAt || m.expiresAt > new Date()))
             .map((m) => ({
               from: m.senderId === userId ? 'you' : 'them',
-              text: this.crypto.decrypt(m.bodyEncrypted),
+              kind: m.kind,
+              // ADR 0052: photos, videos and voice notes are listed, not included (view-once ones
+              // are gone once opened); deleted messages say so.
+              text: m.deletedAt ? '[deleted]' : m.kind === 'TEXT' ? this.crypto.decrypt(m.bodyEncrypted) : m.kind === 'TIMER' ? `[disappearing messages: ${this.crypto.decrypt(m.bodyEncrypted)}s]` : `[${m.kind.toLowerCase()}]`,
               sentAt: m.createdAt.toISOString(),
             })),
         };
@@ -425,8 +428,6 @@ export class PrivacyService {
           emailEncrypted: null,
           emailVerifiedAt: null,
           preferredName: null,
-          passwordHash: null,
-          passwordSetAt: null,
           googleSubHash: null,
           appleSubHash: null,
         },

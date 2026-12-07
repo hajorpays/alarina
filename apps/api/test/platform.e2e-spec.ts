@@ -35,6 +35,21 @@ describe('Platform security foundations', () => {
     expect(res.body.code).toBe('CSRF_HEADER_MISSING');
   });
 
+  it('refuses a state-changing request from a foreign or null Origin, even with the header', async () => {
+    for (const origin of ['https://evil.example', 'null']) {
+      const res = await ctx
+        .http()
+        .post('/api/v1/auth/otp/request')
+        .set(H)
+        .set('Origin', origin)
+        .send({ phone: MEMBER.phone });
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('CSRF_HEADER_MISSING');
+    }
+    // Our own web origin still works.
+    await ctx.http().post('/api/v1/auth/otp/request').set(H).set('Origin', 'http://localhost:3000').send({ email: 'origin-ok@example.ng' }).expect((r) => expect(r.status).not.toBe(403));
+  });
+
   it('does not grant CORS to unknown origins', async () => {
     const res = await ctx
       .http()

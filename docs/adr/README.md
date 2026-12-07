@@ -47,5 +47,14 @@
 | [0043](0043-joined-members-only-and-check-ins.md) | Match Two Members uses joined members only; matchmakers can check in on past matches | Accepted |
 | [0044](0044-specific-asks-and-companion-check-ins.md) | Asks are specific (match, pass, invite), up to three people; the companion checks in | Accepted |
 | [0045](0045-invite-links.md) | Invite a friend with a link you share yourself (WhatsApp); email is the fallback | Accepted |
+| [0046](0046-prompts-likes-and-verified-chats.md) | Verified ID before sending in a match chat; profile prompts; likes on a photo or answer with a comment | Accepted |
+| [0047](0047-dojah-identity-verification.md) | Dojah (NIN + selfie on its hosted flow) as the ID provider, sandbox first; results always fetched with our key | Accepted |
+| [0048](0048-singles-only-recommenders-and-circle-cards.md) | Only singles take part; married, engaged or partnered people are recommenders only. Join and visit on each circle card | Accepted |
+| [0049](0049-pass-offers-for-friends-outside-the-circle.md) | A coordinator offers a friend outside the circle a pass for 1, 3 or 7 days; it starts on their yes and an answer is never shown | Accepted |
+| [0050](0050-security-hardening-before-pen-test.md) | Security hardening before the pen test: staff second factor, shared per-account rate limits, email caps, no tokens in logs, CSP | Accepted |
+| [0051](0051-no-passwords-stay-signed-in.md) | No passwords: email codes (plus Google and Apple); the phone stays signed in while used; Face ID or fingerprint on every return; "confirm it's you" by emailed code | Accepted |
+| [0052](0052-rich-chats-view-once-media.md) | Rich chats: view-once photos and videos (screenshots blocked or announced), voice notes at 1×/1.5×/2×, replies, reactions, stars, archive, delete for me / everyone (48 h), disappearing messages; reports keep their own media copy | Accepted |
+| [0053](0053-circle-members-help-and-verified-chats.md) | A verified ID for every chat; circle member list and circle chats; Browse shows only people you haven't answered; report friends and fellow members; Help to the team (also via the companion) and twice-weekly companion check-ins | Accepted |
+| [0054](0054-no-staff-in-the-app-brevo-smtp.md) | Staff don't use the phone app (sessions refused, screens removed; a web admin dashboard comes later); email through Brevo's SMTP relay from alarina@aysynclabs.com, never to reserved test domains | Accepted |
 
 All numeric limits in these ADRs are **initial configurable defaults**, not hard-coded constants.

@@ -5,7 +5,7 @@ import type { VerificationStatus } from './participant';
 
 // ─── Identity verification ───────────────────────────────────────────────────
 
-export type VerificationProviderName = 'MOCK' | 'SMILE_ID';
+export type VerificationProviderName = 'MOCK' | 'SMILE_ID' | 'DOJAH';
 
 export const VERIFICATION_STATUS_TEXT: Record<VerificationStatus, string> = {
   NOT_STARTED: "You haven't verified your identity yet.",

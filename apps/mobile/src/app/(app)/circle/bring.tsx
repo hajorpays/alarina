@@ -13,6 +13,7 @@ import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { Banner, Button, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
+import { matches, NoResults, SearchField } from '@/ui/search-field';
 
 const VOUCHES: { key: CircleVouch; icon: IconName }[] = [
   { key: 'KNOWN_PERSONALLY', icon: 'hand' },
@@ -39,6 +40,7 @@ export default function BringIn() {
     return friends.map((f) => ({ userId: f.userId, name: f.name, status: inside.has(f.userId) ? 'MEMBER' : null }));
   });
   const [busy, setBusy] = useState<string>();
+  const [q, setQ] = useState('');
   const [open, setOpen] = useState<string>();
   const [sharing, setSharing] = useState(false);
   // The circle the link is for: the one you're a member of, or the one you run.
@@ -86,8 +88,8 @@ export default function BringIn() {
             </Animated.View>
           ))}
           {!candidates.length ? (
-            <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tintedFill }}>
-              <Icon name="people" size={20} color={c.tint} />
+            <View style={{ alignItems: 'center' }}>
+              <Icon name="people" size={40} color={c.tint} weight="regular" />
             </View>
           ) : null}
         </View>
@@ -119,7 +121,9 @@ export default function BringIn() {
               </Text>
             ) : null}
           </View>
-          {candidates.map((x, i) => (
+          <SearchField value={q} onChange={setQ} placeholder="Search friends" />
+          {q.trim() && !candidates.some((x) => matches(x.name, q)) ? <NoResults query={q} /> : null}
+          {candidates.filter((x) => matches(x.name, q)).map((x, i) => (
             <FriendCard
               key={x.userId}
               x={x}

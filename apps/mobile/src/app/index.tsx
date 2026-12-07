@@ -1,5 +1,4 @@
 import { Redirect } from 'expo-router';
-import { isAdminRole } from '@alarina/shared';
 import { useSession } from '@/lib/session';
 
 /**
@@ -8,8 +7,7 @@ import { useSession } from '@/lib/session';
  * it at a guarded screen would bounce back and forth forever.
  */
 export default function Index() {
-  const { status, me } = useSession();
+  const { status } = useSession();
   if (status === 'loading' || status === 'offline') return null;
-  const staff = (me?.roles ?? []).some(isAdminRole);
-  return <Redirect href={status === 'signedIn' || status === 'locked' ? (staff ? '/staff/home' : '/discover') : '/sign-in'} />;
+  return <Redirect href={status === 'signedIn' || status === 'locked' ? '/discover' : '/sign-in'} />;
 }

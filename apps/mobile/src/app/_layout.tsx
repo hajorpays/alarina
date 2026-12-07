@@ -1,3 +1,4 @@
+import { CrashScreen } from '@/ui/crash-screen';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as SplashScreen from 'expo-splash-screen';
@@ -12,7 +13,6 @@ import { SessionProvider, useSession } from '@/lib/session';
 import { loadAppearance } from '@/lib/appearance';
 import { ActionSheetHost } from '@/ui/action-sheet';
 import { ToastHost } from '@/ui/toast';
-import { ErrorState } from '@/ui/primitives';
 import { WebFrame } from '@/ui/web-frame';
 // Web build: service worker and the install prompt, set up before any screen shows.
 import '@/lib/pwa';
@@ -86,5 +86,5 @@ export default function RootLayout() {
  * again, never a white screen. The error's details are not shown: they can hold private data.
  */
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
-  return <ErrorState title="Something went wrong" message="It’s on our side, and your data is safe." onRetry={retry} />;
+  return <CrashScreen retry={retry} />;
 }

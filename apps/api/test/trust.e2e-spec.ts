@@ -1,3 +1,4 @@
+import { probeAsStranger } from './bola-probe';
 import { MaintenanceService } from '../src/maintenance/maintenance.service';
 import { MockIdentityProvider } from '../src/verification/mock-identity.provider';
 import { VerificationService } from '../src/verification/verification.service';
@@ -48,6 +49,9 @@ async function startVerified(
     .expect(200);
   return { cookie, a, view: res.body as { status: string } };
 }
+
+// The stranger probe at the end of some scenarios sends a few thousand requests.
+jest.setTimeout(600_000);
 
 describe('Trust framework (Phase 4)', () => {
   let ctx: TestContext;
@@ -449,6 +453,8 @@ describe('Trust framework (Phase 4)', () => {
 
       const given = await m.get('/trusted-by').expect(200);
       expect(given.body[0].recommendation).toMatchObject({ status: 'RESPONDED' });
+      // A stranger with every id in this world gets nothing (OWASP API1, ADR 0050).
+      expect(await probeAsStranger(ctx)).toMatchObject({ hits: [], unchecked: [] });
     });
 
     it('declining looks the same to the author as accepting, and deletes the note', async () => {

@@ -15,7 +15,7 @@ Region `af-south-1` or `eu-west-1`, **subject to legal sign-off on cross-border 
 ## Release steps
 
 1. Build images: `docker build -f apps/api/Dockerfile -t alarina-api .` and `docker build -f apps/web/Dockerfile --build-arg ... -t alarina-web .` (set `API_ORIGIN` for the web build).
-2. Run migrations as a one-off task: `npx prisma migrate deploy` (review SQL first; migrations are forward-only in production).
+2. Run migrations as a one-off task with the **migrator** role: `npx prisma migrate deploy` (review SQL first; migrations are forward-only in production). The API itself connects as `alarina_app`, which can read and write rows but can't change tables or touch audit logs (`infra/postgres/roles.sql`, ADR 0050).
 3. Deploy API, then web. Health: `GET /api/v1/health` (liveness), `GET /api/v1/health/ready` (readiness).
 4. Set `TRUST_PROXY=true` behind the load balancer; terminate TLS at the LB with HSTS.
 5. **Background jobs during a rolling deploy:** old and new instances share the queues. A new job _name_ on an existing queue will be picked up and failed by old workers, so put new job types on a new queue (as the `outbox` sweep does, ADR 0019), or ship worker support one release before producers use it.
@@ -30,7 +30,14 @@ Region `af-south-1` or `eu-west-1`, **subject to legal sign-off on cross-border 
 
 ## Secrets
 
-`LOOKUP_HMAC_SECRET`, `OTP_HMAC_SECRET`, `FIELD_ENCRYPTION_KEY` — 32 random bytes each, stored in a secrets manager (AWS Secrets Manager/SSM), never in images or the repo. Rotating `LOOKUP_HMAC_SECRET` or `FIELD_ENCRYPTION_KEY` requires a re-hash/re-encrypt migration — plan before rotating.
+`LOOKUP_HMAC_SECRET`, `OTP_HMAC_SECRET`, `FIELD_ENCRYPTION_KEY` — 32 random bytes each, stored in a secrets manager (AWS Secrets Manager/SSM), never in images or the repo. Rotating `LOOKUP_HMAC_SECRET` requires a re-hash migration — plan before rotating.
+
+**Rotating the field encryption key (ADR 0050).**
+1. Generate 32 random bytes. Add the new key to `FIELD_ENCRYPTION_KEYS` as `id:base64` (for example `k2:...`), then set `FIELD_ENCRYPTION_KEY_ID=k2` and deploy. New values are written with `k2`, and old ones still read.
+2. Run `node dist/cli/rotate-field-keys.js` until it reports `reEncrypted: 0, failed: 0`. It finds every `*Encrypted` column from the schema and prints counts only.
+3. Retire the old key from the running service. Keep it in the secrets store for as long as backups that use it are kept.
+
+Do this after any suspected key exposure, and on a schedule (proposed: yearly).
 
 ## Backup & recovery
 

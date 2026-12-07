@@ -1,4 +1,3 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import type { MembershipView } from '@alarina/shared';
@@ -28,9 +27,8 @@ export function SpotlightOffer({ m, onDone }: { m: MembershipView; onDone: () =>
     }
   };
   return (
-    <View style={{ marginHorizontal: space.lg, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', shadowColor: '#5B4BDB', shadowOpacity: 0.3, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } }}>
-      <LinearGradient colors={['#A58BFF', '#6A55E8', '#4A3BC4']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', inset: 0 }} />
-      <LinearGradient colors={['rgba(255,255,255,0.28)', 'rgba(255,255,255,0)']} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={{ position: 'absolute', top: -40, right: 40, width: 120, height: 260, transform: [{ rotate: '24deg' }] }} />
+    <View style={{ marginHorizontal: space.lg, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden' }}>
+      <View style={{ position: 'absolute', inset: 0, backgroundColor: '#F2454B' }} />
       <View style={{ position: 'absolute', right: -46, top: -46, width: 160, height: 160, borderRadius: 80, borderWidth: 18, borderColor: 'rgba(255,255,255,0.14)' }} />
       <View style={{ padding: space.lg, gap: space.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

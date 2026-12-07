@@ -1,7 +1,7 @@
 import { ApiPropertyOptional, ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, Equals, IsArray, ValidateNested, IsBoolean, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
-import { REMOVE_NOTE_MAX, REMOVE_REASONS, type RemoveReason, ENTRY_REQUIREMENTS, type EntryRequirement, CIRCLE_COVER_KEYS, JOIN_INTRO_MAX, JOIN_INTRO_MIN, STATE_KEYS, type CircleCoverKey, type CircleJoinRelation, type JoinApplication, type NigerianState } from '@alarina/shared';
+import { PASS_OFFER_DAYS, LIKE_COMMENT_MAX, REMOVE_NOTE_MAX, REMOVE_REASONS, type RemoveReason, ENTRY_REQUIREMENTS, type EntryRequirement, CIRCLE_COVER_KEYS, JOIN_INTRO_MAX, JOIN_INTRO_MIN, STATE_KEYS, type CircleCoverKey, type CircleJoinRelation, type JoinApplication, type NigerianState } from '@alarina/shared';
 
 export class UpsertCircleDto {
   @ApiPropertyOptional({
@@ -129,6 +129,37 @@ export class RemoveMemberDto {
   note?: string;
 }
 
+/** Offer a friend outside your circle a pass (ADR 0049). */
+export class OfferPassDto {
+  @ApiProperty()
+  @IsUUID()
+  circleId!: string;
+
+  @ApiProperty()
+  @IsUUID()
+  friendId!: string;
+
+  @ApiProperty({ enum: PASS_OFFER_DAYS })
+  @IsIn(PASS_OFFER_DAYS)
+  days!: number;
+}
+
+export class CreatePassLinkDto {
+  @ApiProperty()
+  @IsUUID()
+  circleId!: string;
+
+  @ApiProperty({ enum: PASS_OFFER_DAYS })
+  @IsIn(PASS_OFFER_DAYS)
+  days!: number;
+}
+
+export class RespondPassOfferDto {
+  @ApiProperty()
+  @IsBoolean()
+  accept!: boolean;
+}
+
 export class MemberRefDto {
   @ApiProperty()
   @IsUUID()
@@ -216,6 +247,19 @@ export class DiscoverActionDto {
   @ApiProperty({ enum: ['INTERESTED', 'NOT_NOW'] })
   @IsIn(['INTERESTED', 'NOT_NOW'])
   action!: 'INTERESTED' | 'NOT_NOW';
+
+  /** What you liked (ADR 0046): "photo:<position>" or "prompt:<key>". Interested only. */
+  @ApiPropertyOptional({ example: 'prompt:IDEAL_SUNDAY' })
+  @ValidateIf((o: DiscoverActionDto) => o.action === 'INTERESTED' && o.liked !== undefined)
+  @Matches(/^(photo:\d{1,2}|prompt:[A-Z_]{2,30})$/)
+  liked?: string;
+
+  /** A short comment on it. Only the person sees it. */
+  @ApiPropertyOptional({ maxLength: LIKE_COMMENT_MAX })
+  @ValidateIf((o: DiscoverActionDto) => o.action === 'INTERESTED' && o.comment !== undefined)
+  @IsString()
+  @MaxLength(LIKE_COMMENT_MAX)
+  comment?: string;
 }
 
 export class RespondInterestDto {

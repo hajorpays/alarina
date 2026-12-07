@@ -1,3 +1,4 @@
+import { probeAsStranger } from './bola-probe';
 import { CLOSED_MESSAGE } from '@alarina/shared';
 import { MaintenanceService } from '../src/maintenance/maintenance.service';
 import { MatchingService } from '../src/matching/matching.service';
@@ -37,6 +38,9 @@ interface Ready {
   a: ReturnType<typeof api>;
   id: string;
 }
+
+// The stranger probe at the end of some scenarios sends a few thousand requests.
+jest.setTimeout(600_000);
 
 describe('Matching and introductions (Phase 5)', () => {
   let ctx: TestContext;
@@ -589,6 +593,8 @@ describe('Matching and introductions (Phase 5)', () => {
       await b.a.post(`/introductions/${intro!.id}/block`).expect(204);
       const after = (await m.a.get(`/conversations/${conversationId}/messages`).expect(200)).body;
       expect(after.state).toBe('UNAVAILABLE');
+      // A stranger with every id in this world gets nothing (OWASP API1, ADR 0050).
+      expect(await probeAsStranger(ctx)).toMatchObject({ hits: [], unchecked: [] });
     });
 
     it('looks the same to the matchmaker when they never matched, and closes after 24 hours', async () => {
@@ -698,6 +704,8 @@ describe('Matching and introductions (Phase 5)', () => {
       await a.a.get(`/introductions/${ib!.id}`).expect(404);
       await c.a.get(`/introductions/${ib!.id}`).expect(404);
       expect((await a.a.get('/introduction-proposals').expect(200)).body[0].status).toBe('CLOSED');
+      // A stranger with every id in this world gets nothing (OWASP API1, ADR 0050).
+      expect(await probeAsStranger(ctx)).toMatchObject({ hits: [], unchecked: [] });
     });
 
     it('requires the TRUSTED_MATCHMAKER level, and C cannot suggest B to B', async () => {

@@ -1,7 +1,7 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import type { ConsentSource } from '@prisma/client';
-import { maskEmail, maskPhone, newSignInEmail, passwordProblem, type MeResponse } from '@alarina/shared';
+import { Prisma, type ConsentSource } from '@prisma/client';
+import { maskEmail, maskPhone, newSignInEmail, type MeResponse } from '@alarina/shared';
 import { EMAIL_PROVIDER, type EmailProvider } from '../email/email-provider';
 import { APP_CONFIG, type AppConfig } from '../config/env';
 import { CryptoService } from '../crypto/crypto.service';
@@ -9,7 +9,6 @@ import { PrismaService, type Db } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
 import { OtpService } from './otp.service';
-import { PasswordService } from './password.service';
 import { SessionService } from './session.service';
 import { resolveContact, type SignInContact } from './contact';
 import type { GoogleIdentity } from './google/google-provider';
@@ -21,16 +20,9 @@ const INVALID_CODE = new AppError(
   'That code is incorrect or has expired.',
 );
 
-/** The same for an unknown email, a wrong password, no password set, or paused password sign-in. */
-const INVALID_CREDENTIALS = new AppError(
-  HttpStatus.UNAUTHORIZED,
-  'INVALID_CREDENTIALS',
-  'Email or password is incorrect.',
-);
-
 const GOOGLE_PENDING_MINUTES = 15;
 
-export type SignInVia = 'EMAIL' | 'PHONE' | 'PASSWORD' | 'GOOGLE' | 'APPLE';
+export type SignInVia = 'EMAIL' | 'PHONE' | 'REAUTH' | 'GOOGLE' | 'APPLE';
 
 /** A Google or Apple account (ADR 0029, 0035). */
 export type SocialProvider = 'GOOGLE' | 'APPLE';
@@ -56,7 +48,6 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly crypto: CryptoService,
     private readonly otp: OtpService,
-    private readonly passwords: PasswordService,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -77,9 +68,6 @@ export class AuthService {
    * Verifies the code, then signs in or registers. Registration requires explicit consent;
    * if missing (or the policy version changed), the correct code is left unconsumed and the
    * client is asked for consent. Only someone holding a valid code ever learns that.
-   *
-   * With `newPassword`, the code doubles as proof of the email for setting or resetting a
-   * password (ADR 0029).
    */
   async verifyAndSignIn(
     dto: {
@@ -88,7 +76,6 @@ export class AuthService {
       acceptTerms?: boolean;
       confirmAdult?: boolean;
       deviceLabel?: string;
-      newPassword?: string;
     },
     requestId?: string,
     opts: {
@@ -103,20 +90,6 @@ export class AuthService {
     const { contact } = dto;
     const contactHash = this.crypto.lookupHash(contact.value);
     const byEmail = contact.kind === 'EMAIL';
-
-    let passwordHash: string | undefined;
-    if (dto.newPassword !== undefined) {
-      if (!byEmail) {
-        throw new AppError(
-          HttpStatus.BAD_REQUEST,
-          'VALIDATION_FAILED',
-          'Passwords are only for email sign-in.',
-        );
-      }
-      const problem = passwordProblem(dto.newPassword, contact.value);
-      if (problem) throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'WEAK_PASSWORD', problem);
-      passwordHash = await this.passwords.hash(dto.newPassword);
-    }
 
     const outcome = await this.prisma.$transaction(async (tx) => {
       const check = await this.otp.check(tx, contact, 'SIGN_IN', dto.code);
@@ -165,7 +138,6 @@ export class AuthService {
         );
       }
       if (opts.onSignedIn) await opts.onSignedIn(tx, userId);
-      if (passwordHash) await this.setPassword(tx, userId, passwordHash, isNewAccount, requestId);
 
       const token = await this.startSession(tx, userId, contact.kind, dto.deviceLabel, requestId);
       return { kind: 'ok' as const, userId, token, isNewAccount };
@@ -188,145 +160,48 @@ export class AuthService {
   }
 
   /**
-   * Email + password sign-in (ADR 0029). Every failure looks the same, whether the email has no
-   * account, the account has no password, the password is wrong, or password sign-in is paused
-   * after repeated failures, so nothing here reveals who has an account.
+   * "Confirm it's you" (ADR 0020, 0051): a code goes to the signed-in account's own email, never
+   * to an address the caller names. It has its own purpose, so it can't be used to sign in.
    */
-  async signInWithPassword(
-    dto: {
-      email: string;
-      password: string;
-      acceptTerms?: boolean;
-      confirmAdult?: boolean;
-      deviceLabel?: string;
-    },
-    requestId?: string,
-  ): Promise<SignInResult> {
-    const contact = resolveContact({ email: dto.email });
-    const user = await this.prisma.user.findUnique({
-      where: { emailHash: this.crypto.lookupHash(contact.value) },
-      select: { id: true, status: true, passwordHash: true, passwordLockedUntil: true },
-    });
-    const locked = !!user?.passwordLockedUntil && user.passwordLockedUntil.getTime() > Date.now();
-    // Always one argon2 verification, so response time is the same on every path.
-    const ok = await this.passwords.verify(locked ? null : user?.passwordHash, dto.password);
-    if (!user || !ok) {
-      if (user?.passwordHash && !locked) await this.recordPasswordFailure(user.id, requestId);
-      throw INVALID_CREDENTIALS;
+  async requestReauthCode(userId: string): Promise<void> {
+    const email = await this.storedEmail(this.prisma, userId);
+    if (!email) {
+      throw new AppError(HttpStatus.CONFLICT, 'NO_EMAIL', 'Add an email address to your account first.');
     }
-    if (user.status !== 'ACTIVE') {
-      throw await this.unavailable(user.id, user.status === 'SUSPENDED');
-    }
-
-    const consentGiven = dto.acceptTerms === true && dto.confirmAdult === true;
-    const token = await this.prisma.$transaction(async (tx) => {
-      const current = await this.hasCurrentConsent(tx, user.id);
-      if (!current && !consentGiven) return null;
-      await tx.user.update({
-        where: { id: user.id },
-        data: { failedPasswordCount: 0, passwordLockedUntil: null },
-      });
-      if (!current) await this.grantRegistrationConsent(tx, user.id, 'WEB_SIGN_IN', requestId);
-      return this.startSession(tx, user.id, 'PASSWORD', dto.deviceLabel, requestId);
-    });
-    if (!token) throw this.consentRequired(false);
-    return { token, me: await this.me(user.id), isNewAccount: false };
+    await this.otp.issue({ kind: 'EMAIL', value: email }, 'REAUTH');
   }
 
   /**
-   * "Confirm it's you" without signing out (ADR 0020 step-up, used by the app's staff tools): the
-   * signed-in person's own password starts a fresh session and ends the old one. A wrong
-   * password is a 403, never a 401, so the app doesn't treat it as being signed out.
+   * The code from `requestReauthCode` starts a fresh session and ends the old one. A wrong code
+   * is a 403, never a 401, so the app doesn't treat it as being signed out.
    */
-  async reauthenticate(userId: string, sessionId: string, password: string, deviceLabel?: string, requestId?: string): Promise<SignInResult> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { status: true, passwordHash: true, passwordLockedUntil: true },
-    });
-    const locked = !!user?.passwordLockedUntil && user.passwordLockedUntil.getTime() > Date.now();
-    const ok = await this.passwords.verify(locked ? null : user?.passwordHash, password);
-    if (!user || !ok) {
-      if (user?.passwordHash && !locked) await this.recordPasswordFailure(userId, requestId);
-      throw new AppError(
-        HttpStatus.FORBIDDEN,
-        'WRONG_PASSWORD',
-        user?.passwordHash ? "That password isn't right." : 'Your account has no password. Sign out and sign in again instead.',
-      );
-    }
-    if (user.status !== 'ACTIVE') throw await this.unavailable(userId, user.status === 'SUSPENDED');
+  async reauthenticate(userId: string, sessionId: string, code: string, deviceLabel?: string, requestId?: string): Promise<SignInResult> {
     const token = await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id: userId }, data: { failedPasswordCount: 0, passwordLockedUntil: null } });
-      return this.startSession(tx, userId, 'PASSWORD', deviceLabel, requestId);
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { status: true } });
+      const email = await this.storedEmail(tx, userId);
+      const check = email ? await this.otp.check(tx, { kind: 'EMAIL', value: email }, 'REAUTH', code) : null;
+      if (!user || !check || check.result !== 'VALID' || !check.challengeId) {
+        throw new AppError(HttpStatus.FORBIDDEN, 'WRONG_CODE', 'That code is incorrect or has expired.');
+      }
+      if (user.status !== 'ACTIVE') return null;
+      await this.otp.consume(tx, check.challengeId);
+      const old = await tx.session.findUnique({ where: { id: sessionId }, select: { twoFactorAt: true, app: true } });
+      const fresh = await this.startSession(tx, userId, 'REAUTH', deviceLabel, requestId);
+      // The fresh session replaces this one on the same device: a phone stays a phone, and a staff
+      // second factor already passed here carries over.
+      if (old?.twoFactorAt || old?.app) {
+        await tx.session.update({
+          where: { tokenHash: this.crypto.sha256(fresh) },
+          data: { twoFactorAt: old.twoFactorAt, app: old.app },
+        });
+      }
+      return fresh;
     });
+    if (!token) throw await this.unavailable(userId, true);
     await this.sessions.revoke(sessionId, 'reauth');
     return { token, me: await this.me(userId), isNewAccount: false };
   }
 
-  /** Counts a wrong password; at the limit, password sign-in pauses (email codes still work). */
-  private async recordPasswordFailure(userId: string, requestId?: string) {
-    const { maxFailures, lockMinutes } = this.config.password;
-    await this.prisma.$transaction(async (tx) => {
-      const u = await tx.user.update({
-        where: { id: userId },
-        data: { failedPasswordCount: { increment: 1 } },
-        select: { failedPasswordCount: true },
-      });
-      if (u.failedPasswordCount < maxFailures) return;
-      await tx.user.update({
-        where: { id: userId },
-        data: {
-          failedPasswordCount: 0,
-          passwordLockedUntil: new Date(Date.now() + lockMinutes * 60_000),
-        },
-      });
-      await this.audit.record(
-        {
-          actorType: 'SYSTEM',
-          action: 'auth.password_locked',
-          targetType: 'user',
-          targetId: userId,
-          metadata: { minutes: lockMinutes },
-          requestId,
-        },
-        tx,
-      );
-    });
-  }
-
-  /**
-   * Stores a new password hash. Changing it signs out every other device, so a reset after a
-   * suspected compromise also ends an intruder's sessions.
-   */
-  private async setPassword(
-    tx: Db,
-    userId: string,
-    passwordHash: string,
-    isNewAccount: boolean,
-    requestId?: string,
-  ) {
-    await tx.user.update({
-      where: { id: userId },
-      data: {
-        passwordHash,
-        passwordSetAt: new Date(),
-        failedPasswordCount: 0,
-        passwordLockedUntil: null,
-      },
-    });
-    const revoked = isNewAccount ? 0 : await this.sessions.revokeAll(userId, 'password_set', tx);
-    await this.audit.record(
-      {
-        actorType: 'USER',
-        actorUserId: userId,
-        action: 'auth.password_set',
-        targetType: 'user',
-        targetId: userId,
-        metadata: { sessionsRevoked: revoked },
-        requestId,
-      },
-      tx,
-    );
-  }
 
   /** "Continue with Google" (ADR 0029). */
   signInWithGoogle(identity: GoogleIdentity, deviceLabel: string | undefined, requestId?: string) {
@@ -373,6 +248,22 @@ export class AuthService {
       });
       return { kind: 'pending', pendingToken };
     });
+  }
+
+  /**
+   * Records a sign-in identity token as used. False if it was already used. Apple tokens live 10
+   * minutes, so the record is kept 15 (ADR 0050).
+   */
+  async consumeIdentityToken(token: string): Promise<boolean> {
+    try {
+      await this.prisma.usedIdentityToken.create({
+        data: { tokenHash: this.crypto.sha256(token), expiresAt: new Date(Date.now() + 15 * 60_000) },
+      });
+      return true;
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return false;
+      throw e;
+    }
   }
 
   /** The masked address of a waiting Google or Apple sign-in, or null if none or expired. */
@@ -634,7 +525,7 @@ export class AuthService {
     return session.token;
   }
 
-  /** "New sign-in to your account" by email, so someone else using a stolen password is noticed. */
+  /** "New sign-in to your account" by email, so a sign-in by someone with access to the inbox is noticed. */
   private async alertNewSignIn(userId: string, deviceLabel: string | undefined): Promise<void> {
     try {
       const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { emailEncrypted: true } });
@@ -697,7 +588,6 @@ export class AuthService {
         preferredName: true,
         phoneEncrypted: true,
         emailEncrypted: true,
-        passwordHash: true,
         googleSubHash: true,
         appleSubHash: true,
         createdAt: true,
@@ -711,7 +601,6 @@ export class AuthService {
       emailMasked: user.emailEncrypted ? maskEmail(this.crypto.decrypt(user.emailEncrypted)) : null,
       roles: user.roles.map((r) => r.role),
       signInMethods: {
-        password: !!user.passwordHash,
         google: !!user.googleSubHash,
         apple: !!user.appleSubHash,
       },

@@ -6,7 +6,9 @@ import {
   type Type,
 } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AppThrottlerGuard, EMAIL_SENDS_PER_HOUR, RedisThrottlerStorage, skipUnlessSendsEmail } from './common/throttle';
+import { loggablePath } from './common/log-path';
 import { LoggerModule } from 'nestjs-pino';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
@@ -18,6 +20,7 @@ import { AuditModule } from './audit/audit.module';
 import { SmsModule } from './sms/sms.module';
 import { AuthModule } from './auth/auth.module';
 import { SessionAuthGuard, RolesGuard, StaffAccountGuard } from './auth/guards';
+import { StaffTwoFactorGuard } from './auth/staff-two-factor.guard';
 import { AdminModule } from './admin/admin.module';
 import { JobsModule } from './jobs/jobs.module';
 import { WorkersModule } from './jobs/workers.module';
@@ -34,6 +37,7 @@ import { CirclesModule } from './circles/circles.module';
 import { FriendsModule } from './friends/friends.module';
 import { ConversationsModule } from './conversations/conversations.module';
 import { SafetyModule } from './safety/safety.module';
+import { HelpModule } from './help/help.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { RealtimeGatewayModule, RealtimeModule } from './realtime/realtime.module';
@@ -56,6 +60,7 @@ export class AppModule implements NestModule {
   }
 
   static forRoot(config: AppConfig): DynamicModule {
+    const throttleStorage = config.env === 'test' ? undefined : new RedisThrottlerStorage(config.redisUrl);
     const devToolsEnabled =
       (config.env === 'development' || config.env === 'test') && config.sms.provider === 'mock';
     const controllers: Type[] = [HealthController];
@@ -94,7 +99,7 @@ export class AppModule implements NestModule {
               req: (req: { id: unknown; method: string; url: string }) => ({
                 id: req.id,
                 method: req.method,
-                url: req.url?.split('?')[0],
+                url: loggablePath(req.url),
               }),
             },
             transport:
@@ -104,8 +109,19 @@ export class AppModule implements NestModule {
           },
         }),
         ThrottlerModule.forRoot({
-          throttlers: [{ name: 'default', ttl: 60_000, limit: 120 }],
+          throttlers: [
+            { name: 'default', ttl: 60_000, limit: 120 },
+            {
+              name: 'emailHour',
+              ttl: 3_600_000,
+              limit: EMAIL_SENDS_PER_HOUR,
+              // A throttler's own skipIf replaces the global one, so repeat the test switch here.
+              skipIf: (c) => config.disableIpThrottle || skipUnlessSendsEmail(c),
+            },
+          ],
           skipIf: () => config.disableIpThrottle,
+          // Shared counts in Redis, so limits hold across API instances. Tests keep in-memory counts.
+          storage: throttleStorage,
         }),
         PrismaModule,
         CryptoModule,
@@ -130,6 +146,7 @@ export class AppModule implements NestModule {
         CirclesModule,
         FriendsModule,
         SafetyModule,
+        HelpModule,
         OperationsModule,
         RealtimeGatewayModule,
         AnalyticsModule,
@@ -138,13 +155,16 @@ export class AppModule implements NestModule {
       ],
       controllers,
       providers: [
+        ...(throttleStorage ? [{ provide: RedisThrottlerStorage, useValue: throttleStorage }] : []),
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
-        // Order matters: rate limit → CSRF → authenticate → authorise.
-        { provide: APP_GUARD, useClass: ThrottlerGuard },
+        // Order matters: CSRF → authenticate → rate limit (per account once signed in, else per
+        // IP) → authorise.
         { provide: APP_GUARD, useClass: CsrfGuard },
         { provide: APP_GUARD, useClass: SessionAuthGuard },
+        { provide: APP_GUARD, useClass: AppThrottlerGuard },
         { provide: APP_GUARD, useClass: RolesGuard },
         { provide: APP_GUARD, useClass: StaffAccountGuard },
+        { provide: APP_GUARD, useClass: StaffTwoFactorGuard },
         { provide: APP_GUARD, useClass: RecentSignInGuard },
         { provide: APP_GUARD, useClass: PauseGuard },
       ],

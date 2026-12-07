@@ -38,7 +38,7 @@ export class OtpService {
   async issue(contact: SignInContact, purpose: OtpPurpose): Promise<void> {
     if (contact.kind === 'PHONE' && !this.config.sms.enabled) throw SMS_UNAVAILABLE();
     const contactHash = this.crypto.lookupHash(contact.value);
-    const { ttlSeconds, resendSeconds, maxPerHour } = this.config.otp;
+    const { ttlSeconds, resendSeconds, maxPerHour, maxPerDay } = this.config.otp;
 
     const issued = await this.prisma.$transaction(async (tx) => {
       await this.lock(tx, contactHash);
@@ -55,6 +55,13 @@ export class OtpService {
       }
       if (recent.length >= maxPerHour) {
         return { limited: true as const, retryAfterSeconds: 3600 };
+      }
+      // Across every purpose: one inbox can't be sent an endless stream of codes.
+      const today = await tx.otpChallenge.count({
+        where: { contactHash, createdAt: { gt: new Date(now - 86_400_000) } },
+      });
+      if (today >= maxPerDay) {
+        return { limited: true as const, retryAfterSeconds: 86_400 };
       }
 
       // Only the newest challenge is ever valid.

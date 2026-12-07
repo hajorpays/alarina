@@ -152,6 +152,23 @@ export class SafetyReviewService {
     });
   }
 
+  /**
+   * One reported photo, video or voice note. Only from a case already opened with a coded
+   * purpose, never by the people in it, and every look is audited (ADR 0052).
+   */
+  async evidenceMedia(reviewerId: string, id: string, mediaId: string, requestId?: string): Promise<{ data: Buffer; mime: string }> {
+    return this.prisma.$transaction(async (tx) => {
+      const r = await this.ownReport(tx, reviewerId, id);
+      if (r.status === 'OPEN') {
+        throw new AppError(HttpStatus.CONFLICT, 'CASE_NOT_OPEN', 'Open the case with a purpose first.');
+      }
+      const m = await tx.reportMedia.findFirst({ where: { id: mediaId, reportId: r.id } });
+      if (!m) throw notFound();
+      await this.log(tx, reviewerId, 'safety.evidence_media_viewed', 'report', id, { mediaId, kind: m.kind }, requestId);
+      return { data: this.crypto.decryptBytes(Buffer.from(m.data)), mime: m.mime };
+    });
+  }
+
   private async caseView(
     db: Db,
     r: Report & {
@@ -179,6 +196,19 @@ export class SafetyReviewService {
       evidence: r.evidenceEncrypted
         ? (JSON.parse(this.crypto.decrypt(r.evidenceEncrypted)) as SafetyEvidenceMessage[])
         : [],
+      evidenceMedia: (
+        await db.reportMedia.findMany({
+          where: { reportId: r.id },
+          orderBy: { sentAt: 'asc' },
+          select: { id: true, sender: true, kind: true, mime: true, sentAt: true },
+        })
+      ).map((m) => ({
+        id: m.id,
+        from: m.sender as 'REPORTER' | 'REPORTED',
+        kind: m.kind as 'PHOTO' | 'VIDEO' | 'VOICE',
+        mime: m.mime,
+        sentAt: m.sentAt.toISOString(),
+      })),
       subject: {
         accountStatus: subject.status,
         restrictedFromMatching: Boolean(subject.matchingRestrictedAt),

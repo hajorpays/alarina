@@ -721,9 +721,9 @@ export function PhotosStep({ view, onSaved, editing }: StepProps) {
 // How to meet (ADR 0034) ───────────────────────────────────────────────────
 type Way = 'open' | 'join' | 'create';
 const WAYS: { key: Way; icon: IconName; title: string; body: string; colors: readonly [string, string] }[] = [
-  { key: 'open', icon: 'sparkles', title: 'Be open', body: 'Singles who fit see your photos, and you see theirs. Off unless you pick it.', colors: ['#FF8A6B', '#F2454B'] },
-  { key: 'join', icon: 'people', title: 'Join a circle', body: 'Find one you belong to.', colors: ['#9B7BFF', '#5B4BDB'] },
-  { key: 'create', icon: 'personAdd', title: 'Start my circle', body: 'Bring your single friends.', colors: ['#3CD3B4', '#11897A'] },
+  { key: 'open', icon: 'sparkles', title: 'Be open', body: 'Singles who fit see your photos, and you see theirs. Off unless you pick it.', colors: ['#F2454B', '#F2454B'] },
+  { key: 'join', icon: 'people', title: 'Join a circle', body: 'Find one you belong to.', colors: ['#F2454B', '#F2454B'] },
+  { key: 'create', icon: 'personAdd', title: 'Start my circle', body: 'Bring your single friends.', colors: ['#F2454B', '#F2454B'] },
 ];
 
 export function ReviewStep({ view, goTo }: StepProps & { goTo: (step: (typeof SECTION_STEP)[keyof typeof SECTION_STEP]) => void }) {

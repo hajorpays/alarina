@@ -1,3 +1,4 @@
+import { probeAsStranger } from './bola-probe';
 import { InvitationDeliveryService } from '../src/nominations/invitation-delivery.service';
 import { MaintenanceService } from '../src/maintenance/maintenance.service';
 import { JobQueueService } from '../src/jobs/job-queue.service';
@@ -26,6 +27,9 @@ const NOMINEE = { phone: '0905 200 0001', e164: '+2349052000001', name: 'Tolu' }
 const OTHER_NOMINEE = { phone: '0905 200 0002', e164: '+2349052000002', name: 'Kemi' };
 
 const DAY = 86_400_000;
+
+// The stranger probe at the end of some scenarios sends a few thousand requests.
+jest.setTimeout(600_000);
 
 describe('Nominations & invitations (Phase 2)', () => {
   let ctx: TestContext;
@@ -201,6 +205,8 @@ describe('Nominations & invitations (Phase 2)', () => {
         .expect(404);
       await ctx.http().post(`/api/v1/nominations/${id}/resend`).set(H).set('Cookie', x).expect(404);
       expect((await list(a))[0]).toMatchObject({ id, status: 'SENT' });
+      // A stranger with every id in this world gets nothing (OWASP API1, ADR 0050).
+      expect(await probeAsStranger(ctx)).toMatchObject({ hits: [], unchecked: [] });
     });
 
     it('never exposes the nominee phone number to the nominator listing', async () => {

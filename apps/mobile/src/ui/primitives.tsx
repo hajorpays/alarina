@@ -1,6 +1,5 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, type ReactNode } from 'react';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import Animated, { Easing, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import {
@@ -501,8 +500,7 @@ export function EmptyState({
           </>
         )}
         <Animated.View style={[{ position: 'absolute', bottom: people ? 0 : 30, width: 68, height: 68, borderRadius: 34, borderWidth: 4, borderColor: c.background, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', shadowColor: '#F2454B', shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 8 }, bob]}>
-          <LinearGradient colors={['#FF8A6B', '#F2454B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', inset: 0 }} />
-          <LinearGradient colors={['rgba(255,255,255,0.35)', 'rgba(255,255,255,0)']} locations={[0, 0.55]} style={{ position: 'absolute', inset: 0 }} />
+          <View style={{ position: 'absolute', inset: 0, backgroundColor: c.tint }} />
           <Icon name={icon} size={26} color="#FFFFFF" />
         </Animated.View>
       </View>

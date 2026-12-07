@@ -1,3 +1,4 @@
+import { emailHtml } from './email-layout';
 /** Nomination & invitation contracts and wording (ADRs 0009, 0012). */
 
 export const NOMINEE_RELATIONSHIPS = {
@@ -137,7 +138,6 @@ export interface EmailContent {
   html: string;
 }
 
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
  * The invitation email. Inbox previews are as visible as a lock screen, so the subject and
@@ -168,17 +168,18 @@ export function invitationEmail(
     '',
     '— Alárinà',
   ].join('\n');
-  const n = escapeHtml(nominatorName);
-  const from = escapeHtml(sender);
-  const html = `<!doctype html><html lang="en"><body style="margin:0;background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1d1d1f">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:20px;padding:32px">
-<tr><td style="font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#6e6e73">Alárinà</td></tr>
-<tr><td style="padding-top:12px;font-size:24px;line-height:1.25;font-weight:700">${from} sent you a private invitation</td></tr>
-<tr><td style="padding-top:12px;font-size:17px;line-height:1.5">Hi ${escapeHtml(nomineeName)}, ${anonymous ? 'they chose not to share their name. ' : ''}Only you can see this invitation. Nothing happens unless you choose to accept.</td></tr>
-<tr><td style="padding-top:24px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#14213d;color:#ffffff;text-decoration:none;font-size:17px;font-weight:600;padding:14px 24px;border-radius:999px">View invitation</a></td></tr>
-<tr><td style="padding-top:24px;font-size:13px;line-height:1.5;color:#6e6e73">The link works for ${expiresInDays} days. Please don't forward it — it's yours alone. You can decline without ${n} being told which you chose, and ask not to be invited again.</td></tr>
-</table></td></tr></table></body></html>`;
+  const html = emailHtml({
+    preheader: 'Only you can see it. Nothing happens unless you choose to accept.',
+    eyebrow: 'Private invitation',
+    title: `${sender} sent you a private invitation`,
+    body: [
+      `Hi ${nomineeName},`,
+      `${anonymous ? 'They chose not to share their name. ' : ''}Only you can see this invitation, and nothing happens unless you choose to accept.`,
+    ],
+    button: { label: 'View invitation', href: link },
+    note: `The link works for ${expiresInDays} days and is yours alone, so please don't forward it. You can decline without ${nominatorName} being told which you chose.`,
+    footer: "Rather not get invitations like this? Open the link and choose “Don't send me invitations again”.",
+  });
   return { subject, text, html };
 }
 

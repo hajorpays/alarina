@@ -1,16 +1,21 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import type { InterestResult, PersonCard } from '@alarina/shared';
+import { PROFILE_PROMPTS, type InterestResult, type LikeTarget, type PersonCard } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
-import { personById } from '@/lib/people';
+import { likeById, personById } from '@/lib/people';
 import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
-import { confirm } from '@/ui/action-sheet';
+import { confirm, showActionSheet } from '@/ui/action-sheet';
+import { memberEntry } from '@/lib/circle-people';
+import { messageMember } from '@/lib/friend-chat';
+import { reportPerson } from '@/features/report-person';
 import { Icon, type IconName } from '@/ui/icon';
 import { Banner, Button, haptic, Text } from '@/ui/primitives';
 import { Chips, Detail, ImmersiveProfile } from '@/features/immersive-profile';
+import { LikeSheet } from '@/features/like-sheet';
 import { MatchSheet } from '@/features/match-sheet';
+import { PersonPhoto } from '@/ui/kit';
 
 /**
  * A person's profile, opened from Discover (Not now / Interested) or Likes (Match / Decline).
@@ -19,11 +24,15 @@ import { MatchSheet } from '@/features/match-sheet';
  */
 export default function Person() {
   const c = useColors();
-  const { id, from, interestId } = useLocalSearchParams<{ id: string; from?: 'discover' | 'likes'; interestId?: string }>();
+  const { id, from, interestId } = useLocalSearchParams<{ id: string; from?: 'discover' | 'likes' | 'circle'; interestId?: string }>();
   const person = personById(id);
+  // Opened from a circle's member list (ADR 0053): you can message them, whatever you said before.
+  const member = memberEntry(id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [match, setMatch] = useState<{ person: PersonCard; conversationId: string | null } | null>(null);
+  const [likeTarget, setLikeTarget] = useState<LikeTarget | null>(null);
+  const theirLike = from === 'likes' ? likeById(interestId) : undefined;
 
   if (!person) {
     return (
@@ -50,7 +59,36 @@ export default function Person() {
       setBusy(false);
     }
   }
-  const discover = (action: 'INTERESTED' | 'NOT_NOW') => run(() => api<InterestResult>(`/discover/${p.userId}`, { method: 'POST', body: { circleId: p.circleId, action } }));
+  const discover = (action: 'INTERESTED' | 'NOT_NOW', like?: { liked: string; comment: string }) =>
+    run(() =>
+      api<InterestResult>(`/discover/${p.userId}`, {
+        method: 'POST',
+        body: { circleId: p.circleId, action, ...(like ? { liked: like.liked, ...(like.comment ? { comment: like.comment } : {}) } : {}) },
+      }),
+    );
+  const canLike = from === 'discover';
+  const likePrompt = (prompt: LikeTarget) => {
+    haptic.tap();
+    setLikeTarget(prompt);
+  };
+  const message = async () => {
+    if (!member || !p.circleId) return;
+    haptic.tap();
+    if (member.conversationId) return router.push(`/chats/${member.conversationId}`);
+    setBusy(true);
+    try {
+      await messageMember(p.circleId, p.userId);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const more = () =>
+    showActionSheet(p.firstName, undefined, [
+      ...(member ? [{ label: member.conversationId ? `Open Chat with ${p.firstName}` : `Message ${p.firstName}`, icon: 'bubble' as const, onPress: () => void message() }] : []),
+      { label: `Report ${p.firstName}`, destructive: true, onPress: () => reportPerson(p.firstName, p.userId, (blocked) => blocked && router.back()) },
+    ]);
   const respond = (accept: boolean) => run(() => api<InterestResult>(`/interests/${interestId}/respond`, { method: 'POST', body: { accept } }));
 
   const actions =
@@ -64,6 +102,10 @@ export default function Person() {
         <Round icon="close" label="Decline" size={64} disabled={busy} onPress={() => confirm('Decline quietly?', `${p.firstName} won't be told.`, 'Decline', () => void respond(false))} />
         <Round icon="heart" label="Match" size={76} solid disabled={busy} onPress={() => void respond(true)} />
       </View>
+    ) : from === 'circle' && member ? (
+      <View style={{ paddingHorizontal: space.lg }}>
+        <Button title={member.conversationId ? 'Open chat' : `Message ${p.firstName}`} icon="bubble" busy={busy} onPress={() => void message()} />
+      </View>
     ) : undefined;
 
   return (
@@ -75,16 +117,26 @@ export default function Person() {
         age={p.age}
         location={p.location}
         badge={p.vouch}
-        chips={p.intention ? <Pill label={p.intention} /> : null}
+        chips={
+          p.intention || p.verified ? (
+            <>
+              {p.verified ? <Pill icon="shield" label="ID verified" /> : null}
+              {p.intention ? <Pill label={p.intention} /> : null}
+            </>
+          ) : null
+        }
+        onLikePhoto={canLike ? (position) => likePrompt({ kind: 'PHOTO', position }) : undefined}
         actions={
           actions ? (
             <View style={{ gap: space.md }}>
+              {theirLike?.liked || theirLike?.comment ? <TheirLike like={theirLike} person={p} /> : null}
               {error ? <View style={{ paddingHorizontal: space.lg }}><Banner message={error} /></View> : null}
               {actions}
             </View>
           ) : undefined
         }
         onClose={() => router.back()}
+        onMore={member || from === 'circle' ? more : undefined}
       >
         {error && !actions ? <Banner message={error} /> : null}
         {p.bio ? (
@@ -94,6 +146,26 @@ export default function Person() {
             </Text>
           </Detail>
         ) : null}
+        {p.prompts.map((q) => (
+          <View key={q.prompt} style={{ padding: space.lg, gap: 6, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface }}>
+            <Text variant="footnote" weight="800" color="secondaryLabel" style={{ paddingRight: canLike ? 44 : 0 }}>
+              {PROFILE_PROMPTS[q.prompt]}
+            </Text>
+            <Text weight="700" style={{ fontSize: 22, lineHeight: 28, paddingRight: canLike ? 44 : 0 }}>
+              {q.answer}
+            </Text>
+            {canLike ? (
+              <Pressable
+                onPress={() => likePrompt({ kind: 'PROMPT', prompt: q.prompt })}
+                accessibilityRole="button"
+                accessibilityLabel={`Like ${p.firstName}’s answer`}
+                style={({ pressed }) => ({ position: 'absolute', right: space.md, bottom: space.md, width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tintedFill, transform: [{ scale: pressed ? 0.9 : 1 }] })}
+              >
+                <Icon name="heartOutline" size={18} color={c.tint} />
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
         {p.intention ? (
           <Detail title="Looking for">
             <Chips items={[p.intention]} tint />
@@ -104,16 +176,29 @@ export default function Person() {
             <Chips items={p.interests} />
           </Detail>
         ) : null}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.lg, backgroundColor: c.tintedFill }}>
-          <Icon name="shield" size={16} color={c.tint} />
-          <Text variant="subheadline" weight="600" style={{ flex: 1 }}>
-            {p.vouch}
-          </Text>
-        </View>
+        {p.vouch?.trim() ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.lg, backgroundColor: c.surface }}>
+            <Icon name="shield" size={16} color={c.tint} />
+            <Text variant="subheadline" weight="600" style={{ flex: 1 }}>
+              {p.vouch}
+            </Text>
+          </View>
+        ) : null}
         <Text variant="footnote" color="tertiaryLabel">
           Photos are private to this circle. Please don&apos;t screenshot or share them.
         </Text>
       </ImmersiveProfile>
+
+      <LikeSheet
+        person={p}
+        target={likeTarget}
+        busy={busy}
+        onClose={() => setLikeTarget(null)}
+        onSend={(liked, comment) => {
+          setLikeTarget(null);
+          void discover('INTERESTED', { liked, comment });
+        }}
+      />
 
       <MatchSheet
         match={match}
@@ -127,9 +212,37 @@ export default function Person() {
   );
 }
 
-function Pill({ label }: { label: string }) {
+/** What they liked of yours, and what they said (ADR 0046). */
+function TheirLike({ like, person }: { like: NonNullable<ReturnType<typeof likeById>>; person: PersonCard }) {
+  const c = useColors();
+  const t = like.liked?.target;
   return (
-    <View style={{ height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', backgroundColor: 'rgba(18,18,22,0.5)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.3)' }}>
+    <View style={{ marginHorizontal: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface }}>
+      {t?.kind === 'PHOTO' ? (
+        <PersonPhoto own position={t.position} style={{ width: 44, height: 56, borderRadius: 10 }} />
+      ) : (
+        <View style={{ width: 28, alignItems: 'center' }}>
+          <Icon name="heart" size={20} color={c.label} weight="regular" />
+        </View>
+      )}
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="footnote" weight="700" color="secondaryLabel" numberOfLines={2}>
+          {t?.kind === 'PHOTO' ? `${person.firstName} liked your photo` : t?.kind === 'PROMPT' ? `Liked “${like.liked?.answer}”` : `${person.firstName} said`}
+        </Text>
+        {like.comment ? (
+          <Text variant="body" weight="600" numberOfLines={3}>
+            {like.comment}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function Pill({ label, icon }: { label: string; icon?: IconName }) {
+  return (
+    <View style={{ height: 30, paddingHorizontal: 12, borderRadius: 15, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(18,18,22,0.5)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.3)' }}>
+      {icon ? <Icon name={icon} size={12} color="#FFFFFF" /> : null}
       <Text variant="footnote" weight="700" style={{ color: '#FFFFFF' }}>
         {label}
       </Text>

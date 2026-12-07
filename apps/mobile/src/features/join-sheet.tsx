@@ -137,12 +137,12 @@ function Sheet({ circleId, circleName, owner, onClose, onSent }: { circleId: str
           accessibilityLabel="Send request"
           style={({ pressed }) => ({ opacity: single ? 1 : 0.45, borderRadius: 28, shadowColor: c.tint, shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6, transform: [{ scale: pressed ? 0.97 : 1 }] })}
         >
-          <LinearGradient colors={['#FF7A59', c.tint, '#D9365E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ height: 56, borderRadius: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <View style={{ height: 56, borderRadius: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: c.tint }}>
             <Text variant="headline" weight="800" style={{ color: '#FFFFFF' }}>
               {busy ? 'Sending…' : 'Send request'}
             </Text>
             {busy ? null : <Icon name="arrowRight" size={14} color="#FFFFFF" />}
-          </LinearGradient>
+          </View>
         </Pressable>
       </View>
     </KeyboardAvoidingView>

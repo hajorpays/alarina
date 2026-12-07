@@ -23,7 +23,7 @@ describe('SMS switched off (ADR 0024)', () => {
 
   it('tells the app that only email is available', async () => {
     const res = await ctx.http().get('/api/v1/auth/channels').set(H).expect(200);
-    expect(res.body).toEqual({ email: true, sms: false, google: true });
+    expect(res.body).toEqual({ email: true, sms: false, google: true, apple: true });
   });
 
   it('refuses phone sign-in codes and sends nothing', async () => {

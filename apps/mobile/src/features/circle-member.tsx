@@ -1,16 +1,13 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
-import { VOUCH_LABELS, type DiscoverView, type MembershipView, type PersonCard } from '@alarina/shared';
-import { api } from '@/lib/api';
-import { rememberPeople } from '@/lib/people';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { VOUCH_LABELS, type MembershipView } from '@alarina/shared';
 import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
 import { Toggle } from '@/ui/toggle';
+import { CirclePeople } from './circle-people';
 
 type Field = 'showInCircle' | 'showToVisitors' | 'spotlightOptIn';
 
@@ -25,6 +22,7 @@ export function MemberHome({
   onBrowse,
   onToggle,
   onMessageOwner,
+  onError,
 }: {
   circleId: string;
   owner: string;
@@ -33,6 +31,7 @@ export function MemberHome({
   onToggle: (field: Field, value: boolean) => void;
   /** Present when you and the coordinator are friends, so you can message them. */
   onMessageOwner?: () => void;
+  onError: (message: string) => void;
 }) {
   const bring = () => router.push({ pathname: '/circle/bring', params: { circleId } });
   const first = owner.split(' ')[0];
@@ -47,7 +46,7 @@ export function MemberHome({
         {onMessageOwner ? <Action icon="messages" label={`Message ${first}`} onPress={onMessageOwner} /> : null}
       </View>
 
-      {m.browse || m.pass ? <NewForYou circleId={circleId} onBrowse={onBrowse} /> : null}
+      {m.browse || m.pass ? <CirclePeople circleId={circleId} onBrowse={onBrowse} onError={onError} /> : null}
 
       <Privacy m={m} owner={first} onToggle={onToggle} />
     </View>
@@ -123,70 +122,6 @@ function Action({ icon, label, primary, onPress }: { icon: IconName; label: stri
   );
 }
 
-/** The people here you haven't seen yet, the same ones Discover would show you. */
-function NewForYou({ circleId, onBrowse }: { circleId: string; onBrowse: () => void }) {
-  const c = useColors();
-  const reduce = useReducedMotion();
-  const [cards, setCards] = useState<PersonCard[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    api<DiscoverView>(`/discover?circle=${circleId}`)
-      .then((v) => {
-        if (!live) return;
-        const list = v.cards.filter((p) => p.circleId === circleId);
-        rememberPeople(list);
-        setCards(list);
-      })
-      .catch(() => live && setCards([]));
-    return () => {
-      live = false;
-    };
-  }, [circleId]);
-  if (!cards) return null;
-
-  return (
-    <View style={{ gap: space.md }}>
-      <Head title={cards.length ? `${cards.length} new for you` : 'All caught up'} action={cards.length ? { label: 'See all', onPress: onBrowse } : undefined} />
-      {cards.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingRight: space.lg }} style={{ marginHorizontal: -space.lg }} contentInset={{ left: space.lg }} contentOffset={{ x: -space.lg, y: 0 }}>
-          <View style={{ width: space.lg }} />
-          {cards.slice(0, 10).map((p, i) => (
-            <Animated.View key={p.userId} entering={reduce ? undefined : FadeInDown.delay(i * 50).duration(360)}>
-              <Pressable
-                onPress={() => {
-                  haptic.tap();
-                  router.push({ pathname: '/person/[id]', params: { id: p.userId, from: 'discover' } });
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`${p.firstName}${p.age ? `, ${p.age}` : ''}. See profile`}
-                style={({ pressed }) => ({ width: 132, height: 176, borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.fill, transform: [{ scale: pressed ? 0.96 : 1 }] })}
-              >
-                <PersonPhoto userId={p.userId} position={p.photos[0] ?? 0} style={StyleSheet.absoluteFill} />
-                <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 10, backgroundColor: 'rgba(0,0,0,0.42)' }}>
-                  <Text variant="subheadline" weight="800" numberOfLines={1} style={{ color: '#FFFFFF' }}>
-                    {p.firstName}
-                    {p.age ? `, ${p.age}` : ''}
-                  </Text>
-                </View>
-                {p.newcomer ? (
-                  <View style={{ position: 'absolute', top: 8, left: 8, paddingHorizontal: 8, height: 22, borderRadius: 11, justifyContent: 'center', backgroundColor: '#FFFFFF' }}>
-                    <Text variant="caption2" weight="800" style={{ color: '#0A0A0D' }}>
-                      NEW
-                    </Text>
-                  </View>
-                ) : null}
-              </Pressable>
-            </Animated.View>
-          ))}
-        </ScrollView>
-      ) : (
-        <Text variant="subheadline" color="secondaryLabel" style={{ marginTop: -space.xs }}>
-          You&apos;ve seen everyone here. New people show up as friends bring them in.
-        </Text>
-      )}
-    </View>
-  );
-}
 
 /** How you appear in this circle: one clear state up top, then the finer switches. */
 function Privacy({ m, owner, onToggle }: { m: MembershipView; owner: string; onToggle: (field: Field, value: boolean) => void }) {
@@ -209,7 +144,7 @@ function Privacy({ m, owner, onToggle }: { m: MembershipView; owner: string; onT
           <Toggle value={shown} onValueChange={(v) => onToggle('showInCircle', v)} trackColor={{ true: c.label }} thumbColor="#FFFFFF" {...({ activeThumbColor: "#FFFFFF" } as object)} accessibilityLabel="Show me in this circle" />
         </View>
         <Line />
-        <Row icon="ticket" title="Show me to visitors" body="Outsiders on a 24-hour pass." value={m.showToVisitors} disabled={!shown} onChange={(v) => onToggle('showToVisitors', v)} />
+        <Row icon="ticket" title="Show me to pass holders" body="People browsing here on a pass." value={m.showToVisitors} disabled={!shown} onChange={(v) => onToggle('showToVisitors', v)} />
         <Line />
         <Row icon="sparkles" title="Open to Spotlights" body={`${owner} can suggest you. You decide first.`} value={m.spotlightOptIn} onChange={(v) => onToggle('spotlightOptIn', v)} />
       </View>

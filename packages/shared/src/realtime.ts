@@ -25,6 +25,8 @@ export interface PresenceSignal extends ConversationSignal {
 export interface ServerToClientEvents {
   /** A new message in this conversation: fetch it. */
   'message:new': (e: ConversationSignal) => void;
+  /** Messages here changed (deleted, reacted to, opened, disappeared): fetch them (ADR 0052). */
+  'messages:changed': (e: ConversationSignal) => void;
   /** Something about this conversation changed (ended, unavailable, opened): fetch it. */
   'conversation:changed': (e: ConversationSignal) => void;
   /** The other person has read your messages up to now (blue ticks). */

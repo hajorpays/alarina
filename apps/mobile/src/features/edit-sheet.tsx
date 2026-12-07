@@ -1,4 +1,3 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -99,11 +98,11 @@ function Sheet({ config, onClose }: { config: EditSheetConfig; onClose: () => vo
           accessibilityRole="button"
           style={({ pressed }) => ({ borderRadius: 26, opacity: ok ? 1 : 0.45, transform: [{ scale: pressed ? 0.97 : 1 }] })}
         >
-          <LinearGradient colors={['#FF7A59', c.tint]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint }}>
             <Text variant="headline" weight="800" style={{ color: '#FFFFFF' }}>
               {busy ? 'Saving…' : 'Save'}
             </Text>
-          </LinearGradient>
+          </View>
         </Pressable>
       </View>
     </KeyboardAvoidingView>

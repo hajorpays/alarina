@@ -1,7 +1,8 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import type { Conversation, ConversationCloseReason, Prisma } from '@prisma/client';
+import type { Conversation, ConversationCloseReason, MessageKind, Prisma } from '@prisma/client';
 import {
   CONVERSATION_STATE_MESSAGES,
+  DELETE_FOR_EVERYONE_HOURS,
   MAX_MESSAGE_LENGTH,
   pairKey,
   type CheckInState,
@@ -31,6 +32,22 @@ const WITH_PEOPLE = {
 } as const;
 type WithPeople = Prisma.ConversationGetPayload<{ include: typeof WITH_PEOPLE }>;
 const DAY = 86_400_000;
+
+/** What a message view needs: media (never the bytes), the viewer's star, reactions, opens, the reply. */
+export const MESSAGE_PARTS = (userId: string) =>
+  ({
+    media: { select: { mime: true, width: true, height: true, durationMs: true, purgedAt: true } },
+    opens: { select: { userId: true, closedAt: true } },
+    stars: { where: { userId }, select: { userId: true } },
+    reactions: { select: { userId: true, emoji: true } },
+    replyTo: { select: { id: true, senderId: true, kind: true, bodyEncrypted: true, deletedAt: true, expiresAt: true } },
+  }) satisfies Prisma.MessageInclude;
+export type MessageWithParts = Prisma.MessageGetPayload<{ include: ReturnType<typeof MESSAGE_PARTS> }>;
+
+/** Kinds a person sends (as opposed to chat events), and so can delete. */
+export const SENDABLE: MessageKind[] = ['TEXT', 'PHOTO', 'VIDEO', 'VOICE'];
+/** At most this many media items are copied into one report. */
+const MEDIA_EVIDENCE = 10;
 
 const notFound = () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', "We couldn't find that.");
 
@@ -147,6 +164,93 @@ export class ConversationsService {
     return { conversationId: id };
   }
 
+  // ─── Circle chats (ADR 0053) ──────────────────────────────────────────────
+
+  /**
+   * The chat between two members of a circle, opened the first time either taps "Message". The
+   * caller (CirclesService) has already checked that both are shown in `circleId`, that neither has
+   * blocked the other and that no hidden rule keeps them apart. One chat per pair, whatever the
+   * circle; an ended one picks up again, a blocked one never does.
+   */
+  async openCircleChat(tx: Db, circleId: string, userId: string, otherId: string): Promise<string> {
+    const key = pairKey(userId, otherId);
+    await lockKey(tx, `circle-chat:${key}`);
+    const existing = await tx.conversation.findUnique({ where: { circleKey: key } });
+    if (existing) {
+      if (existing.status === 'CLOSED' && existing.closeReason && HIDDEN.includes(existing.closeReason)) throw notFound();
+      if (existing.status === 'CLOSED' || existing.circleId !== circleId) {
+        await tx.conversation.update({ where: { id: existing.id }, data: { status: 'OPEN', closeReason: null, closedAt: null, circleId } });
+      }
+      return existing.id;
+    }
+    const created = await tx.conversation.create({
+      data: { kind: 'CIRCLE', circleKey: key, circleId, members: { create: [{ userId }, { userId: otherId }] } },
+    });
+    return created.id;
+  }
+
+  /** Whether two people are both shown in this circle right now (a circle chat stays open only while they are). */
+  async bothShown(db: Db, circleId: string | null, a: string, b: string): Promise<boolean> {
+    if (!circleId) return false;
+    const n = await db.circleMember.count({
+      where: { circleId, userId: { in: [a, b] }, status: 'ACTIVE', showInCircle: true, circle: { membersBrowse: true } },
+    });
+    return n === 2;
+  }
+
+  /**
+   * Someone left a circle, was removed or stopped being shown: each of their chats that started there
+   * moves to another circle the pair still share, or ends (it reopens if they share one again).
+   */
+  async settleCircleChats(tx: Db, circleId: string, userId: string) {
+    const chats = await tx.conversation.findMany({
+      where: { kind: 'CIRCLE', circleId, status: 'OPEN', members: { some: { userId } } },
+      include: { members: { select: { userId: true } } },
+    });
+    for (const c of chats) {
+      const other = c.members.find((m) => m.userId !== userId)?.userId;
+      const shared = other
+        ? await tx.circleMember.findFirst({
+            where: {
+              userId,
+              status: 'ACTIVE',
+              showInCircle: true,
+              circle: { membersBrowse: true, members: { some: { userId: other, status: 'ACTIVE', showInCircle: true } } },
+            },
+            select: { circleId: true },
+          })
+        : null;
+      await tx.conversation.update({
+        where: { id: c.id },
+        data: shared ? { circleId: shared.circleId } : { status: 'CLOSED', closeReason: 'ENDED', closedAt: new Date() },
+      });
+    }
+  }
+
+  /**
+   * Block someone you know through Alárinà (ADR 0053): a friend, a fellow member, or someone you
+   * chat with. No longer friends; every chat the two of you share (including check-ins about you)
+   * is hidden for both, never to reopen. Introductions are closed by IntroductionsService.
+   */
+  async blockPerson(tx: Db, userId: string, otherId: string) {
+    await tx.block.upsert({
+      where: { blockerId_blockedId: { blockerId: userId, blockedId: otherId } },
+      update: {},
+      create: { blockerId: userId, blockedId: otherId },
+    });
+    const [lowId, highId] = pairKey(userId, otherId).split(':') as [string, string];
+    await tx.friendship.deleteMany({ where: { lowId, highId } });
+    const now = new Date();
+    await tx.conversation.updateMany({
+      where: { kind: { in: ['FRIEND', 'CIRCLE', 'MATCH'] }, AND: [{ members: { some: { userId } } }, { members: { some: { userId: otherId } } }] },
+      data: { status: 'CLOSED', closeReason: 'BLOCKED', closedAt: now },
+    });
+    await tx.conversation.updateMany({
+      where: { kind: 'CHECK_IN', status: 'OPEN', checkInProposal: { pairKey: pairKey(userId, otherId) } },
+      data: { status: 'CLOSED', closeReason: 'BLOCKED', closedAt: now },
+    });
+  }
+
   /** Stopping being friends ends your chat (it reopens if you become friends again). */
   async endFriendChat(tx: Db, a: string, b: string) {
     await tx.conversation.updateMany({
@@ -160,18 +264,8 @@ export class ConversationsService {
     await this.prisma.$transaction(async (tx) => {
       await lockKey(tx, `conversation:${conversationId}`);
       const { c, other } = await this.membership(tx, userId, conversationId);
-      if (c.kind !== 'FRIEND') throw notFound();
-      await tx.block.upsert({
-        where: { blockerId_blockedId: { blockerId: userId, blockedId: other.userId } },
-        update: {},
-        create: { blockerId: userId, blockedId: other.userId },
-      });
-      const [lowId, highId] = pairKey(userId, other.userId).split(':') as [string, string];
-      await tx.friendship.deleteMany({ where: { lowId, highId } });
-      await tx.conversation.update({
-        where: { id: c.id },
-        data: { status: 'CLOSED', closeReason: 'BLOCKED', closedAt: c.closedAt ?? new Date() },
-      });
+      if (c.kind !== 'FRIEND' && c.kind !== 'CIRCLE') throw notFound();
+      await this.blockPerson(tx, userId, other.userId);
       await this.audit.record(
         { actorType: 'USER', actorUserId: userId, action: 'block.created', targetType: 'conversation', targetId: c.id, requestId },
         tx,
@@ -189,7 +283,7 @@ export class ConversationsService {
 
   // ─── Reading ──────────────────────────────────────────────────────────────
 
-  private async membership(db: Db, userId: string, id: string) {
+  async membership(db: Db, userId: string, id: string) {
     const c = await db.conversation.findFirst({
       where: { id, members: { some: { userId } } },
       include: WITH_PEOPLE,
@@ -212,7 +306,7 @@ export class ConversationsService {
   }
 
   /** First names for a check-in: the matchmaker, the two matched people, whoever's in it. */
-  private checkInNames(c: WithPeople): Map<string, string> {
+  checkInNames(c: WithPeople): Map<string, string> {
     const names = new Map<string, string>();
     for (const p of c.checkInProposal?.parties ?? []) if (p.userId) names.set(p.userId, firstName(p.user?.preferredName));
     for (const m of c.members) if (m.user.status !== 'DELETED') names.set(m.userId, firstName(m.user.preferredName));
@@ -236,6 +330,8 @@ export class ConversationsService {
       kind: 'CHECK_IN',
       introductionId: null,
       friendId: null,
+      memberId: null,
+      circleId: null,
       // The matchmaker sees the pair; each of the pair sees who asked.
       name: state === 'UNAVAILABLE' ? null : mine ? pair.join(' & ') : (asker ? (names.get(asker) ?? FALLBACK_FIRST) : FALLBACK_FIRST),
       state,
@@ -251,6 +347,22 @@ export class ConversationsService {
       lastMessageAt: state === 'UNAVAILABLE' ? null : (c.lastMessageAt?.toISOString() ?? null),
       lastMessage: null,
       checkIn,
+      archived: false,
+      favourite: false,
+      disappearSeconds: c.disappearSeconds ?? 0,
+    };
+  }
+
+  /**
+   * What one member can see of a conversation's messages (ADR 0052): not hidden by them ("delete
+   * for me"), not from before they cleared the chat, and not past a disappearing timer.
+   */
+  visibleTo(userId: string, conversationId: string, clearedAt: Date | null, now = new Date()): Prisma.MessageWhereInput {
+    return {
+      conversationId,
+      ...(clearedAt ? { createdAt: { gt: clearedAt } } : {}),
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      hides: { none: { userId } },
     };
   }
 
@@ -263,29 +375,37 @@ export class ConversationsService {
     const out: ConversationSummary[] = [];
     for (const c of rows) {
       const me = c.members.find((m) => m.userId === userId)!;
+      // "Delete chat": gone from your list until someone writes again.
+      if (me.clearedAt && (!c.lastMessageAt || c.lastMessageAt <= me.clearedAt)) continue;
       const other = c.members.find((m) => m.userId !== userId)!;
       const state = conversationState(c);
+      const visible = this.visibleTo(userId, c.id, me.clearedAt);
       const unread =
         state === 'UNAVAILABLE'
           ? 0
           : await this.prisma.message.count({
               where: {
-                conversationId: c.id,
+                ...visible,
                 senderId: { not: userId },
-                ...(me.lastReadAt ? { createdAt: { gt: me.lastReadAt } } : {}),
+                ...(me.lastReadAt && (!me.clearedAt || me.lastReadAt > me.clearedAt) ? { createdAt: { gt: me.lastReadAt } } : {}),
               },
             });
       const last =
-        state === 'UNAVAILABLE'
-          ? null
-          : await this.prisma.message.findFirst({ where: { conversationId: c.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
+        state === 'UNAVAILABLE' ? null : await this.prisma.message.findFirst({ where: visible, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
       const group = c.kind === 'CHECK_IN';
+      const names = group ? this.checkInNames(c) : null;
       out.push({
         ...(group ? await this.checkInSummary(c, userId, unread) : this.summary(c, other, state, unread)),
+        archived: me.archived,
+        favourite: me.favourite,
+        disappearSeconds: c.disappearSeconds ?? 0,
         lastMessage: last
           ? {
-              text: this.crypto.decrypt(last.bodyEncrypted),
+              text: last.deletedAt || last.kind !== 'TEXT' ? (last.kind === 'TIMER' ? this.crypto.decrypt(last.bodyEncrypted) : '') : this.crypto.decrypt(last.bodyEncrypted),
+              kind: last.kind,
+              deleted: !!last.deletedAt,
               mine: last.senderId === userId,
+              senderName: names && last.senderId !== userId ? (names.get(last.senderId) ?? FALLBACK_FIRST) : null,
               read: !group && last.senderId === userId && !!other.lastReadAt && other.lastReadAt >= last.createdAt,
             }
           : null,
@@ -301,11 +421,14 @@ export class ConversationsService {
     unread: number,
   ): ConversationSummary {
     const friend = c.kind === 'FRIEND';
+    const circle = c.kind === 'CIRCLE';
     return {
       id: c.id,
       kind: c.kind,
-      introductionId: friend ? null : c.proposalId,
+      introductionId: friend || circle ? null : c.proposalId,
       friendId: friend && state !== 'UNAVAILABLE' ? other.userId : null,
+      memberId: circle && state !== 'UNAVAILABLE' ? other.userId : null,
+      circleId: circle && state !== 'UNAVAILABLE' ? c.circleId : null,
       name: state === 'UNAVAILABLE' || other.user.status === 'DELETED' ? null : other.user.preferredName,
       state,
       stateMessage: state === 'OPEN' ? null : CONVERSATION_STATE_MESSAGES[state],
@@ -313,6 +436,9 @@ export class ConversationsService {
       lastMessageAt: state === 'UNAVAILABLE' ? null : (c.lastMessageAt?.toISOString() ?? null),
       lastMessage: null,
       checkIn: null,
+      archived: false,
+      favourite: false,
+      disappearSeconds: c.disappearSeconds ?? 0,
     };
   }
 
@@ -321,13 +447,20 @@ export class ConversationsService {
     const { c, me, other } = await this.membership(this.prisma, userId, id);
     const state = conversationState(c);
     const consented = await this.consent.isActive(this.prisma, userId, 'MESSAGING');
+    const needsVerification = await this.needsVerification(this.prisma, userId, c.kind);
     const group = c.kind === 'CHECK_IN';
-    const base = group ? await this.checkInSummary(c, userId, 0) : this.summary(c, other, state, 0);
+    const base = {
+      ...(group ? await this.checkInSummary(c, userId, 0) : this.summary(c, other, state, 0)),
+      archived: me.archived,
+      favourite: me.favourite,
+      disappearSeconds: c.disappearSeconds ?? 0,
+    };
     const names = group ? this.checkInNames(c) : null;
     if (state === 'UNAVAILABLE') {
       return {
         ...base,
         messagingConsented: consented,
+        needsVerification,
         canSend: false,
         messages: [],
         olderCursor: null,
@@ -341,10 +474,12 @@ export class ConversationsService {
       if (!anchor) throw notFound();
       cursor = anchor.createdAt;
     }
+    const visible = this.visibleTo(userId, c.id, me.clearedAt);
     const rows = await this.prisma.message.findMany({
-      where: { conversationId: c.id, ...(cursor ? { createdAt: { lt: cursor } } : {}) },
+      where: { AND: [visible, ...(cursor ? [{ createdAt: { lt: cursor } }] : [])] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: PAGE + 1,
+      include: MESSAGE_PARTS(userId),
     });
     const page = rows.slice(0, PAGE).reverse();
     if (!before) {
@@ -358,33 +493,78 @@ export class ConversationsService {
     return {
       ...base,
       messagingConsented: consented,
+      needsVerification,
       // A check-in opens for messages once one of the pair says yes.
-      canSend: state === 'OPEN' && consented && !base.checkIn?.waiting,
-      messages: page.map((m) =>
-        names
-          ? { ...this.toView(m, userId), senderName: m.senderId === userId ? null : (names.get(m.senderId) ?? FALLBACK_FIRST) }
-          : this.toView(m, userId, other.lastReadAt),
-      ),
+      canSend: state === 'OPEN' && consented && !needsVerification && !base.checkIn?.waiting,
+      messages: page.map((m) => this.toView(m, userId, group ? null : other.lastReadAt, names)),
       olderCursor: rows.length > PAGE ? page[0]!.id : null,
     };
   }
 
-  private toView(
-    m: { id: string; senderId: string; bodyEncrypted: string; createdAt: Date },
-    userId: string,
-    theirLastRead: Date | null = null,
-  ): MessageView {
+  /** One message as its viewer sees it. `names` is set for check-ins (several people). */
+  toView(m: MessageWithParts, userId: string, theirLastRead: Date | null = null, names: Map<string, string> | null = null, now = new Date()): MessageView {
     const mine = m.senderId === userId;
+    const deleted = !!m.deletedAt;
+    const gone = (r: { expiresAt: Date | null; deletedAt: Date | null }) => !!r.deletedAt || (!!r.expiresAt && r.expiresAt <= now);
+    const reactions = new Map<string, { count: number; mine: boolean }>();
+    for (const r of m.reactions) {
+      const e = reactions.get(r.emoji) ?? { count: 0, mine: false };
+      reactions.set(r.emoji, { count: e.count + 1, mine: e.mine || r.userId === userId });
+    }
+    let media: MessageView['media'] = null;
+    if (m.media) {
+      const opened = m.opens.some((o) => (mine ? o.userId !== userId : o.userId === userId));
+      media = {
+        mime: m.media.mime,
+        width: m.media.width,
+        height: m.media.height,
+        durationMs: m.media.durationMs,
+        viewOnce: m.viewOnce,
+        state: deleted || m.media.purgedAt ? 'GONE' : !m.viewOnce ? 'READY' : opened ? 'OPENED' : mine ? 'SENT' : 'READY',
+      };
+    }
+    const r = m.replyTo;
     return {
       id: m.id,
       mine,
-      text: this.crypto.decrypt(m.bodyEncrypted),
+      kind: m.kind,
+      text: deleted || (m.kind !== 'TEXT' && m.kind !== 'TIMER') ? '' : this.crypto.decrypt(m.bodyEncrypted),
       sentAt: m.createdAt.toISOString(),
       read: mine && !!theirLastRead && theirLastRead >= m.createdAt,
+      ...(names ? { senderName: mine ? null : (names.get(m.senderId) ?? FALLBACK_FIRST) } : {}),
+      deleted,
+      replyTo: r
+        ? {
+            id: r.id,
+            mine: r.senderId === userId,
+            senderName: names && r.senderId !== userId ? (names.get(r.senderId) ?? FALLBACK_FIRST) : null,
+            kind: r.kind,
+            text: gone(r) || r.kind !== 'TEXT' ? null : this.crypto.decrypt(r.bodyEncrypted),
+            deleted: gone(r),
+          }
+        : null,
+      media,
+      starred: m.stars.length > 0,
+      reactions: [...reactions].map(([emoji, v]) => ({ emoji, ...v })),
+      expiresAt: m.expiresAt?.toISOString() ?? null,
+      canDeleteForEveryone:
+        mine && !deleted && SENDABLE.includes(m.kind) && now.getTime() - m.createdAt.getTime() < DELETE_FOR_EVERYONE_HOURS * 3_600_000,
     };
   }
 
   // ─── Writing ──────────────────────────────────────────────────────────────
+
+  /**
+   * ADR 0046, widened by 0053: every chat (match, friend, circle, check-in) needs a verified,
+   * unexpired ID before you can send. Reading still works.
+   */
+  private async needsVerification(db: Db, userId: string, _kind: string): Promise<boolean> {
+    if (!this.config.verification.forMessaging) return false;
+    const ok = await db.verificationRecord.count({
+      where: { userId, status: 'VERIFIED', expiresAt: { gt: new Date() } },
+    });
+    return ok === 0;
+  }
 
   /** The separate, one-time MESSAGING consent (CLAUDE.md §6.3 — not bundled with introductions). */
   async agree(userId: string, id: string, requestId?: string): Promise<ConversationView> {
@@ -395,7 +575,94 @@ export class ConversationsService {
     return this.view(userId, id);
   }
 
-  async send(userId: string, id: string, raw: string): Promise<MessageView> {
+  /**
+   * Everything that must hold before anyone sends anything here (text, media, voice), inside the
+   * caller's transaction with the conversation locked. Returns who else should hear about it.
+   */
+  async sendGuard(tx: Db, userId: string, id: string) {
+    const { c, other } = await this.membership(tx, userId, id);
+    const group = c.kind === 'CHECK_IN';
+    const others = c.members.filter((m) => m.userId !== userId);
+    const closed = group
+      ? conversationState(c) !== 'OPEN' || !!c.expiresAt || !others.length
+      : c.status !== 'OPEN' || other.user.status !== 'ACTIVE';
+    // A circle chat is open only while both are still shown in a circle they share.
+    if (!closed && c.kind === 'CIRCLE' && !(await this.bothShown(tx, c.circleId, userId, other.userId))) {
+      await this.settleCircleChats(tx, c.circleId ?? '', userId);
+      const again = await tx.conversation.findUnique({ where: { id: c.id } });
+      if (again?.status !== 'OPEN') {
+        throw new AppError(HttpStatus.CONFLICT, 'CONVERSATION_CLOSED', CONVERSATION_STATE_MESSAGES.ENDED);
+      }
+    }
+    if (closed) {
+      throw new AppError(
+        HttpStatus.CONFLICT,
+        'CONVERSATION_CLOSED',
+        CONVERSATION_STATE_MESSAGES[conversationState(c) === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'ENDED'],
+      );
+    }
+    if (!(await this.consent.isActive(tx, userId, 'MESSAGING'))) {
+      throw new AppError(HttpStatus.CONFLICT, 'CONSENT_REQUIRED', 'Please agree to how messages work before sending.');
+    }
+    if (await this.needsVerification(tx, userId, c.kind)) {
+      throw new AppError(
+        HttpStatus.FORBIDDEN,
+        'VERIFICATION_REQUIRED',
+        'Verify your ID to start chatting. Everyone you chat with here has done the same.',
+      );
+    }
+    const today = await tx.message.count({
+      where: { conversationId: c.id, senderId: userId, createdAt: { gt: new Date(Date.now() - DAY) } },
+    });
+    if (today >= this.config.safety.messagesPerConversationPerDay) {
+      throw new AppError(HttpStatus.TOO_MANY_REQUESTS, 'MESSAGE_LIMIT', "You've sent a lot of messages today. Please try again tomorrow.");
+    }
+    const to = others.filter((o) => o.user.status === 'ACTIVE').map((o) => o.userId);
+    return { c, to };
+  }
+
+  /** A reply must answer a message you can see in the same chat. */
+  async replyTarget(tx: Db, userId: string, conversationId: string, clearedAt: Date | null, replyToId?: string | null): Promise<string | null> {
+    if (!replyToId) return null;
+    const target = await tx.message.findFirst({
+      where: { id: replyToId, deletedAt: null, ...this.visibleTo(userId, conversationId, clearedAt) },
+      select: { id: true },
+    });
+    if (!target) throw notFound();
+    return target.id;
+  }
+
+  /**
+   * Writes a message (any kind) and does the bookkeeping every message needs: the chat's last
+   * activity, the sender's read marker, the disappearing timer and a discreet notification.
+   */
+  async write(
+    tx: Db,
+    c: Conversation,
+    userId: string,
+    to: string[],
+    data: { kind: MessageKind; text?: string; replyToId?: string | null; viewOnce?: boolean; notify?: boolean },
+  ) {
+    const now = new Date();
+    const m = await tx.message.create({
+      data: {
+        conversationId: c.id,
+        senderId: userId,
+        kind: data.kind,
+        bodyEncrypted: this.crypto.encrypt(data.text ?? ''),
+        replyToId: data.replyToId ?? null,
+        viewOnce: !!data.viewOnce,
+        expiresAt: c.disappearSeconds ? new Date(now.getTime() + c.disappearSeconds * 1000) : null,
+      },
+      include: MESSAGE_PARTS(userId),
+    });
+    await tx.conversation.update({ where: { id: c.id }, data: { lastMessageAt: now } });
+    await tx.conversationMember.updateMany({ where: { conversationId: c.id, userId }, data: { lastReadAt: now } });
+    if (data.notify !== false) await this.notifications.record(tx, to, 'NEW_MESSAGE', c.id);
+    return m;
+  }
+
+  async send(userId: string, id: string, raw: string, replyToId?: string | null): Promise<MessageView> {
     const text = cleanMessage(raw);
     if (!text || text.length > MAX_MESSAGE_LENGTH) {
       throw new AppError(
@@ -406,53 +673,10 @@ export class ConversationsService {
     }
     const message = await this.prisma.$transaction(async (tx) => {
       await lockKey(tx, `conversation:${id}`);
-      const { c, other } = await this.membership(tx, userId, id);
-      const group = c.kind === 'CHECK_IN';
-      const others = c.members.filter((m) => m.userId !== userId);
-      const closed = group
-        ? conversationState(c) !== 'OPEN' || !!c.expiresAt || !others.length
-        : c.status !== 'OPEN' || other.user.status !== 'ACTIVE';
-      if (closed) {
-        throw new AppError(
-          HttpStatus.CONFLICT,
-          'CONVERSATION_CLOSED',
-          CONVERSATION_STATE_MESSAGES[
-            conversationState(c) === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'ENDED'
-          ],
-        );
-      }
-      if (!(await this.consent.isActive(tx, userId, 'MESSAGING'))) {
-        throw new AppError(
-          HttpStatus.CONFLICT,
-          'CONSENT_REQUIRED',
-          'Please agree to how messages work before sending.',
-        );
-      }
-      const today = await tx.message.count({
-        where: {
-          conversationId: c.id,
-          senderId: userId,
-          createdAt: { gt: new Date(Date.now() - DAY) },
-        },
-      });
-      if (today >= this.config.safety.messagesPerConversationPerDay) {
-        throw new AppError(
-          HttpStatus.TOO_MANY_REQUESTS,
-          'MESSAGE_LIMIT',
-          "You've sent a lot of messages today. Please try again tomorrow.",
-        );
-      }
-      const now = new Date();
-      const m = await tx.message.create({
-        data: { conversationId: c.id, senderId: userId, bodyEncrypted: this.crypto.encrypt(text) },
-      });
-      await tx.conversation.update({ where: { id: c.id }, data: { lastMessageAt: now } });
-      await tx.conversationMember.updateMany({
-        where: { conversationId: c.id, userId },
-        data: { lastReadAt: now },
-      });
-      const to = others.filter((o) => o.user.status === 'ACTIVE').map((o) => o.userId);
-      await this.notifications.record(tx, to, 'NEW_MESSAGE', c.id);
+      const { c, to } = await this.sendGuard(tx, userId, id);
+      const me = c.members.find((x) => x.userId === userId)!;
+      const reply = await this.replyTarget(tx, userId, c.id, me.clearedAt, replyToId);
+      const m = await this.write(tx, c, userId, to, { kind: 'TEXT', text, replyToId: reply });
       return { m, members: [userId, ...to] };
     });
     this.realtime.messageSent(id, message.members);
@@ -463,14 +687,51 @@ export class ConversationsService {
   /** Recent messages for a report, copied at report time (ADR 0010: kept 12 months). */
   async evidenceFor(db: Db, conversationId: string, reporterId: string, limit = 100) {
     const rows = await db.message.findMany({
-      where: { conversationId },
+      where: { conversationId, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
       orderBy: { createdAt: 'desc' },
       take: limit,
     });
     return rows.reverse().map((m) => ({
       from: m.senderId === reporterId ? ('REPORTER' as const) : ('REPORTED' as const),
-      text: this.crypto.decrypt(m.bodyEncrypted),
+      text:
+        m.deletedAt
+          ? '[deleted]'
+          : m.kind === 'TEXT'
+            ? this.crypto.decrypt(m.bodyEncrypted)
+            : m.kind === 'TIMER'
+              ? `[disappearing messages: ${this.crypto.decrypt(m.bodyEncrypted)}s]`
+              : `[${m.kind.toLowerCase()}]`,
       sentAt: m.createdAt.toISOString(),
+    }));
+  }
+
+  /**
+   * The report's own copies of media still held in this chat (ADR 0052): the reported item, then
+   * the most recent others, so opening or deleting a snap later never removes the evidence.
+   */
+  async mediaEvidenceFor(db: Db, conversationId: string, reporterId: string, messageId?: string) {
+    const rows = await db.message.findMany({
+      where: {
+        conversationId,
+        deletedAt: null,
+        media: { is: { data: { not: null } } },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+      orderBy: { createdAt: 'desc' },
+      take: MEDIA_EVIDENCE,
+      include: { media: true },
+    });
+    const picked = messageId
+      ? await db.message.findFirst({ where: { id: messageId, conversationId, deletedAt: null }, include: { media: true } })
+      : null;
+    const all = [...(picked?.media?.data ? [picked] : []), ...rows.filter((r) => r.id !== picked?.id)].slice(0, MEDIA_EVIDENCE);
+    return all.map((m) => ({
+      sender: m.senderId === reporterId ? 'REPORTER' : 'REPORTED',
+      kind: m.kind,
+      mime: m.media!.mime,
+      // Kept encrypted, as in the chat.
+      data: m.media!.data!,
+      sentAt: m.createdAt,
     }));
   }
 }

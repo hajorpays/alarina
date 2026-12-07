@@ -47,11 +47,11 @@ function RequestCard({ r, busy, onRespond }: { r: FriendRequestView; busy: boole
     <View style={{ width: 156, padding: space.md, paddingTop: space.lg, alignItems: 'center', gap: 6, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.surface }}>
       <LinearGradient colors={[`${b}33`, 'transparent']} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 70 }} />
       <View style={{ width: 68, height: 68, borderRadius: 34, padding: 3, backgroundColor: c.surface, shadowColor: b, shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }}>
-        <LinearGradient colors={[a, b]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, borderRadius: 31, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ flex: 1, borderRadius: 31, alignItems: 'center', justifyContent: 'center', backgroundColor: a }}>
           <Text weight="800" style={{ color: '#FFFFFF', fontSize: 26, lineHeight: 30 }}>
             {r.name.trim().charAt(0).toUpperCase() || '·'}
           </Text>
-        </LinearGradient>
+        </View>
       </View>
       <Text variant="headline" weight="800" numberOfLines={1} style={{ marginTop: 4 }}>
         {r.name.split(' ')[0]}
@@ -110,7 +110,7 @@ export function FriendGrid({ list, onAdd }: { list: FriendView[]; onAdd: () => v
           </Text>
         </Pressable>
       </View>
-      {list.length > 3 ? <SearchField value={q} onChange={setQ} placeholder="Search friends" style={{ marginHorizontal: space.lg, marginBottom: space.md }} /> : null}
+      {list.length ? <SearchField value={q} onChange={setQ} placeholder="Search friends" style={{ marginHorizontal: space.lg, marginBottom: space.md }} /> : null}
       {!shown.length ? <NoResults query={q} /> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md, paddingHorizontal: space.lg }}>
         {shown.map((f, i) => (
@@ -160,8 +160,8 @@ function FriendTile({ f, width }: { f: FriendView; width: number }) {
     >
       <FriendAvatar f={f} size={72} ring={circle?.pass ? c.tint : undefined} />
       {f.profile ? (
-        <View style={{ position: 'absolute', top: space.md, right: space.md, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tintedFill }}>
-          <Icon name="photo" size={10} color={c.tint} />
+        <View style={{ position: 'absolute', top: space.md, right: space.md }}>
+          <Icon name="photo" size={14} color={c.secondaryLabel} />
         </View>
       ) : null}
       <Text variant="headline" weight="800" numberOfLines={1} style={{ marginTop: space.sm }}>

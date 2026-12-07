@@ -1,4 +1,3 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams } from 'expo-router';
 import { useState, Fragment } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -67,7 +66,7 @@ export default function AddFriends() {
     <RefreshScroll onRefresh={refresh} refreshing={refreshing} contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: space.lg, paddingTop: space.xl, paddingBottom: 80, gap: space.xl }} keyboardShouldPersistTaps="handled">
       {/* Your code */}
       <View style={{ borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden' }}>
-        <LinearGradient colors={['#2A2A33', '#111114']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', inset: 0 }} />
+        <View style={{ position: 'absolute', inset: 0, backgroundColor: '#1C1C1E' }} />
         <View style={{ position: 'absolute', right: -50, top: -50, width: 180, height: 180, borderRadius: 90, borderWidth: 20, borderColor: 'rgba(242,69,75,0.55)' }} />
         <View style={{ position: 'absolute', left: -30, bottom: -60, width: 140, height: 140, borderRadius: 70, borderWidth: 16, borderColor: 'rgba(255,255,255,0.1)' }} />
         <View style={{ padding: space.xl, gap: space.lg }}>

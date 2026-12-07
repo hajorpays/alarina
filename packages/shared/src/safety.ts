@@ -4,6 +4,83 @@
 
 export const MAX_MESSAGE_LENGTH = 2000;
 
+// ─── Rich chats (ADR 0052) ───────────────────────────────────────────────────
+
+export type MessageKind = 'TEXT' | 'PHOTO' | 'VIDEO' | 'VOICE' | 'SCREENSHOT' | 'TIMER';
+
+/** The reactions on offer: a short fixed set, so a reaction can't carry a message of its own. */
+export const MESSAGE_REACTIONS = ['❤️', '😂', '😮', '😢', '🙏', '👍'] as const;
+export type MessageReactionEmoji = (typeof MESSAGE_REACTIONS)[number];
+
+/** "Delete for everyone" works on your own messages for this long after sending (as WhatsApp). */
+export const DELETE_FOR_EVERYONE_HOURS = 48;
+
+/** Disappearing-message timers, in seconds (0 = off). */
+export const DISAPPEAR_OPTIONS = [0, 86_400, 604_800] as const;
+export type DisappearSeconds = (typeof DISAPPEAR_OPTIONS)[number];
+export const DISAPPEAR_LABELS: Record<DisappearSeconds, string> = { 0: 'Off', 86_400: '24 hours', 604_800: '7 days' };
+
+/** Upload limits per kind. Photos are JPEG; videos and voice notes are MP4/M4A. */
+export const MEDIA_LIMITS = {
+  PHOTO: { bytes: 3 * 1024 * 1024, types: ['image/jpeg'] },
+  VIDEO: { bytes: 16 * 1024 * 1024, seconds: 60, types: ['video/mp4', 'video/quicktime'] },
+  VOICE: { bytes: 4 * 1024 * 1024, seconds: 300, types: ['audio/mp4', 'audio/m4a', 'audio/x-m4a'] },
+} as const;
+export type MediaKind = keyof typeof MEDIA_LIMITS;
+
+/** A view-once photo or video can be looked at for this long after opening, then it's gone. */
+export const VIEW_ONCE_WINDOW_SECONDS = 120;
+/** Unopened view-once items are deleted after this many days. */
+export const VIEW_ONCE_EXPIRY_DAYS = 30;
+
+/**
+ * A message's media, without the bytes (fetched separately, never by public URL).
+ * View-once, for a recipient: READY until they've looked, then OPENED. For the sender: SENT until
+ * someone has looked, then OPENED (they can't reopen it). GONE: deleted, expired or purged.
+ */
+export interface MessageMediaView {
+  mime: string;
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+  viewOnce: boolean;
+  state: 'READY' | 'SENT' | 'OPENED' | 'GONE';
+}
+
+export interface ReactionView {
+  emoji: string;
+  count: number;
+  /** You reacted with this one. */
+  mine: boolean;
+}
+
+/** What a reply shows of the message it answers. */
+export interface ReplyPreview {
+  id: string;
+  mine: boolean;
+  /** CHECK_IN only: who sent it. */
+  senderName: string | null;
+  kind: MessageKind;
+  /** Text, or null for media and deleted messages. */
+  text: string | null;
+  deleted: boolean;
+}
+
+/** Your own per-chat settings: archive and favourites (ADR 0052). */
+export interface ConversationPrefs {
+  archived?: boolean;
+  favourite?: boolean;
+}
+
+/** A starred message, with the chat it's in. */
+export interface StarredMessage {
+  conversationId: string;
+  /** The chat's name as your list shows it. */
+  name: string | null;
+  kind: ConversationSummary['kind'];
+  message: MessageView;
+}
+
 export type ConversationState = 'OPEN' | 'ENDED' | 'UNAVAILABLE';
 
 export const CONVERSATION_STATE_MESSAGES: Record<Exclude<ConversationState, 'OPEN'>, string> = {
@@ -16,12 +93,16 @@ export interface ConversationSummary {
   /**
    * MATCH: from an introduction or a circle match. FRIEND: two mutual friends (ADR 0036).
    * CHECK_IN: a matchmaker checking in on two people they matched (ADR 0043).
+   * CIRCLE: two members of the same circle, both shown there (ADR 0053).
    */
-  kind: 'MATCH' | 'FRIEND' | 'CHECK_IN';
+  kind: 'MATCH' | 'FRIEND' | 'CHECK_IN' | 'CIRCLE';
   /** MATCH only: the introduction it came from (reports, blocking, their photo). */
   introductionId: string | null;
   /** FRIEND only: the friend (their profile is at /friends/:id). */
   friendId: string | null;
+  /** CIRCLE only: the other member, and the circle the chat started in. */
+  memberId: string | null;
+  circleId: string | null;
   /** Their first name (shared on mutual approval); null once the conversation is unavailable. */
   name: string | null;
   state: ConversationState;
@@ -29,9 +110,14 @@ export interface ConversationSummary {
   unread: number;
   lastMessageAt: string | null;
   /** The latest message, for the chat list preview. Null when there is none or it's unavailable. */
-  lastMessage: { text: string; mine: boolean; read: boolean } | null;
+  lastMessage: { text: string; mine: boolean; read: boolean; kind: MessageKind; deleted: boolean; senderName: string | null } | null;
   /** CHECK_IN only. */
   checkIn: CheckInState | null;
+  /** Yours only (ADR 0052). */
+  archived: boolean;
+  favourite: boolean;
+  /** Disappearing messages for this chat, in seconds; 0 when off. */
+  disappearSeconds: number;
 }
 
 /** A check-in group chat (ADR 0043). Nobody is ever told that someone said "Not now". */
@@ -63,17 +149,31 @@ export const CHECK_IN_COOLDOWN_DAYS = 7;
 export interface MessageView {
   id: string;
   mine: boolean;
+  kind: MessageKind;
+  /** Text; "" for media; for TIMER, the seconds; "" once deleted. */
   text: string;
   sentAt: string;
   /** Your own messages only: whether they have read it (between the two of you, like typing). */
   read: boolean;
   /** CHECK_IN only: who sent it (first name), since there are more than two of you. */
   senderName?: string | null;
+  /** Deleted for everyone: shows "This message was deleted". */
+  deleted: boolean;
+  replyTo: ReplyPreview | null;
+  media: MessageMediaView | null;
+  starred: boolean;
+  reactions: ReactionView[];
+  /** Disappearing messages: when this one goes. */
+  expiresAt: string | null;
+  /** Your own, recent enough to delete for everyone. */
+  canDeleteForEveryone: boolean;
 }
 
 export interface ConversationView extends ConversationSummary {
   /** Whether you have agreed to messaging (asked once, separately from introductions). */
   messagingConsented: boolean;
+  /** A dating chat needs a verified ID before you can send (ADR 0046). */
+  needsVerification: boolean;
   canSend: boolean;
   messages: MessageView[];
   /** Pass as `before` to load older messages; null when there are none. */
@@ -162,9 +262,19 @@ export interface SafetyEvidenceMessage {
   sentAt: string;
 }
 
+/** A photo, video or voice note copied into a report (ADR 0052); opened one at a time, audited. */
+export interface SafetyEvidenceMedia {
+  id: string;
+  from: 'REPORTER' | 'REPORTED';
+  kind: 'PHOTO' | 'VIDEO' | 'VOICE';
+  mime: string;
+  sentAt: string;
+}
+
 export interface SafetyCaseView extends SafetyQueueItem {
   details: string | null;
   evidence: SafetyEvidenceMessage[];
+  evidenceMedia: SafetyEvidenceMedia[];
   subject: {
     accountStatus: string;
     restrictedFromMatching: boolean;

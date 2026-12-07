@@ -30,8 +30,11 @@ export function relativeTime(iso: string, now = Date.now()): string {
   return shortDate(iso);
 }
 
-export function timeOfDay(iso: string): string {
-  return new Date(iso).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' });
+/** "3:45 PM": always 12-hour, whatever the phone's locale data defaults to. */
+export function timeOfDay(iso: string | Date): string {
+  const d = typeof iso === 'string' ? new Date(iso) : iso;
+  const h = d.getHours();
+  return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
 function startOfDay(d: Date): number {

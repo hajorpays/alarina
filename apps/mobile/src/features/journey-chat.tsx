@@ -27,6 +27,9 @@ import {
   type NigerianState,
   type ParticipantView,
   type RelationshipIntention,
+  RELATIONSHIP_STATUS_KEYS,
+  RELATIONSHIP_STATUSES,
+  type RelationshipStatus,
   type Smoking,
   type WantsChildren,
   LOVE_WORDS,
@@ -52,15 +55,16 @@ import { confirm } from '@/ui/action-sheet';
 type Goal = 'me' | 'friends' | 'both';
 type Way = 'open' | 'join' | 'create';
 type StepId =
-  | 'goal' | 'name' | 'gender' | 'meet' | 'promise' | 'intention' | 'timeline' | 'seeking' | 'birthday' | 'place'
+  | 'goal' | 'status' | 'name' | 'gender' | 'meet' | 'promise' | 'intention' | 'timeline' | 'seeking' | 'birthday' | 'place'
   | 'ages' | 'kids' | 'wantKids' | 'smoke' | 'drink' | 'genotype' | 'interests' | 'photo' | 'bio' | 'how' | 'done';
 
-const DATING: StepId[] = ['goal', 'name', 'gender', 'meet', 'promise', 'intention', 'timeline', 'seeking', 'birthday', 'place', 'ages', 'kids', 'wantKids', 'smoke', 'drink', 'genotype', 'interests', 'photo', 'bio', 'how', 'done'];
-const FRIENDS_ONLY: StepId[] = ['goal', 'name', 'meet', 'done'];
+const DATING: StepId[] = ['goal', 'status', 'name', 'gender', 'meet', 'promise', 'intention', 'timeline', 'seeking', 'birthday', 'place', 'ages', 'kids', 'wantKids', 'smoke', 'drink', 'genotype', 'interests', 'photo', 'bio', 'how', 'done'];
+// Everyone says their relationship status second (ADR 0048), so both paths line up there.
+const FRIENDS_ONLY: StepId[] = ['goal', 'status', 'name', 'meet', 'done'];
 
 /** The setup in four parts, so people can see how far along they are. */
 const CHAPTERS: { name: string; steps: StepId[] }[] = [
-  { name: 'About you', steps: ['goal', 'name', 'gender', 'meet', 'promise'] },
+  { name: 'About you', steps: ['goal', 'status', 'name', 'gender', 'meet', 'promise'] },
   { name: 'What you want', steps: ['intention', 'timeline', 'seeking', 'birthday', 'place', 'ages'] },
   { name: 'Your life', steps: ['kids', 'wantKids', 'smoke', 'drink', 'genotype'] },
   { name: 'Your profile', steps: ['interests', 'photo', 'bio', 'how'] },
@@ -73,6 +77,7 @@ function stepsFor(goal: Goal | null, intention: RelationshipIntention | null, ma
 
 interface Answers {
   goal: Goal | null;
+  rel: RelationshipStatus | null;
   name: string;
   gender: Gender | null;
   seeking: Gender | null;
@@ -110,7 +115,9 @@ const WAYS: { key: Way; icon: IconName; title: string; body: string }[] = [
 function fromView(v: ParticipantView, name: string): Answers {
   const p = v.preferences;
   return {
-    goal: v.status === 'NOT_STARTED' ? null : 'me',
+    // Not single: here for friends only (ADR 0048).
+    goal: v.recommenderOnly ? 'friends' : v.status === 'NOT_STARTED' ? null : 'me',
+    rel: v.relationshipStatus,
     name,
     gender: v.gender,
     seeking: v.seekingGender,
@@ -139,6 +146,7 @@ function answered(step: StepId, v: ParticipantView): boolean {
   const started = v.status !== 'NOT_STARTED';
   switch (step) {
     case 'goal': case 'name': case 'meet': case 'promise': return started;
+    case 'status': return v.relationshipStatus !== null;
     case 'gender': return started && (!v.matchingDetailsEnabled || !!v.gender);
     case 'intention': case 'timeline': return !!v.intention;
     case 'seeking': return !v.matchingDetailsEnabled || !!v.seekingGender;
@@ -209,7 +217,7 @@ export default function JourneyChat() {
   const companion = companionFor(a?.gender);
   // The companion is the opposite gender to you (ADR 0039), so until you've said yours, Alárinà
   // itself asks the first questions; Obi or Phebe takes over from "I'm …".
-  const early = step === 'goal' || step === 'name' || step === 'gender';
+  const early = step === 'goal' || step === 'status' || step === 'name' || step === 'gender';
   const buddy = mascotName(companion.name);
   const face: Face = early && !a?.gender ? 'guide' : buddy;
   const first = a?.name.trim().split(/\s+/)[0] || 'friend';
@@ -327,14 +335,35 @@ export default function JourneyChat() {
         title = 'What brings you to Alárinà?';
         body = (
           <Options>
-            <Option icon="heart" title="Find someone for me" body="I’m single and ready to meet someone" on={a.goal === 'me'} onPress={() => pick('goal', 'me')} />
+            {/* Someone who said they're not single only helps friends (ADR 0048). */}
+            {view.recommenderOnly ? null : <Option icon="heart" title="Find someone for me" body="I’m single and ready to meet someone" on={a.goal === 'me'} onPress={() => pick('goal', 'me')} />}
             <Option icon="people" title="Help my friends find love" body="I’m here as a matchmaker" on={a.goal === 'friends'} onPress={() => pick('goal', 'friends')} />
-            <Option icon="sparkles" title="Both" body="Find someone, and play cupid for friends" on={a.goal === 'both'} onPress={() => pick('goal', 'both')} />
+            {view.recommenderOnly ? null : <Option icon="sparkles" title="Both" body="Find someone, and play cupid for friends" on={a.goal === 'both'} onPress={() => pick('goal', 'both')} />}
           </Options>
         );
         break;
+      case 'status': {
+        say = a.goal === 'friends' ? 'Lovely. One quick thing first.' : 'Love that. One quick thing first.';
+        title = 'Are you single?';
+        hint = 'Private, never shown to anyone. Alárinà matchmaking is just for singles; everyone can help friends.';
+        const save = async (ans: Answers) => {
+          saveV(await api<ParticipantView>('/participants/me/relationship-status', { method: 'PUT', body: { status: ans.rel } }));
+          // Married, engaged or in a relationship: here to help friends, never to date (ADR 0048).
+          if (ans.rel !== 'SINGLE') set('goal', 'friends');
+        };
+        body = (
+          <Options>
+            {RELATIONSHIP_STATUS_KEYS.map((k) => (
+              <Option key={k} icon={k === 'SINGLE' ? 'heart' : 'people'} title={k === 'SINGLE' ? 'Yes, I’m single' : RELATIONSHIP_STATUSES[k]} on={a.rel === k} onPress={() => pick('rel', k, save)} />
+            ))}
+          </Options>
+        );
+        break;
+      }
       case 'name':
-        say = a.goal === 'friends' ? 'A matchmaker! Your friends are lucky to have you.' : 'Love that. Let’s get you ready, it only takes a few minutes.';
+        say = a.goal === 'friends' && a.rel && a.rel !== 'SINGLE'
+          ? 'Then you’re here as a matchmaker. Your friends are lucky to have you.'
+          : a.goal === 'friends' ? 'A matchmaker! Your friends are lucky to have you.' : 'Love that. Let’s get you ready, it only takes a few minutes.';
         title = 'What should I call you?';
         hint = 'Your first name is how friends find you.';
         body = <Input value={a.name} onChange={(v) => set('name', v)} placeholder="First name" autoFocus maxLength={60} />;
@@ -838,6 +867,8 @@ function replyText(s: StepId, a: Answers, age: number | null): string {
   switch (s) {
     case 'goal':
       return a.goal === 'friends' ? 'Help my friends find love' : a.goal === 'both' ? 'Both!' : 'Find someone for me';
+    case 'status':
+      return a.rel === 'SINGLE' ? 'Yes, I’m single' : a.rel ? RELATIONSHIP_STATUSES[a.rel] : skipped;
     case 'name':
       return a.name.trim() || skipped;
     case 'gender':

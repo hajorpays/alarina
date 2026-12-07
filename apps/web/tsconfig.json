@@ -41,11 +41,12 @@
     ".next-ng/types/**/*.ts",
     ".next-ng2/types/**/*.ts",
     ".next-nosms/types/**/*.ts",
+    ".next-prod/types/**/*.ts",
     ".next-run/types/**/*.ts",
     ".next-tab/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    ".next-prod/types/**/*.ts"
+    ".next-csp/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

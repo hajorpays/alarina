@@ -41,7 +41,7 @@ const SETTLE_MS = 9_000;
 /** Goes away on its own if left alone. */
 const LINGER_MS = 14_000;
 /** Screens where it would get in the way. */
-const QUIET = ['/journey', '/onboarding', '/i/', '/r/', '/c/', '/chats/', '/person/', '/preview', '/photos'];
+const QUIET = ['/journey', '/onboarding', '/i/', '/r/', '/c/', '/chats/', '/person/', '/preview', '/photos', '/help'];
 const TAB_BAR = Platform.OS === 'ios' ? 84 : 64;
 
 export async function checkInsOn(): Promise<boolean> {
@@ -51,7 +51,8 @@ export async function setCheckInsOn(on: boolean): Promise<void> {
   await prefs.set(CHECK_INS_KEY, on ? 'on' : 'off').catch(() => undefined);
 }
 
-type Reply = { label: string; answer: string; rating: number };
+/** A quick answer: a rating (no text), or a place to go. */
+type Reply = { label: string; answer: string; rating: number | null; topic?: 'INTRODUCTIONS' | 'OVERALL'; href?: string };
 type Card = { key: string; text: string; action?: { label: string; href: string } | null; replies?: Reply[] };
 
 /**
@@ -63,14 +64,23 @@ const FOLLOW_UP_REPLIES: Reply[] = [
   { label: 'It was okay', rating: 3, answer: 'Thanks for telling me. It helps me find you better people.' },
   { label: 'Not for me', rating: 1, answer: 'Thanks for being honest. Not every match is the one, and that’s fine.' },
 ];
+/**
+ * "How's it going?" twice a week (ADR 0053). "All good" is a rating on the app overall, nothing
+ * more; "Something's up" opens a note to the team.
+ */
+const CARE_REPLIES: Reply[] = [
+  { label: 'All good', rating: 5, topic: 'OVERALL', answer: 'Love to hear it. I’m around if anything changes.' },
+  { label: 'Something’s up', rating: null, answer: '', href: '/help/new?via=COMPANION' },
+];
 const asCard = (k: NonNullable<CompanionCheckInResponse['checkIn']>, key = k.key): Card => ({
   key,
   text: k.text,
-  action: k.action,
-  replies: k.kind === 'MATCH_FOLLOW_UP' ? FOLLOW_UP_REPLIES : undefined,
+  action: k.kind === 'CARE' ? null : k.action,
+  replies: k.kind === 'MATCH_FOLLOW_UP' ? FOLLOW_UP_REPLIES : k.kind === 'CARE' ? CARE_REPLIES : undefined,
 });
 /** For the development preview when the server has nothing to say. */
 const SAMPLE_FOLLOW_UP: Card = { key: 'sample:follow-up', text: 'How did it go with your match? One tap helps me find you better people.', replies: FOLLOW_UP_REPLIES };
+const SAMPLE_CARE: Card = { key: 'sample:care', text: 'Just checking in on you. How’s Alárinà treating you this week?', replies: CARE_REPLIES };
 
 /** Development only: show a check-in now, ignoring pacing. Cycles through every kind. */
 let previewListener: (() => void) | null = null;
@@ -134,7 +144,7 @@ export function CompanionCheckIn() {
           // Show the sample anyway.
         }
         const server: Card | null = res?.checkIn ? asCard(res.checkIn, `preview:${res.checkIn.key}`) : null;
-        const options = [server, SAMPLE_FOLLOW_UP].filter((x): x is Card => !!x);
+        const options = [server, SAMPLE_FOLLOW_UP, SAMPLE_CARE].filter((x): x is Card => !!x);
         const next = options[previewTurn++ % options.length]!;
         if (res) setName(mascotName(res.companion.name));
         setCard(null);
@@ -269,10 +279,11 @@ function Bubble({ card, name, bottom, onClose }: { card: Card; name: 'Obi' | 'Ph
               <Pressable
                 key={r.label}
                 onPress={() => {
+                  if (r.href) return go(r.href);
                   haptic.tap();
                   setAnswer(r);
-                  // A rating on introductions only; nothing about who.
-                  void api('/feedback', { method: 'POST', body: { topic: 'INTRODUCTIONS', rating: r.rating } }).catch(() => undefined);
+                  // A rating only (on introductions, or the app overall); nothing about who.
+                  if (r.rating) void api('/feedback', { method: 'POST', body: { topic: r.topic ?? 'INTRODUCTIONS', rating: r.rating } }).catch(() => undefined);
                 }}
                 accessibilityRole="button"
                 style={({ pressed }) => ({ height: 34, paddingHorizontal: 14, borderRadius: 17, justifyContent: 'center', backgroundColor: c.tintedFill, opacity: pressed ? 0.7 : 1 })}
