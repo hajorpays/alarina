@@ -50,7 +50,7 @@ export function isPairingAllowed(allowed: GenderPairing[], p: GenderPairing): bo
 export const INTENTION_LABELS: Record<RelationshipIntention, string> = {
   MARRIAGE_ORIENTED: 'A relationship heading towards marriage',
   SERIOUS_RELATIONSHIP: 'A serious, committed relationship',
-  OPEN_TO_EXPLORING: 'Open to exploring a meaningful connection',
+  OPEN_TO_EXPLORING: 'Dating with intent, to see where it goes',
 };
 
 export const MARRIAGE_TIMELINES = {
@@ -474,6 +474,10 @@ export interface ParticipantView {
   relationshipStatus: RelationshipStatus | null;
   /** Not single: you help friends as a recommender and can't join matchmaking (ADR 0048). */
   recommenderOnly: boolean;
+  /** You've agreed to the community standards (no hookups, no paid dating, respect). */
+  standardsAgreed: boolean;
+  /** "Be open" is unlocked: you're in a circle or a friend has recommended you. */
+  canBeOpen: boolean;
   dateOfBirth: string | null;
   age: number | null;
   state: NigerianState | null;

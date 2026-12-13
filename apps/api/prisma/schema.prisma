@@ -102,6 +102,10 @@ model User {
   reportsFiled         Report[]                  @relation("Reporter")
   reportsAgainst       Report[]                  @relation("Reported")
   safetyIncidents      SafetyIncident[]          @relation("IncidentSubject")
+  safetyFlags          SafetyFlag[]              @relation("FlagSubject")
+  /// App Store review only (docs/app-store-submission.md): Apple's reviewer and fictional demo
+  /// people. They only ever see each other, never a real member, and real members never see them.
+  reviewDemo           Boolean                   @default(false) @map("review_demo")
   safetyDecisions      SafetyIncident[]          @relation("IncidentReviewer")
   privacyRequests      PrivacyRequest[]          @relation("PrivacyRequester")
   privacyHandled       PrivacyRequest[]          @relation("PrivacyHandler")
@@ -553,6 +557,8 @@ enum NigerianState {
 model ParticipantProfile {
   userId                 String            @id @map("user_id") @db.Uuid
   status                 ParticipantStatus @default(ONBOARDING)
+  /// Agreed to the community standards (here for something real; no hookups, no paid dating; respect).
+  standardsAgreedAt      DateTime?         @map("standards_agreed_at") @db.Timestamptz(3)
   /// AES-256-GCM ciphertext of YYYY-MM-DD.
   dateOfBirthEncrypted   String?           @map("date_of_birth_encrypted")
   state                  NigerianState?
@@ -1206,7 +1212,11 @@ model Conversation {
   closedAt          DateTime?                @map("closed_at") @db.Timestamptz(3)
   lastMessageAt     DateTime?                @map("last_message_at") @db.Timestamptz(3)
   /// Disappearing messages (ADR 0052): new messages delete this many seconds after sending. Null = off.
+  /// -1 = after viewing (ADR 0057): deleted once everyone has seen them and left the chat.
   disappearSeconds  Int?                     @map("disappear_seconds")
+  /// Streak (ADR 0057): days in a row everyone here has written, up to `streakDay` (Lagos date).
+  streakCount       Int                      @default(0) @map("streak_count")
+  streakDay         DateTime?                @map("streak_day") @db.Date
   createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
 
   proposal        IntroductionProposal? @relation(fields: [proposalId], references: [id], onDelete: Cascade)
@@ -1257,6 +1267,14 @@ model ConversationMember {
   favourite      Boolean   @default(false)
   /// "Delete chat" for you: messages before this are gone from your view; the chat returns on a new message.
   clearedAt      DateTime? @map("cleared_at") @db.Timestamptz(3)
+  /// Notifications off until then (ADR 0057); far in the future for "until I turn it back on".
+  mutedUntil     DateTime? @map("muted_until") @db.Timestamptz(3)
+  /// When you last left the chat screen: "after viewing" messages go once everyone has left.
+  leftAt         DateTime? @map("left_at") @db.Timestamptz(3)
+  /// The last day (Lagos date) you wrote here, for the streak.
+  lastSentDay    DateTime? @map("last_sent_day") @db.Date
+  /// Match and circle chats: you agreed to photos and videos here. They unlock when everyone has.
+  photosOk       Boolean   @default(false) @map("photos_ok")
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1275,8 +1293,10 @@ enum MessageKind {
   VOICE
   /// "X took a screenshot": sent by the person who took it.
   SCREENSHOT
-  /// "X turned on disappearing messages": body holds the seconds ("0" = off).
+  /// "X turned on disappearing messages": body holds the seconds ("0" = off, "-1" = after viewing).
   TIMER
+  /// One of our own stickers (ADR 0057): body holds its key.
+  STICKER
 }
 
 /// Text, media and chat events (ADRs 0010, 0052). Body is AES-256-GCM at the application level on
@@ -1295,6 +1315,10 @@ model Message {
   deletedAt      DateTime?   @map("deleted_at") @db.Timestamptz(3)
   /// Disappearing messages: deleted for both after this time.
   expiresAt      DateTime?   @map("expires_at") @db.Timestamptz(3)
+  /// Changed by its sender within a few minutes of sending (ADR 0057).
+  editedAt       DateTime?   @map("edited_at") @db.Timestamptz(3)
+  /// Saved in the chat by someone in it: it stays whatever the disappearing setting (ADR 0057).
+  savedAt        DateTime?   @map("saved_at") @db.Timestamptz(3)
   createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
   conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -1323,6 +1347,8 @@ model MessageMedia {
   height     Int?
   durationMs Int?      @map("duration_ms")
   data       Bytes?
+  /// Our own on-server check thought this photo may be sexual (ADR 0058): it arrives blurred.
+  sensitive  Boolean   @default(false)
   purgedAt   DateTime? @map("purged_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -1338,6 +1364,8 @@ model MessageOpen {
   userId    String    @map("user_id") @db.Uuid
   openedAt  DateTime  @default(now()) @map("opened_at") @db.Timestamptz(3)
   closedAt  DateTime? @map("closed_at") @db.Timestamptz(3)
+  /// The one replay (ADR 0057): looked at again soon after closing. The sender sees "Replayed".
+  replayedAt DateTime? @map("replayed_at") @db.Timestamptz(3)
 
   message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1411,6 +1439,8 @@ model ReportMedia {
 enum ReportCategory {
   HARASSMENT
   INAPPROPRIATE_CONTENT
+  /// Here for sex or paid ("sugar") dating, not a relationship.
+  HOOKUP_OR_PAID
   SCAM_OR_FRAUD
   FAKE_PROFILE
   UNDERAGE
@@ -1467,6 +1497,36 @@ enum SafetyActionType {
 
 /// A reviewer's decision about a person (CLAUDE.md §6.13). Reason-coded; the optional note is
 /// encrypted and never copied into audit logs.
+/// An automatic signal for the safety team (ADR 0058), e.g. someone who keeps sending photos our
+/// check flags as sexual. Never shows the photos; a reviewer decides what, if anything, to do.
+/// A Sign in with Apple refresh token, kept only to revoke it when the account is deleted
+/// (App Store guideline 5.1.1(v)). Keyed by the hashed Apple account id; encrypted.
+model AppleToken {
+  subHash          String   @id @map("sub_hash")
+  refreshEncrypted String   @map("refresh_encrypted")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("apple_tokens")
+}
+
+model SafetyFlag {
+  id            String    @id @default(uuid()) @db.Uuid
+  subjectUserId String    @map("subject_user_id") @db.Uuid
+  /// SENSITIVE_PHOTOS
+  kind          String    @db.VarChar(40)
+  /// How many in the window when it was raised.
+  count         Int
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  resolvedAt    DateTime? @map("resolved_at") @db.Timestamptz(3)
+
+  subject User @relation("FlagSubject", fields: [subjectUserId], references: [id], onDelete: Cascade)
+
+  @@index([resolvedAt, createdAt])
+  @@index([subjectUserId, kind, createdAt])
+  @@map("safety_flags")
+}
+
 model SafetyIncident {
   id            String           @id @default(uuid()) @db.Uuid
   subjectUserId String           @map("subject_user_id") @db.Uuid
@@ -1692,6 +1752,8 @@ model Circle {
   links         CircleLink[]
   passOffers    CirclePassOffer[]
   passLinks     CirclePassLink[]
+  sistersFrom   SisterCircle[]       @relation("SisterFrom")
+  sistersTo     SisterCircle[]       @relation("SisterTo")
 
   referrals NetworkReferral[]
 
@@ -1788,8 +1850,9 @@ model CircleMember {
   vouch          CircleVouch?
   showInCircle   Boolean             @default(false) @map("show_in_circle")
   spotlightOptIn Boolean             @default(false) @map("spotlight_opt_in")
-  /// The join request's short note to the recommender: who they are, in their own words.
-  note           String?             @db.VarChar(280)
+  /// The join request's short note to the coordinator, in their own words: AES-256-GCM ciphertext
+  /// (at most 280 characters before encryption).
+  noteEncrypted  String?             @map("note_encrypted")
   /// How the person applying knows the recommender (ADR 0031 join applications).
   relation       CircleJoinRelation?
   /// The coordinator said "Not now": the person keeps seeing their request as waiting (ADR 0033).
@@ -1810,6 +1873,8 @@ model CircleMember {
   showToVisitors Boolean             @default(false) @map("show_to_visitors")
   /// Join without the "New to the circle" entrance.
   quietEntrance  Boolean             @default(false) @map("quiet_entrance")
+  /// Stepped out of sister circles (ADR 0061): not shown to a sister circle and doesn't browse one.
+  sisterOptOut   Boolean             @default(false) @map("sister_opt_out")
 
   circle    Circle @relation(fields: [circleId], references: [id], onDelete: Cascade)
   user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1864,6 +1929,37 @@ model CirclePassLink {
 
   @@index([circleId])
   @@map("circle_pass_links")
+}
+
+/// Two friends' circles linked for a week (ADR 0061): each circle's members browse the other's
+/// members who are shown to visitors and haven't stepped out. Both coordinators agree; either can
+/// end it. A circle has at most one live link (proposed or running) at a time.
+model SisterCircle {
+  id           String             @id @default(uuid()) @db.Uuid
+  fromCircleId String             @map("from_circle_id") @db.Uuid
+  toCircleId   String             @map("to_circle_id") @db.Uuid
+  status       SisterCircleStatus @default(PROPOSED)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// PROPOSED: the other coordinator can say yes until then. ACTIVE: when it ends.
+  expiresAt    DateTime           @map("expires_at") @db.Timestamptz(3)
+  startedAt    DateTime?          @map("started_at") @db.Timestamptz(3)
+  endedAt      DateTime?          @map("ended_at") @db.Timestamptz(3)
+
+  fromCircle Circle @relation("SisterFrom", fields: [fromCircleId], references: [id], onDelete: Cascade)
+  toCircle   Circle @relation("SisterTo", fields: [toCircleId], references: [id], onDelete: Cascade)
+
+  @@index([fromCircleId, status])
+  @@index([toCircleId, status])
+  @@map("sister_circles")
+}
+
+enum SisterCircleStatus {
+  PROPOSED
+  ACTIVE
+  /// "Not now": the proposing coordinator keeps seeing "Waiting" until it lapses.
+  DECLINED
+  WITHDRAWN
+  ENDED
 }
 
 enum PassOfferStatus {

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Logo } from '@/components/brand';
 import { ChatIcon, CheckIcon, LockIcon, ShieldIcon, SparkIcon, UserIcon } from '@/components/icons';
 import { Shape, ShapeDefs, ShapedPhoto } from '@/components/landing-shapes';
+import { memberAppUrl } from '@/lib/member-app';
 import { PhonePreview } from './phone-preview';
 
 /*
@@ -149,7 +150,7 @@ export default function LandingPage() {
                   why a friend or our matching thinks you would click. Names and photos follow only
                   after two yeses.
                 </p>
-                <Link href="/sign-in?mode=create" className={`${btn} mt-8 bg-[#14213d] text-white`}>
+                <Link href={memberAppUrl('/sign-in')} className={`${btn} mt-8 bg-[#14213d] text-white`}>
                   Get started <span aria-hidden="true">→</span>
                 </Link>
                 <dl className="mt-14 grid grid-cols-3 gap-4 sm:gap-8">
@@ -248,7 +249,7 @@ export default function LandingPage() {
                   Nominate a friend
                 </Link>
                 <Link
-                  href="/sign-in?mode=create"
+                  href={memberAppUrl('/sign-in')}
                   className={`${btn} bg-white/70 ring-1 ring-[#14213d]/15 backdrop-blur`}
                 >
                   Create an account
@@ -315,7 +316,7 @@ function Hero() {
             </a>
           </nav>
           <Link
-            href="/sign-in"
+            href={memberAppUrl('/sign-in')}
             className="inline-flex min-h-11 items-center rounded-full px-5 text-subheadline font-semibold ring-1 ring-[#14213d]/20 transition-colors hover:bg-white/70"
           >
             Sign in
@@ -375,7 +376,7 @@ function Hero() {
           </p>
           <div className="mt-9 flex flex-col gap-3 sm:flex-row motion-safe:animate-rise">
             <Link
-              href="/sign-in?mode=create"
+              href={memberAppUrl('/sign-in')}
               className={`${btn} bg-[#14213d] text-white shadow-[0_18px_36px_-18px_rgb(20_33_61/0.7)]`}
             >
               Get started <span aria-hidden="true">→</span>

@@ -55,7 +55,7 @@ function RequestCard({ r, onAnswer }: { r: CheckInRequest; onAnswer: (r: CheckIn
       </View>
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <PillButton title="Yes" icon="check" size="medium" disabled={busy} onPress={() => void answer(true)} style={{ flex: 1 }} />
-        <PillButton title="Not now" tone="gray" size="medium" disabled={busy} onPress={() => void answer(false)} style={{ flex: 1 }} />
+        <PillButton title="Not Now" tone="gray" size="medium" disabled={busy} onPress={() => void answer(false)} style={{ flex: 1 }} />
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
         <Icon name="lock" size={10} color={c.tertiaryLabel} />

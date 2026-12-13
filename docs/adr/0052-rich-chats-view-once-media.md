@@ -95,7 +95,7 @@ downloads them into a private cache folder that is emptied when the chat closes.
 - The messaging consent card now says that photos open once and screenshots are announced.
 - The personal data export lists media messages as placeholders. It doesn't include media files:
   view-once items no longer exist once opened, and kept items can be saved from the app.
-- Storing media in Postgres suits the pilot's volume. Moving the encrypted bytes to private S3/R2
+- Storing media in Postgres suits the pilot's volume. Moving the encrypted bytes to private S3-compatible
   object storage behind the same routes is the scale-up path (CLAUDE.md §7).
 - The native app needs a new build: camera, microphone, `expo-audio`, `expo-screen-capture` and
   `expo-clipboard`.

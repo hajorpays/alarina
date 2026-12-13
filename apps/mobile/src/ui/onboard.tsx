@@ -591,7 +591,8 @@ export function RangeSlider({
   });
 
   const span = max - min;
-  const toX = (v: number) => ((v - min) / span) * Math.max(width - THUMB, 1);
+  // A value outside the range (an old answer, a preset beyond `max`) still sits on the track.
+  const toX = (v: number) => ((Math.min(Math.max(v, min), max) - min) / span) * Math.max(width - THUMB, 1);
 
   // eslint-disable-next-line react-hooks/refs -- the handlers read the ref only during a drag, never while rendering
   const [responder] = useState(() => {

@@ -43,16 +43,16 @@ export default function SecondThoughts() {
     }
   }
 
-  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="cards" />;
+  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="grid" />;
 
   return (
     <RefreshScroll onRefresh={refresh} refreshing={refreshing} style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: space.lg, paddingBottom: 60, gap: space.lg }}>
       <View style={{ gap: 4, paddingTop: space.sm }}>
         <Text variant="title1" weight="800">
-          Second thoughts
+          People you skipped
         </Text>
         <Text variant="subheadline" color="secondaryLabel">
-          Your Not nows from the last {UNDO_NOT_NOW_HOURS} hours. Only you see this.
+          You said Not now to them in the last {UNDO_NOT_NOW_HOURS} hours. Changed your mind? Only you see this.
         </Text>
       </View>
       {error ? <Banner message={error} /> : null}
@@ -69,7 +69,7 @@ export default function SecondThoughts() {
                 </Text>
               </Pressable>
               <View style={{ padding: space.sm }}>
-                <Button size="small" kind="tinted" icon="undo" title={busy === p.userId ? 'Taking back…' : 'Take Back'} disabled={!!busy} onPress={() => void takeBack(p)} />
+                <Button size="small" kind="tinted" icon="undo" title={busy === p.userId ? 'Undoing…' : 'Undo'} disabled={!!busy} onPress={() => void takeBack(p)} />
               </View>
             </View>
           ))}
@@ -77,8 +77,8 @@ export default function SecondThoughts() {
       ) : (
         <EmptyState
           icon={back ? 'check' : 'undo'}
-          title={back ? 'Back in Discover' : 'Nothing to take back'}
-          message={back ? "They're first in line when you go back." : 'People you say Not now to stay here for a day.'}
+          title={back ? 'Back in Discover' : 'All clear'}
+          message={back ? "They're first in line when you go back." : 'Anyone you say Not now to waits here for a day, in case you change your mind.'}
         />
       )}
 

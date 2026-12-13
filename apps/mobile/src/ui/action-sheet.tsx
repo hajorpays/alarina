@@ -18,6 +18,13 @@ export interface SheetAction {
   destructive?: boolean;
   /** Defaults to one picked from the label. */
   icon?: IconName;
+  /** The current choice: ticked, and tapping it just closes the sheet. */
+  selected?: boolean;
+  /**
+   * Opens a system screen (camera, photo library, the share sheet). Waits until this sheet has
+   * fully closed first: iOS crashes if one of those opens on top of a sheet that's still closing.
+   */
+  system?: boolean;
 }
 
 export interface AskButton {
@@ -25,6 +32,8 @@ export interface AskButton {
   style?: 'cancel' | 'destructive' | 'default';
   onPress?: () => void;
   icon?: IconName;
+  selected?: boolean;
+  system?: boolean;
 }
 
 /** A fitting icon for a menu row, from its words, so every list in the app reads the same. */
@@ -54,9 +63,56 @@ const ICON_WORDS: [RegExp, IconName][] = [
   [/pause|stop/i, 'pause'],
   [/view|see|open/i, 'eye'],
 ];
+/**
+ * Every sheet uses outline icons, one clean style: a filled icon passed in (or picked from the
+ * words) is swapped for its outline version here.
+ */
+const OUTLINE: Partial<Record<IconName, IconName>> = {
+  flag: 'flagLine',
+  trash: 'trashLine',
+  heart: 'heartLine',
+  heartFill: 'heartLine',
+  star: 'starOutline',
+  bubble: 'bubbleLine',
+  messages: 'chatsOutline',
+  person: 'personLine',
+  profile: 'profileLine',
+  people: 'peopleLine',
+  eye: 'eyeLine',
+  eyeSlash: 'eyeSlashLine',
+  privateEye: 'eyeSlashLine',
+  camera: 'cameraLine',
+  video: 'videoLine',
+  photo: 'photoLine',
+  pause: 'pauseLine',
+  play: 'playLine',
+  unarchive: 'unarchiveLine',
+  xmark: 'xmarkLine',
+  bell: 'bellLine',
+  bellBadge: 'bellLine',
+  clock: 'clockLine',
+  envelope: 'envelopeLine',
+  reply: 'replyLine',
+  mic: 'micLine',
+  key: 'keyLine',
+  minusCircle: 'minusCircleLine',
+  shield: 'shieldLine',
+  lock: 'lockLine',
+  secretLock: 'lockShieldLine',
+  sparkles: 'sparklesLine',
+  ticket: 'ticketOutline',
+  leaf: 'leafLine',
+  quoteBubble: 'quoteLine',
+  checkCircle: 'selectCircle',
+  helpFill: 'helpLine',
+  installFill: 'installLine',
+  personAddFill: 'personAdd',
+  sliders: 'slidersLine',
+};
+
 function iconFor(b: AskButton): IconName | null {
-  if (b.icon) return b.icon;
-  return ICON_WORDS.find(([re]) => re.test(b.text))?.[1] ?? null;
+  const icon = b.icon ?? ICON_WORDS.find(([re]) => re.test(b.text))?.[1] ?? null;
+  return icon ? (OUTLINE[icon] ?? icon) : null;
 }
 
 interface Sheet {
@@ -82,7 +138,7 @@ export function showActionSheet(title: string, message: string | undefined, acti
     title,
     message,
     buttons: [
-      ...actions.map((a) => ({ text: a.label, onPress: a.onPress, icon: a.icon, style: a.destructive ? ('destructive' as const) : ('default' as const) })),
+      ...actions.map((a) => ({ text: a.label, onPress: a.selected ? undefined : a.onPress, icon: a.icon, selected: a.selected, system: a.system, style: a.destructive ? ('destructive' as const) : ('default' as const) })),
       { text: 'Cancel', style: 'cancel' as const },
     ],
   });
@@ -158,8 +214,9 @@ export function ActionSheetHost() {
 
   const pick = (b: AskButton) => {
     show(null);
-    // Let this sheet close before the next one (or a navigation) opens.
-    if (b.onPress) setTimeout(b.onPress, reduce ? 0 : EXIT_MS + 30);
+    // Let this sheet close before the next one (or a navigation) opens. A system screen (camera,
+    // photos, share) waits until the sheet's modal is completely gone, or iOS tears it down too.
+    if (b.onPress) setTimeout(b.onPress, b.system ? EXIT_MS + HANDOFF_MS + 180 : reduce ? 0 : EXIT_MS + 30);
   };
 
   const actions = sheet?.buttons.filter((b) => b.style !== 'cancel') ?? [];
@@ -209,7 +266,7 @@ export function ActionSheetHost() {
                 {sheet.points.map((pt) => (
                   <View key={pt.text} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.md }}>
                     <View style={{ width: 24, alignItems: 'center', paddingTop: 1 }}>
-                      <Icon name={pt.icon} size={19} color={c.label} weight="regular" />
+                      <Icon name={OUTLINE[pt.icon] ?? pt.icon} size={19} color={c.label} weight="regular" />
                     </View>
                     <Text variant="body" style={{ flex: 1, lineHeight: 22 }}>
                       {pt.text}
@@ -285,10 +342,12 @@ function Row({ b, first, onPress }: { b: AskButton; first: boolean; onPress: () 
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={b.text}
+      accessibilityState={b.selected ? { selected: true } : undefined}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 58, paddingHorizontal: space.md, backgroundColor: pressed ? c.surfacePressed : 'transparent' })}
     >
-      <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: danger ? `${c.red}1A` : c.fill }}>
-        {icon ? <Icon name={icon} size={16} color={danger ? c.red : c.label} /> : <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: fg }} />}
+      {/* A bare outline symbol, like every list row in the app: never on a coloured disc. */}
+      <View style={{ width: 28, alignItems: 'center' }}>
+        {icon ? <Icon name={icon} size={20} color={danger ? c.red : b.selected ? c.tint : c.label} weight="regular" /> : null}
       </View>
       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: space.sm, borderTopWidth: first ? 0 : StyleSheet.hairlineWidth, borderTopColor: c.separator }}>
         <Text variant="body" weight="600" numberOfLines={2} style={{ flex: 1, color: fg }}>
@@ -299,6 +358,7 @@ function Row({ b, first, onPress }: { b: AskButton; first: boolean; onPress: () 
             {value}
           </Text>
         ) : null}
+        {b.selected ? <Icon name="check" size={16} color={c.tint} weight="bold" /> : null}
       </View>
     </Pressable>
   );

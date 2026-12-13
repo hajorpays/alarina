@@ -544,8 +544,8 @@ async function seedCircles(): Promise<number> {
     for (const [name, note, relation, mutualFriend] of dc.requests ?? []) {
       await prisma.circleMember.upsert({
         where: { circleId_userId: { circleId: circle.id, userId: ids.get(name)! } },
-        update: { note, relation, mutualFriend: mutualFriend ?? null },
-        create: { circleId: circle.id, userId: ids.get(name)!, status: 'REQUESTED', note, relation, mutualFriend: mutualFriend ?? null, requestedAt: now },
+        update: { noteEncrypted: note ? crypto.encrypt(note) : null, relation, mutualFriend: mutualFriend ?? null },
+        create: { circleId: circle.id, userId: ids.get(name)!, status: 'REQUESTED', noteEncrypted: note ? crypto.encrypt(note) : null, relation, mutualFriend: mutualFriend ?? null, requestedAt: now },
       });
     }
     for (const name of dc.passes ?? []) {

@@ -92,12 +92,12 @@ interface Answers {
 const INTENTIONS: { key: RelationshipIntention; title: string; body: string; icon: IconName }[] = [
   { key: 'MARRIAGE_ORIENTED', title: 'Marriage-minded', body: 'I’m looking for my husband or wife', icon: 'heart' },
   { key: 'SERIOUS_RELATIONSHIP', title: 'Something serious', body: 'A committed relationship, and we’ll see', icon: 'sparkles' },
-  { key: 'OPEN_TO_EXPLORING', title: 'Open to exploring', body: 'A meaningful connection, at my pace', icon: 'leaf' },
+  { key: 'OPEN_TO_EXPLORING', title: 'Seeing where it goes', body: 'Dating with intent, at my own pace', icon: 'leaf' },
 ];
 
 const WAYS: { key: Way; icon: IconName; title: string; body: string }[] = [
   { key: 'open', icon: 'sparkles', title: 'Be open', body: 'Singles who fit see your photos, and you see theirs. Off unless you pick it.' },
-  { key: 'join', icon: 'people', title: 'Join a friend’s circle', body: 'People your friends vouch for.' },
+  { key: 'join', icon: 'people', title: 'Join a friend’s circle', body: 'People your friends know personally.' },
   { key: 'create', icon: 'personAdd', title: 'Start my own circle', body: 'Bring your single friends together.' },
 ];
 
@@ -337,7 +337,7 @@ export default function JourneyClassic() {
           </View>
         </View>
       );
-      cta = { label: 'Let’s go', onPress: next };
+      cta = { label: 'Let’s Go', onPress: next };
       break;
     case 'promise':
       say = `Before we go on, here’s my promise to you, ${first}.`;
@@ -345,15 +345,15 @@ export default function JourneyClassic() {
       body = (
         <View style={{ gap: space.sm }}>
           <Pledge icon="eyeSlash" text="Nobody can search for you. There’s no public profile." />
-          <Pledge icon="people" text="Only people your friends vouch for, and singles who fit you, can see you." />
-          <Pledge icon="lock" text="Nobody ever finds out who said “Not now”." />
+          <Pledge icon="people" text="Only friends who know you, and singles who fit you, can see you." />
+          <Pledge icon="lock" text="If you say no to someone, they’re never told." />
           <View style={{ height: space.sm }} />
           <Check on={a.consent[0]} onPress={() => set('consent', [!a.consent[0], a.consent[1]])} text="I want to take part in matchmaking." />
           <Check on={a.consent[1]} onPress={() => set('consent', [a.consent[0], !a.consent[1]])} text="Alárinà may use my answers to decide who I could meet." />
         </View>
       );
       cta = {
-        label: 'I’m in',
+        label: 'I’m In',
         disabled: !a.consent[0] || !a.consent[1],
         onPress: () =>
           void submit(async () => {
@@ -564,7 +564,7 @@ export default function JourneyClassic() {
           </Text>
         </View>
       );
-      cta = { label: 'Let’s go', onPress: () => void finish() };
+      cta = { label: 'Let’s Go', onPress: () => void finish() };
       break;
   }
 

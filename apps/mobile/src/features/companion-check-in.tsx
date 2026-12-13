@@ -24,6 +24,7 @@ import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
 import { Mascot, mascotName } from '@/ui/mascot';
 import { haptic, Text } from '@/ui/primitives';
+import { setActiveCircle } from '@/features/active-circle';
 
 /**
  * The companion checking in (ADR 0044). At most once a day, and only when there's something real to
@@ -202,6 +203,9 @@ function Bubble({ card, name, bottom, onClose }: { card: Card; name: 'Obi' | 'Ph
   const go = (href: string) => {
     haptic.tap();
     onClose();
+    // A suggestion about one of your circles (Spotlight, a pass): open that circle's tools.
+    const circle = /[?&]circle=([\w-]+)/.exec(href)?.[1];
+    if (circle) setActiveCircle(circle);
     router.push(href as Href);
   };
   const text = answer ? answer.answer : card.text;

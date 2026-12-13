@@ -9,9 +9,14 @@ import { messageMember } from '@/lib/friend-chat';
 import { rememberPeople } from '@/lib/people';
 import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
-import { Icon } from '@/ui/icon';
+import { CoachTip, tipSeen } from '@/ui/coach-tip';
+import { Icon, type IconName } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
+
+/** The one-time tip for the full-screen view, shared with the coordinator's Members screen. */
+export const FULL_SCREEN_TIP = 'full-screen-people';
+const TIP = FULL_SCREEN_TIP;
 
 const STATE: Record<CircleMemberState, string | null> = {
   NEW: null,
@@ -37,6 +42,7 @@ export function CirclePeople({
   const c = useColors();
   const [view, setView] = useState<CirclePeopleView | null>(null);
   const [busy, setBusy] = useState<string>();
+  const [tipped, setTipped] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -57,12 +63,12 @@ export function CirclePeople({
   if (!view) return null;
 
   const fresh = view.members.filter((m) => m.canLike);
-  const open = (e: CircleMemberEntry) => {
+  // Tapping anyone opens the full-screen view on them; swipe for the rest.
+  const open = (e?: CircleMemberEntry) => {
     haptic.tap();
-    router.push({
-      pathname: '/person/[id]',
-      params: { id: e.card.userId, from: e.canLike ? 'discover' : 'circle' },
-    });
+    tipSeen(TIP);
+    setTipped(true);
+    router.push({ pathname: '/circle/people', params: { circleId, ...(e ? { start: e.card.userId } : {}) } });
   };
   const message = async (e: CircleMemberEntry) => {
     haptic.tap();
@@ -96,6 +102,8 @@ export function CirclePeople({
       {view.members.length ? (
         <View style={{ gap: space.md }}>
           <Head title={`Everyone here · ${view.members.length}`} />
+          <CoachTip id={TIP} icon="expand" text="Tap anyone to see them full screen. Swipe for the next." show={!tipped} />
+          <SeeEveryone list={view.members} onPress={() => open()} />
           <View
             style={{
               borderRadius: radius.card - 4,
@@ -116,11 +124,64 @@ export function CirclePeople({
             ))}
           </View>
           <Text variant="caption1" color="tertiaryLabel">
-            Only people who chose to be shown here. Chats need a verified ID.
+            Only people who chose to be shown here.
           </Text>
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** The way in: faces of the people here, and one tap to see them all full screen. */
+function SeeEveryone({ list, onPress }: { list: CircleMemberEntry[]; onPress: () => void }) {
+  const c = useColors();
+  const faces = list.slice(0, 4);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`See everyone, ${list.length}, full screen`}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.md,
+        padding: space.md,
+        borderRadius: radius.card - 4,
+        borderCurve: 'continuous',
+        backgroundColor: pressed ? c.surfacePressed : c.surface,
+        transform: [{ scale: pressed ? 0.98 : 1 }],
+      })}
+    >
+      <View style={{ flexDirection: 'row' }}>
+        {faces.map((e, i) => (
+          <View
+            key={e.card.userId}
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+              marginLeft: i ? -14 : 0,
+              borderWidth: 2.5,
+              borderColor: c.surface,
+              overflow: 'hidden',
+              backgroundColor: c.fill,
+              zIndex: faces.length - i,
+            }}
+          >
+            <PersonPhoto userId={e.card.userId} position={e.card.photos[0] ?? 0} style={{ flex: 1 }} />
+          </View>
+        ))}
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="headline" weight="800">
+          See everyone
+        </Text>
+        <Text variant="footnote" color="secondaryLabel">
+          Full screen · swipe through
+        </Text>
+      </View>
+      <Icon name="expand" size={17} color={c.tint} />
+    </Pressable>
   );
 }
 
@@ -151,7 +212,7 @@ function FreshRow({
             <Pressable
               onPress={() => onOpen(e)}
               accessibilityRole="button"
-              accessibilityLabel={`${p.firstName}${p.age ? `, ${p.age}` : ''}. See profile`}
+              accessibilityLabel={`${p.firstName}${p.age ? `, ${p.age}` : ''}. Open full screen`}
               style={({ pressed }) => ({
                 width: 132,
                 height: 176,
@@ -233,7 +294,7 @@ function Row({
     <Pressable
       onPress={onOpen}
       accessibilityRole="button"
-      accessibilityLabel={`${p.firstName}${note ? `, ${note}` : ''}. See profile`}
+      accessibilityLabel={`${p.firstName}${note ? `, ${note}` : ''}. Open full screen`}
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
@@ -309,7 +370,7 @@ function Head({
   action,
 }: {
   title: string;
-  action?: { label: string; onPress: () => void };
+  action?: { label: string; icon?: IconName; onPress: () => void };
 }) {
   const c = useColors();
   return (
@@ -323,7 +384,9 @@ function Head({
           accessibilityRole="button"
           accessibilityLabel={action.label}
           hitSlop={8}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 5, opacity: pressed ? 0.6 : 1 })}
         >
+          {action.icon ? <Icon name={action.icon} size={14} color={c.tint} /> : null}
           <Text variant="subheadline" weight="700" style={{ color: c.tint }}>
             {action.label}
           </Text>

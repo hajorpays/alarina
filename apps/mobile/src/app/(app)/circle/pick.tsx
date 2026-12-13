@@ -180,7 +180,7 @@ export default function PickMember() {
         {!data || !members.length ? (
           <EmptyState
             icon="people"
-            title={!data ? 'Start your circle first' : 'No one in your circle yet'}
+            title={!data ? 'Start your circle first' : 'Your circle is ready for its first friend'}
             message="Bring in a single friend, then come back here."
             action={<Button size="medium" title={!data ? 'Start a Circle' : 'Add Friends'} onPress={() => router.push(!data ? '/circle/mine' : '/circle/bring')} />}
           />

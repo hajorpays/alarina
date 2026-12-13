@@ -8,6 +8,7 @@ import { ConsentService } from '../consent/consent.service';
 import { CryptoService } from '../crypto/crypto.service';
 import { PrismaService, type Db } from '../prisma/prisma.service';
 import { InvalidJpegError, sanitiseJpeg } from './jpeg';
+import { PhotoScreenService } from '../safety/photo-screen.service';
 
 /** Upload cap. The apps resize to about 1080px before upload, so real photos are far smaller. */
 export const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
@@ -33,6 +34,7 @@ export class PhotosService {
     private readonly consent: ConsentService,
     private readonly audit: AuditService,
     private readonly matching: MatchingService,
+    private readonly screen: PhotoScreenService,
   ) {}
 
   /**
@@ -56,6 +58,10 @@ export class PhotosService {
     }
     if (Math.min(img.width, img.height) < MIN_SIDE || Math.max(img.width, img.height) > MAX_SIDE) {
       throw invalid('Please choose a clearer photo, at least 320 pixels on each side.');
+    }
+    // Our own photo check (ADR 0058): a profile photo must not be sexual.
+    if (await this.screen.sexual(img.data)) {
+      throw invalid('This photo can’t be used on your profile. Choose one that shows you clearly and fully dressed.');
     }
     const dataEncrypted = this.crypto.encrypt(img.data.toString('base64'));
     await this.prisma.$transaction(async (tx) => {

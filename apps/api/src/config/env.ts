@@ -19,6 +19,17 @@ const bool = z
   .default('false')
   .transform((v) => v === 'true');
 
+/**
+ * Railway's private network (service.railway.internal) is a WireGuard mesh: traffic between
+ * services is encrypted by the network itself, so plain connections there are still encrypted in
+ * transit. Railway's Redis has no TLS, and its Postgres certificate names localhost (so a full
+ * hostname check fails on the private address), which is why this counts as encrypted.
+ */
+const onEncryptedPrivateNetwork = (host: string) => /\.railway\.internal$/i.test(host);
+
+/** Postgres modes that encrypt the connection (`prefer` and `allow` can silently fall back). */
+const TLS_SSLMODES = new Set(['require', 'verify-ca', 'verify-full']);
+
 const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
@@ -113,6 +124,13 @@ const EnvSchema = z
      */
     APPLE_SIGN_IN: z.enum(['off', 'mock', 'apple']).default('off'),
     APPLE_AUDIENCES: z.string().default('ng.alarina.app'),
+    /**
+     * App Store guideline 5.1.1(v): to revoke Sign in with Apple when an account is deleted. From
+     * Apple Developer → Keys (a key with Sign in with Apple): its Key ID and .p8 contents.
+     */
+    APPLE_TEAM_ID: z.string().regex(/^[A-Z0-9]{10}$/).optional(),
+    APPLE_KEY_ID: z.string().regex(/^[A-Z0-9]{10}$/).optional(),
+    APPLE_PRIVATE_KEY: z.string().min(100).optional(),
     SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
     SESSION_IDLE_DAYS: z.coerce.number().int().min(1).max(30).default(7),
     // The phone app stays signed in while it's used (ADR 0051): signed out only after this long unused.
@@ -130,6 +148,13 @@ const EnvSchema = z
     OTP_MAX_PER_HOUR: z.coerce.number().int().min(1).max(20).default(5),
     // Codes one address can be sent in 24 hours, whatever they're for (sign-in, guest, invitation).
     OTP_MAX_PER_DAY: z.coerce.number().int().min(1).max(100).default(15),
+    /**
+     * App Store review only: this one address gets APP_REVIEW_CODE instead of an emailed code, so
+     * Apple's reviewers can sign in. Every other rule still applies (expiry, attempts, limits).
+     * Set both, or neither; clear them once the app is approved.
+     */
+    APP_REVIEW_EMAIL: z.string().email().optional(),
+    APP_REVIEW_CODE: z.string().regex(/^\d{6}$/, 'Six digits').optional(),
 
     /** Public web origin used to build invitation links. */
     WEB_BASE_URL: z.string().url().default('http://localhost:3000'),
@@ -186,11 +211,17 @@ const EnvSchema = z
     VERIFICATION_ATTEMPT_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     VERIFICATION_PENDING_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     /** ADR 0031: ID verification is optional for now. `true` restores ADR 0007's requirement. */
-    REQUIRE_ID_VERIFICATION: z.enum(['true', 'false']).default('false'),
+    /**
+     * A verified ID before anyone is seen or matched. Unset: on in staging and production, off on a
+     * developer's machine. Production refuses false (one person, one account: a ban sticks).
+     */
+    REQUIRE_ID_VERIFICATION: z.enum(['true', 'false']).optional(),
     /** ADR 0046: a verified ID before sending in a dating chat (friend and check-in chats are exempt). */
     REQUIRE_ID_FOR_MESSAGING: z.enum(['true', 'false']).default('true'),
     // ADR 0034: a photo is needed to finish setup.
     REQUIRE_PHOTO: z.enum(['true', 'false']).default('true'),
+    /** "Be open" needs a circle or a friend's recommendation first (strangers don't meet strangers). */
+    OPEN_NEEDS_VOUCH: z.enum(['true', 'false']).default('true'),
     // ADR 0034: the engine no longer sends anonymous "someone may be right for you" proposals; it
     // orders open singles in Discover instead. Kept behind a switch for its tests.
     PLATFORM_PROPOSALS: z.enum(['true', 'false']).default('false'),
@@ -230,6 +261,8 @@ const EnvSchema = z
 
     // Communication, safety & privacy (CLAUDE.md §6.11, §11; ADRs 0010, 0016)
     MESSAGES_PER_CONVERSATION_PER_DAY: z.coerce.number().int().min(10).max(5000).default(300),
+    /** ADR 0058: our own on-server photo check (chat photos blurred, profile photos refused). */
+    PHOTO_SCREENING: z.enum(['on', 'off']).default('on'),
     CLOSED_CONVERSATION_RETENTION_DAYS: z.coerce.number().int().min(1).max(730).default(90),
     REPORT_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(365),
     /** ADR 0053: closed help requests are deleted this many days after closing. */
@@ -268,6 +301,28 @@ const EnvSchema = z
       ctx.addIssue({ code: 'custom', path: ['FIELD_ENCRYPTION_KEY_ID'], message: 'FIELD_ENCRYPTION_KEY_ID must name a key in FIELD_ENCRYPTION_KEYS' });
     }
     const deployed = env.NODE_ENV === 'production' || env.NODE_ENV === 'staging';
+    if (env.NODE_ENV === 'production' && env.REQUIRE_ID_VERIFICATION === 'false') {
+      ctx.addIssue({ code: 'custom', path: ['REQUIRE_ID_VERIFICATION'], message: 'Production needs REQUIRE_ID_VERIFICATION on: everyone is verified before they can be seen.' });
+    }
+    // Encryption in transit inside our own network too: the database and Redis carry personal
+    // data (and Redis the realtime signals), so a deployed API never talks to them in plain text.
+    // Either TLS, or Railway's private network (*.railway.internal), which runs over WireGuard.
+    const db = new URL(env.DATABASE_URL);
+    if (deployed && !TLS_SSLMODES.has(db.searchParams.get('sslmode') ?? '') && !onEncryptedPrivateNetwork(db.hostname)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DATABASE_URL'],
+        message: 'DATABASE_URL must be encrypted in staging/production: add ?sslmode=require (or verify-ca), or use the private *.railway.internal address.',
+      });
+    }
+    const redis = new URL(env.REDIS_URL);
+    if (deployed && redis.protocol !== 'rediss:' && !onEncryptedPrivateNetwork(redis.hostname)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['REDIS_URL'],
+        message: 'REDIS_URL must be encrypted in staging/production: rediss://…, or the private *.railway.internal address.',
+      });
+    }
     if (deployed && env.SMS_PROVIDER === 'mock') {
       ctx.addIssue({
         code: 'custom',
@@ -288,6 +343,12 @@ const EnvSchema = z
         path: ['GOOGLE_SIGN_IN'],
         message: 'The mock Google sign-in cannot be used in staging/production (ADR 0029).',
       });
+    }
+    if (!!env.APP_REVIEW_EMAIL !== !!env.APP_REVIEW_CODE) {
+      ctx.addIssue({ code: 'custom', path: ['APP_REVIEW_CODE'], message: 'Set APP_REVIEW_EMAIL and APP_REVIEW_CODE together, or neither.' });
+    }
+    if (env.APPLE_KEY_ID && (!env.APPLE_TEAM_ID || !env.APPLE_PRIVATE_KEY)) {
+      ctx.addIssue({ code: 'custom', path: ['APPLE_KEY_ID'], message: 'APPLE_KEY_ID needs APPLE_TEAM_ID and APPLE_PRIVATE_KEY.' });
     }
     if (deployed && env.APPLE_SIGN_IN === 'mock') {
       ctx.addIssue({
@@ -402,8 +463,8 @@ export interface AppConfig {
   staffTwoFactorRequired: boolean;
   signInAlerts: boolean;
   google: { mode: 'off' | 'mock' | 'google'; clientId: string | null; clientSecret: string | null };
-  apple: { mode: 'off' | 'mock' | 'apple'; audiences: string[] };
-  otp: { ttlSeconds: number; maxAttempts: number; resendSeconds: number; maxPerHour: number; maxPerDay: number };
+  apple: { mode: 'off' | 'mock' | 'apple'; audiences: string[]; teamId: string | null; keyId: string | null; privateKey: string | null };
+  otp: { ttlSeconds: number; maxAttempts: number; resendSeconds: number; maxPerHour: number; maxPerDay: number; review: { email: string; code: string } | null };
   webBaseUrl: string;
   redisUrl: string;
   runWorkers: boolean;
@@ -423,6 +484,7 @@ export interface AppConfig {
     trustInviteTtlDays: number;
     maxPauseDays: number;
     requirePhoto: boolean;
+    openNeedsVouch: boolean;
   };
   verification: {
     provider: Env['VERIFICATION_PROVIDER'];
@@ -464,6 +526,7 @@ export interface AppConfig {
   };
   safety: {
     messagesPerConversationPerDay: number;
+    photoScreening: boolean;
     closedConversationRetentionDays: number;
     reportRetentionDays: number;
     helpRetentionDays: number;
@@ -546,6 +609,9 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     apple: {
       mode: e.APPLE_SIGN_IN,
       audiences: e.APPLE_AUDIENCES.split(',').map((a) => a.trim()).filter(Boolean),
+      teamId: e.APPLE_TEAM_ID ?? null,
+      keyId: e.APPLE_KEY_ID ?? null,
+      privateKey: e.APPLE_PRIVATE_KEY ?? null,
     },
     otp: {
       ttlSeconds: e.OTP_TTL_SECONDS,
@@ -553,6 +619,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       resendSeconds: e.OTP_RESEND_SECONDS,
       maxPerHour: e.OTP_MAX_PER_HOUR,
       maxPerDay: e.OTP_MAX_PER_DAY,
+      review: e.APP_REVIEW_EMAIL && e.APP_REVIEW_CODE ? { email: e.APP_REVIEW_EMAIL.trim().toLowerCase(), code: e.APP_REVIEW_CODE } : null,
     },
     webBaseUrl: e.WEB_BASE_URL.replace(/\/+$/, ''),
     redisUrl: e.REDIS_URL,
@@ -573,6 +640,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       trustInviteTtlDays: e.TRUST_INVITE_TTL_DAYS,
       maxPauseDays: e.POOL_MAX_PAUSE_DAYS,
       requirePhoto: e.REQUIRE_PHOTO === 'true',
+      openNeedsVouch: e.OPEN_NEEDS_VOUCH === 'true',
     },
     verification: {
       provider: e.VERIFICATION_PROVIDER,
@@ -592,7 +660,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       maxAttempts: e.VERIFICATION_MAX_ATTEMPTS,
       attemptWindowDays: e.VERIFICATION_ATTEMPT_WINDOW_DAYS,
       pendingHours: e.VERIFICATION_PENDING_HOURS,
-      required: e.REQUIRE_ID_VERIFICATION === 'true',
+      required: (e.REQUIRE_ID_VERIFICATION ?? (e.NODE_ENV === 'production' || e.NODE_ENV === 'staging' ? 'true' : 'false')) === 'true',
       forMessaging: e.REQUIRE_ID_FOR_MESSAGING === 'true',
     },
     circles: {
@@ -614,6 +682,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     safety: {
       messagesPerConversationPerDay: e.MESSAGES_PER_CONVERSATION_PER_DAY,
+      photoScreening: e.PHOTO_SCREENING === 'on',
       closedConversationRetentionDays: e.CLOSED_CONVERSATION_RETENTION_DAYS,
       reportRetentionDays: e.REPORT_RETENTION_DAYS,
       helpRetentionDays: e.HELP_RETENTION_DAYS,

@@ -29,7 +29,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShu
   private readonly redis: Redis;
 
   constructor(redisUrl: string) {
-    this.redis = new Redis(redisUrl, { maxRetriesPerRequest: 2, enableOfflineQueue: true });
+    this.redis = new Redis(redisUrl, { maxRetriesPerRequest: 2, enableOfflineQueue: true, family: 0 });
   }
 
   async increment(

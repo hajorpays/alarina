@@ -32,3 +32,7 @@ export const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? `http://${devHost()}:
 if (!__DEV__ && !API_URL.startsWith('https://')) {
   throw new Error('Release builds need an https EXPO_PUBLIC_API_URL.');
 }
+// The same for the web pages the app opens (legal pages, links it shares).
+if (!__DEV__ && !WEB_URL.startsWith('https://')) {
+  throw new Error('Release builds need an https EXPO_PUBLIC_WEB_URL.');
+}

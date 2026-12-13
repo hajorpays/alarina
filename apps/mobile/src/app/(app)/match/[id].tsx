@@ -17,7 +17,7 @@ export default function Match() {
   const c = useColors();
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
   const { data, error, reload } = useLoad(() => api<IntroductionDetail>(`/introductions/${id}`));
-  if (!data && !error) return <Loading kind="hero" />;
+  if (!data && !error) return <Loading kind="profile" />;
   if (!data && error) return <ErrorState message={error} onRetry={reload} />;
   const them = data?.them ?? [];
   const pick = (label: RegExp) => them.find((t) => label.test(t.label))?.value ?? null;

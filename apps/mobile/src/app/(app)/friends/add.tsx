@@ -1,28 +1,43 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState, Fragment } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { shareMessage } from '@/lib/share';
-import type { FriendCodeView } from '@alarina/shared';
+import type { FriendCodeView, OwnedCircleSummary } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { WEB_URL } from '@/lib/config';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { useLoad } from '@/lib/use-load';
 import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
-import { confirm } from '@/ui/action-sheet';
+import { confirm, showActionSheet } from '@/ui/action-sheet';
+import { shareCircleLink } from '@/features/circle-link';
+import { Segmented } from '@/features/circle-ui';
+import { InviteOption } from '@/features/invite-option';
+import { toast } from '@/ui/toast-store';
 import { Icon } from '@/ui/icon';
 import { Banner, Button, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 
 /** "AB3K9XQ2" → "AB3K-9XQ2": easier to read out. */
 const pretty = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
 
+type Tab = 'ON' | 'NEW';
+
 /**
- * Add friends (ADR 0032): share your private code with someone you know, or enter theirs. You're
- * friends once you both agree. There's no search, so nobody can find you without your code.
+ * Add a friend (ADR 0032, 0056): the one place to bring anyone in. Friends come first, and a
+ * circle is filled only from your friends.
+ * - On Alárinà: share your private code, or enter theirs. You're friends once you both agree.
+ * - Not on it yet: send a private link (a coordinator can also invite them to a circle), set up
+ *   their profile (coordinators, ADR 0055), or invite them by email.
+ * There's no search, so nobody can find you without your code.
  */
 export default function AddFriends() {
   const c = useColors();
-  const { data, setData, error, setError, refreshing, refresh, reload } = useLoad(() => api<FriendCodeView>('/friends/code'));
+  const { data, setData, error, setError, refreshing, refresh, reload } = useLoad(async () => {
+    const [code, owned] = await Promise.all([api<FriendCodeView>('/friends/code'), api<OwnedCircleSummary[]>('/circles/owned').catch(() => [])]);
+    return { ...code, owned };
+  });
+  const [tab, setTab] = useState<Tab>('ON');
+  const [sharing, setSharing] = useState(false);
   // Opened from a friend's link (…/f/ABCD1234): their code is filled in, ready to send.
   const { code: linked } = useLocalSearchParams<{ code?: string }>();
   const [code, setCode] = useState(() => (linked && /^[0-9A-Za-z]{8}$/.test(linked) ? pretty(linked.toUpperCase()) : ''));
@@ -49,7 +64,8 @@ export default function AddFriends() {
   async function reset() {
     setBusy('reset');
     try {
-      setData(await api<FriendCodeView>('/friends/code/reset', { method: 'POST' }));
+      const fresh = await api<FriendCodeView>('/friends/code/reset', { method: 'POST' });
+      setData((d) => (d ? { ...d, ...fresh } : d));
       haptic.success();
     } catch (e) {
       setError(errorMessage(e));
@@ -61,9 +77,81 @@ export default function AddFriends() {
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="form" />;
   const mine = pretty(data.code);
   const typed = code.toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const owned = data.owned;
+
+  /** Your friend link: they sign up, open it, and send you a friend request in one tap. */
+  const shareFriendLink = () =>
+    void shareMessage(`Add me as a friend on Alárinà. My code is ${mine}
+${WEB_URL}/f/${data.code}`).then((r) => r === 'copied' && toast.success('Link copied. Paste it to a friend.'));
+
+  /** A coordinator can also invite them to a circle; opening it makes you friends first. */
+  function sendLink() {
+    haptic.tap();
+    if (!owned.length) return shareFriendLink();
+    showActionSheet('Invite them to a circle too?', 'Either way, you become friends first. A circle invite waits for their yes.', [
+      ...owned.map((k) => ({
+        label: k.name,
+        icon: 'people' as const,
+        system: true,
+        onPress: () => {
+          setSharing(true);
+          void shareCircleLink(k.id).finally(() => setSharing(false));
+        },
+      })),
+      { label: 'Just as a Friend', icon: 'personAdd' as const, system: true, onPress: shareFriendLink },
+    ]);
+  }
 
   return (
     <RefreshScroll onRefresh={refresh} refreshing={refreshing} contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: space.lg, paddingTop: space.xl, paddingBottom: 80, gap: space.xl }} keyboardShouldPersistTaps="handled">
+      <View style={{ marginHorizontal: -space.lg }}>
+        <Segmented<Tab>
+          value={tab}
+          onChange={setTab}
+          options={[
+            { key: 'ON', label: 'On Alárinà' },
+            { key: 'NEW', label: 'Not on it yet' },
+          ]}
+        />
+      </View>
+
+      {tab === 'NEW' ? (
+        <View style={{ gap: space.md }}>
+          <InviteOption
+            icon="link"
+            title="Send a private link"
+            body={owned.length ? 'Share it on WhatsApp or anywhere. You can invite them to a circle too.' : 'Share it on WhatsApp or anywhere. They sign up and you’re friends.'}
+            busy={sharing}
+            onPress={sendLink}
+          />
+          {owned.length ? (
+            <InviteOption
+              icon="camera"
+              title="Set up their profile"
+              body="Add their photo, name and email, and pick a circle. They say yes by email — no app needed."
+              tag="Easiest for shy friends"
+              onPress={() => {
+                haptic.tap();
+                router.push('/circle/set-up');
+              }}
+            />
+          ) : null}
+          <Pressable
+            onPress={() => {
+              haptic.tap();
+              router.push('/nominate');
+            }}
+            accessibilityRole="button"
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, padding: space.md, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Icon name="envelope" size={15} color={c.tint} />
+            <Text variant="subheadline" weight="700" style={{ color: c.tint }}>
+              Invite by email instead
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+      <>
       {/* Your code */}
       <View style={{ borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden' }}>
         <View style={{ position: 'absolute', inset: 0, backgroundColor: '#1C1C1E' }} />
@@ -139,6 +227,8 @@ ${WEB_URL}/f/${data.code}`).then((r) => r === 'copied' && setNotice('Copied. Pas
         {notice ? <Banner message={notice} tone="green" /> : null}
         <Button title={busy === 'send' ? 'Sending…' : 'Send Friend Request'} icon="personAdd" disabled={typed.length !== 8 || !!busy} onPress={() => void send()} />
       </View>
+      </>
+      )}
     </RefreshScroll>
   );
 }

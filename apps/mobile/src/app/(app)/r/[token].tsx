@@ -54,13 +54,13 @@ export default function ReferralLink() {
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/discover'));
 
-  if (!ref && !loadError) return <Loading />;
+  if (!ref && !loadError) return <Loading kind="ask" />;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <Stack.Screen options={{ headerShown: false }} />
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + space.md, paddingBottom: insets.bottom + 140, paddingHorizontal: space.lg, gap: space.lg }}>
-        <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Close" style={{ alignSelf: 'flex-end', width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill }}>
+        <Pressable onPress={close} hitSlop={6} accessibilityRole="button" accessibilityLabel="Close" style={{ alignSelf: 'flex-end', width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill }}>
           <Icon name="close" size={14} color={c.secondaryLabel} />
         </Pressable>
 

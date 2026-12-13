@@ -344,7 +344,7 @@ export class AuthService {
     }
   }
 
-  private socialSubHash(provider: SocialProvider, sub: string): string {
+  socialSubHash(provider: SocialProvider, sub: string): string {
     // Namespaced so an account id can never collide with an email, phone or other provider's hash.
     return this.crypto.lookupHash(`${provider === 'GOOGLE' ? 'google' : 'apple'}:${sub}`);
   }

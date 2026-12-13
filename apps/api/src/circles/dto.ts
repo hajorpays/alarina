@@ -195,7 +195,7 @@ export class JoinCircleDto implements JoinApplication {
   @IsIn(['FRIEND', 'MUTUAL_FRIEND', 'NOT_MET'])
   relation!: CircleJoinRelation;
 
-  @ApiPropertyOptional({ maxLength: 40, description: 'Your mutual friend’s first name (MUTUAL_FRIEND only).' })
+  @ApiPropertyOptional({ maxLength: 40, description: 'Your mutual friendâ€™s first name (MUTUAL_FRIEND only).' })
   @ValidateIf((o: JoinCircleDto) => o.relation === 'MUTUAL_FRIEND')
   @IsString()
   @MinLength(2)
@@ -228,6 +228,21 @@ export class UpdateMembershipDto {
   @IsOptional()
   @IsBoolean()
   spotlightOptIn?: boolean;
+
+  @ApiPropertyOptional({ description: 'Take part in this circle’s sister circle (ADR 0061). False steps out.' })
+  @IsOptional()
+  @IsBoolean()
+  inSisterCircles?: boolean;
+}
+
+export class ProposeSisterDto {
+  @ApiProperty({ description: 'Your circle.' })
+  @IsUUID()
+  circleId!: string;
+
+  @ApiProperty({ description: 'A friend’s open circle.' })
+  @IsUUID()
+  sisterCircleId!: string;
 }
 
 export class DirectoryQueryDto {
@@ -301,7 +316,7 @@ export class ClaimCircleInviteDto {
   token: string;
 }
 
-// ─── A friend's profile, set up by the coordinator (ADR 0055) ────────────────
+// â”€â”€â”€ A friend's profile, set up by the coordinator (ADR 0055) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export class SendProfileDraftDto {
   @ApiProperty({ example: 'Tolu' })

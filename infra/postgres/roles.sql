@@ -1,5 +1,5 @@
--- Least-privilege database roles for staging and production (ADR 0050). Run once as the RDS
--- master user, then give the API only alarina_app. Passwords come from the secrets manager:
+-- Least-privilege database roles for staging and production (ADR 0050). Run once as the Railway
+-- Postgres superuser (postgres), then give the API only alarina_app. Passwords come from the secrets manager:
 --   psql "$MASTER_URL" -v app_password="'...'" -v migrator_password="'...'" -f infra/postgres/roles.sql
 --
 -- alarina_migrator owns the schema and runs `prisma migrate deploy` (one-off task only).

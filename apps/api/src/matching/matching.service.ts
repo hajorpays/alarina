@@ -43,6 +43,8 @@ export interface Ready {
   disclosure: DisclosureSettings;
   /** Also opted in to platform-wide discovery (CLAUDE.md §6.8, invariant 9). */
   discoverable: boolean;
+  /** App Store review world: only ever paired with others in it (docs/app-store-submission.md). */
+  reviewDemo: boolean;
 }
 
 export interface MatchingRunResult {
@@ -56,6 +58,7 @@ export interface MatchingRunResult {
 }
 
 const PROFILE_INCLUDE = {
+  user: { select: { reviewDemo: true } },
   intention: true,
   preferences: true,
   pool: true,
@@ -129,7 +132,8 @@ export class MatchingService {
     for (const r of rows) {
       const granted = consentMap.get(r.userId);
       // ADR 0031: ID verification is required only when REQUIRE_ID_VERIFICATION=true.
-      if (this.config.verification.required && !verifiedSet.has(r.userId)) continue;
+      // The App Store review world has no NIN to check; those accounts show no "ID verified" chip.
+      if (this.config.verification.required && !verifiedSet.has(r.userId) && !r.user.reviewDemo) continue;
       if (!PARTICIPATION.every((t) => granted?.has(t))) continue;
       if (!r.intention?.availableToMeet) continue;
       const pool = r.pool;
@@ -144,6 +148,7 @@ export class MatchingService {
         profile,
         disclosure,
         discoverable: optedIn && Boolean(granted?.has('PLATFORM_DISCOVERY')),
+        reviewDemo: r.user.reviewDemo,
       });
     }
     return out;
@@ -221,6 +226,7 @@ export class MatchingService {
    */
   async pairFit(db: Db, a: string, b: string, now = new Date()): Promise<boolean> {
     if (a === b) return false;
+    if (!(await this.sameWorld(db, a, b))) return false;
     if (await this.isBlocked(db, a, b)) return false;
     const [profiles, prefs] = await Promise.all([
       db.participantProfile.findMany({ where: { userId: { in: [a, b] } }, select: { userId: true, genderEncrypted: true, seekingGenderEncrypted: true } }),
@@ -238,6 +244,15 @@ export class MatchingService {
     const rb = ready.get(b);
     if (ra && rb && checkEligibility(ra.profile, rb.profile, this.pairings).length) return false;
     return true;
+  }
+
+  /**
+   * Both real members, or both in the App Store review world: the two never meet
+   * (docs/app-store-submission.md).
+   */
+  async sameWorld(db: Db, a: string, b: string): Promise<boolean> {
+    const demo = await db.user.count({ where: { id: { in: [a, b] }, reviewDemo: true } });
+    return demo === 0 || demo === (a === b ? 1 : 2);
   }
 
   async isBlocked(db: Db, a: string, b: string): Promise<boolean> {
@@ -276,6 +291,7 @@ export class MatchingService {
     if (!ra || !rb) return { ok: false, reasons: [] };
     if (requireDiscovery && (!ra.discoverable || !rb.discoverable))
       return { ok: false, reasons: [] };
+    if (ra.reviewDemo !== rb.reviewDemo) return { ok: false, reasons: [] };
     if (await this.isBlocked(db, a, b)) return { ok: false, reasons: [] };
     if (checkEligibility(ra.profile, rb.profile, this.pairings).length) {
       return { ok: false, reasons: [] };
@@ -313,7 +329,7 @@ export class MatchingService {
     const all = await this.ready(db, now);
     const me = all.get(userId);
     if (!me?.discoverable) return [];
-    const others = [...all.values()].filter((r) => r.discoverable && r.profile.userId !== userId);
+    const others = [...all.values()].filter((r) => r.discoverable && r.profile.userId !== userId && r.reviewDemo === me.reviewDemo);
     const photos = await this.withPhotos(db, [userId, ...others.map((o) => o.profile.userId)]);
     if (!photos.has(userId)) return [];
     const blocks = await db.block.findMany({
@@ -392,7 +408,8 @@ export class MatchingService {
       // ADR 0020: an operator paused discovery. Expiry and queued activations still run.
       return { ran: false, reason: 'PAUSED', evaluated: 0, eligible: 0, proposed: 0 };
     }
-    const pool = [...(await this.ready(this.prisma, now)).values()].filter((r) => r.discoverable);
+    // Never the App Store review world: it only ever sees itself.
+    const pool = [...(await this.ready(this.prisma, now)).values()].filter((r) => r.discoverable && !r.reviewDemo);
     const ids = pool.map((r) => r.profile.userId);
     const [blocks, history] = await Promise.all([
       this.prisma.block.findMany({

@@ -30,3 +30,24 @@ export function exifSegment(text = 'GPS 6.5244N 3.3792E iPhone'): Buffer {
   len.writeUInt16BE(body.length + 2);
   return Buffer.concat([Buffer.from([0xff, 0xe1]), len, body]);
 }
+
+// ─── A tiny but well-formed MP4 ─────────────────────────────────────────────
+const box = (type: string, ...children: Buffer[]) => {
+  const body = Buffer.concat(children);
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(8 + body.length);
+  head.write(type, 4, 'latin1');
+  return Buffer.concat([head, body]);
+};
+export function mp4(seconds: number, handler: 'vide' | 'soun'): Buffer {
+  const mvhd = Buffer.alloc(100);
+  mvhd.writeUInt32BE(1000, 12);
+  mvhd.writeUInt32BE(seconds * 1000, 16);
+  const hdlr = Buffer.alloc(24);
+  hdlr.write(handler, 8, 'latin1');
+  return Buffer.concat([
+    box('ftyp', Buffer.from('isom\0\0\0\0isom', 'latin1')),
+    box('moov', box('mvhd', mvhd), box('udta', box('\xa9xyz', Buffer.from('+06.5244+003.3792/', 'latin1'))), box('trak', box('mdia', box('hdlr', hdlr)))),
+    box('mdat', Buffer.alloc(64, 7)),
+  ]);
+}

@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, type ScrollView, View } from 'react-native';
-import { CIRCLE_OPENS_AT, VISIBILITY_LABELS, VOUCH_LABELS, type FriendRequestView, type FriendSettings, type FriendView, type IncomingPassOffer, type JoinRequestView, type MembershipView, type MyCircleView, type OwnedCircleSummary, type OwnerMemberView } from '@alarina/shared';
+import { CIRCLE_OPENS_AT, VISIBILITY_LABELS, VOUCH_LABELS, type FriendRequestView, type FriendSettings, type FriendView, type IncomingPassOffer, type JoinRequestView, type MembershipView, type MyCircleView, type OwnedCircleSummary, type OwnerMemberView, type ParticipantView } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { useLoad } from '@/lib/use-load';
@@ -39,19 +39,21 @@ export default function Circles() {
   const c = useColors();
   const scroll = useRef<ScrollView>(null);
   const { data, error, setError, refreshing, refresh, reload } = useLoad(async () => {
-    const [owned, memberships, network, requests, settings, passOffers] = await Promise.all([
+    const [owned, memberships, network, requests, settings, passOffers, me] = await Promise.all([
       api<OwnedCircleSummary[]>('/circles/owned'),
       api<MembershipView[]>('/circles/memberships'),
       api<FriendView[]>('/circles/friends'),
       api<FriendRequestView[]>('/friends/requests'),
       api<FriendSettings>('/friends/settings'),
       api<IncomingPassOffer[]>('/circles/pass-offers'),
+      // Married, engaged or partnered people only help (ADR 0048): there's nothing for them to join.
+      api<ParticipantView>('/participants/me').catch(() => null),
     ]);
     // The circle you were looking at, if it's still yours; else your first.
     const pick = owned.find((o) => o.id === getActiveCircle())?.id ?? owned[0]?.id ?? null;
     setActiveCircle(pick);
     const mine = pick ? (await api<{ circle: MyCircleView | null }>(minePath('', pick))).circle : null;
-    return { owned, mine, memberships, network, requests, settings, passOffers };
+    return { owned, mine, memberships, network, requests, settings, passOffers, helper: !!me?.recommenderOnly };
   });
   const [tab, setTab] = useState<Tab | null>(null);
   // Opened from elsewhere (e.g. a circle card on Discover): go to that tab, once per request.
@@ -89,7 +91,11 @@ export default function Circles() {
   const requests = data?.requests ?? [];
   const owned = data?.owned ?? [];
   const waitingOnYou = owned.reduce((n, o) => n + o.waiting, 0) + (mine ? mine.members.filter((x) => x.passAsked).length : 0);
-  const current: Tab = tab ?? (waitingOnYou ? 'mine' : joined.length ? 'joined' : 'friends');
+  const helper = data?.helper ?? false;
+  // Friends come first (ADR 0056): it's where everything starts, so it's the first tab and the
+  // default when nothing else is waiting. Helpers never join circles, so they don't see Joined.
+  const picked = tab === 'joined' && helper ? null : tab;
+  const current: Tab = picked ?? (waitingOnYou ? 'mine' : joined.length && !helper ? 'joined' : 'friends');
 
   return (
     <RefreshScroll ref={scroll} onRefresh={refresh} refreshing={refreshing}
@@ -98,10 +104,10 @@ export default function Circles() {
       stickyHeaderIndices={[1]}
     >
       <TourTarget id="circles.header" scroll={scroll}>
-      <TabHeader title="Circles" subtitle="Singles Circles, through people you know" trailing={
+      <TabHeader title="Circles" subtitle="Circles of singles, through people you know" trailing={
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <InboxButton count={offers.length + (data?.passOffers.length ?? 0)} />
-            <GlassButton icon="search" label="Find a circle" onPress={() => router.push('/circle/find')} />
+            <GlassButton icon="search" label="Find a Circle" onPress={() => router.push('/circle/find')} />
           </View>
         } />
       </TourTarget>
@@ -110,9 +116,9 @@ export default function Circles() {
           value={current}
           onChange={setTab}
           options={[
-            { key: 'joined', label: 'Joined' },
             { key: 'friends', label: 'Friends', badge: requests.length || undefined },
-            { key: 'mine', label: 'Mine', badge: waitingOnYou || undefined },
+            ...(helper ? [] : [{ key: 'joined' as const, label: 'Joined' }]),
+            { key: 'mine', label: owned.length > 1 ? 'Mine' : 'My Circle', badge: waitingOnYou || undefined },
           ]}
         />
       </View>
@@ -146,7 +152,7 @@ function Joined({ list, onFriends, onChanged }: { list: MembershipView[]; onFrie
     return (
       <Empty
         icon="people"
-        title="No Singles Circles yet"
+        title="Your circles will live here"
         body="Ask to join one, or a friend inside brings you in."
         action={{ label: 'Your Friends', onPress: onFriends }}
       />
@@ -374,7 +380,7 @@ function MainActions({ circle }: { circle: MyCircleView }) {
 
 /** Your circle in one compact card; tap to manage it. */
 function CircleSummary({ circle }: { circle: MyCircleView }) {
-  const title = circle.circle.name ?? 'My Singles Circle';
+  const title = circle.circle.name ?? 'My Circle';
   const faces = circle.members.filter((m) => m.photoCount > 0).map((m) => m.userId);
   const passes = circle.members.filter((m) => m.pass).length;
   return (
@@ -530,7 +536,7 @@ function WaitingTabs({ joins, passes }: { joins: ReactNode[]; passes: ReactNode[
         <View style={{ alignItems: 'center', gap: 6, paddingVertical: space.lg }}>
           <Icon name={showing === 'join' ? 'personAdd' : 'ticket'} size={20} color={c.tertiaryLabel} />
           <Text variant="subheadline" color="secondaryLabel" align="center">
-            {showing === 'join' ? 'Nobody is asking to join.' : 'Nobody is asking for a pass.'}
+            {showing === 'join' ? 'All caught up. New join requests show up here.' : 'All caught up. New pass requests show up here.'}
           </Text>
         </View>
       )}
@@ -564,7 +570,7 @@ function StartCircle() {
         <LinearGradient colors={['transparent', 'rgba(0,0,0,0.55)']} style={{ position: 'absolute', inset: 0 }} />
         <Glass onPhoto style={{ position: 'absolute', left: space.sm, right: space.sm, bottom: space.sm, borderRadius: radius.lg + 2, padding: space.lg, gap: space.sm }}>
           <Text variant="title2" weight="800" style={{ color: '#FFFFFF' }}>
-            Start your Singles Circle
+            Start your circle
           </Text>
           <Text variant="subheadline" style={{ color: 'rgba(255,255,255,0.9)' }}>
             Gather your single friends so they can meet each other.
@@ -606,8 +612,8 @@ function PassAsk({ m, busy, onGive, onNotNow }: { m: OwnerMemberView; busy: bool
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: space.sm, paddingHorizontal: 4, paddingBottom: 4 }}>
-        <QuietButton label="Not now" onPress={onNotNow} disabled={busy} a11y={`Not now, ${m.name}`} />
-        <QuietButton label="Give a pass" icon="ticket" accent onPress={onGive} disabled={busy || !m.ready} a11y={`Give ${m.name} a pass`} />
+        <QuietButton label="Not Now" onPress={onNotNow} disabled={busy} a11y={`Not now, ${m.name}`} />
+        <QuietButton label="Give a Pass" icon="ticket" accent onPress={onGive} disabled={busy || !m.ready} a11y={`Give ${m.name} a pass`} />
       </View>
     </View>
   );

@@ -2,7 +2,6 @@ import { router } from 'expo-router';
 import { isValidElement, useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, FadeInDown, FadeInUp, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withTiming, FadeIn } from 'react-native-reanimated';
-import Svg, { Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CITIES,
@@ -34,10 +33,13 @@ import {
   type WantsChildren,
   LOVE_WORDS,
   wordRef,
+  MAX_AGE,
+  MIN_AGE,
 } from '@alarina/shared';
 import { AGE_LEANS, ageFrom, BirthdayPicker, leanRange, type AgeLean } from '@/features/onboarding-steps';
 import { JOURNEY_DONE } from '@/features/onboarding';
 import { PhotoGrid } from '@/features/photo-grid';
+import { SetupWin } from '@/features/setup-win';
 import { api, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { prefs } from '@/lib/storage';
@@ -47,7 +49,7 @@ import { Icon, type IconName } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { confirmBeOpen } from '@/features/open-switch';
 import { Mascot, mascotName, type MascotName } from '@/ui/mascot';
-import { BigNumber, RangeSlider, SelectField, TagCloud } from '@/ui/onboard';
+import { RangeSlider, SelectField, TagCloud } from '@/ui/onboard';
 import { haptic, Text } from '@/ui/primitives';
 import { confirm } from '@/ui/action-sheet';
 
@@ -55,16 +57,17 @@ import { confirm } from '@/ui/action-sheet';
 type Goal = 'me' | 'friends' | 'both';
 type Way = 'open' | 'join' | 'create';
 type StepId =
-  | 'goal' | 'status' | 'name' | 'gender' | 'meet' | 'promise' | 'intention' | 'timeline' | 'seeking' | 'birthday' | 'place'
+  | 'goal' | 'status' | 'name' | 'gender' | 'meet' | 'promise' | 'standards' | 'intention' | 'timeline' | 'seeking' | 'birthday' | 'place'
   | 'ages' | 'kids' | 'wantKids' | 'smoke' | 'drink' | 'genotype' | 'interests' | 'photo' | 'bio' | 'how' | 'done';
 
-const DATING: StepId[] = ['goal', 'status', 'name', 'gender', 'meet', 'promise', 'intention', 'timeline', 'seeking', 'birthday', 'place', 'ages', 'kids', 'wantKids', 'smoke', 'drink', 'genotype', 'interests', 'photo', 'bio', 'how', 'done'];
-// Everyone says their relationship status second (ADR 0048), so both paths line up there.
+// "Find someone for me" (or "Both") already says you're single, so the dating path never asks
+// again: picking it saves SINGLE (ADR 0048). Only matchmakers are asked, since they may be either.
+const DATING: StepId[] = ['goal', 'name', 'gender', 'meet', 'promise', 'standards', 'intention', 'timeline', 'seeking', 'birthday', 'place', 'ages', 'kids', 'wantKids', 'smoke', 'drink', 'genotype', 'interests', 'photo', 'bio', 'how', 'done'];
 const FRIENDS_ONLY: StepId[] = ['goal', 'status', 'name', 'meet', 'done'];
 
 /** The setup in four parts, so people can see how far along they are. */
 const CHAPTERS: { name: string; steps: StepId[] }[] = [
-  { name: 'About you', steps: ['goal', 'status', 'name', 'gender', 'meet', 'promise'] },
+  { name: 'About you', steps: ['goal', 'status', 'name', 'gender', 'meet', 'promise', 'standards'] },
   { name: 'What you want', steps: ['intention', 'timeline', 'seeking', 'birthday', 'place', 'ages'] },
   { name: 'Your life', steps: ['kids', 'wantKids', 'smoke', 'drink', 'genotype'] },
   { name: 'Your profile', steps: ['interests', 'photo', 'bio', 'how'] },
@@ -82,6 +85,8 @@ interface Answers {
   gender: Gender | null;
   seeking: Gender | null;
   consent: [boolean, boolean];
+  /** Ticked the community standards. */
+  standards: boolean;
   intention: RelationshipIntention | null;
   timeline: MarriageTimeline | null;
   dob: string | null;
@@ -102,12 +107,12 @@ interface Answers {
 const INTENTIONS: { key: RelationshipIntention; title: string; body: string; icon: IconName }[] = [
   { key: 'MARRIAGE_ORIENTED', title: 'Marriage-minded', body: 'I’m looking for my husband or wife', icon: 'heart' },
   { key: 'SERIOUS_RELATIONSHIP', title: 'Something serious', body: 'A committed relationship, and we’ll see', icon: 'sparkles' },
-  { key: 'OPEN_TO_EXPLORING', title: 'Open to exploring', body: 'A meaningful connection, at my pace', icon: 'leaf' },
+  { key: 'OPEN_TO_EXPLORING', title: 'Seeing where it goes', body: 'Dating with intent, at my own pace', icon: 'leaf' },
 ];
 
 const WAYS: { key: Way; icon: IconName; title: string; body: string }[] = [
   { key: 'open', icon: 'sparkles', title: 'Be open', body: 'Singles who fit see your photos, and you see theirs. Off unless you pick it.' },
-  { key: 'join', icon: 'people', title: 'Join a friend’s circle', body: 'People your friends vouch for.' },
+  { key: 'join', icon: 'people', title: 'Join a friend’s circle', body: 'People your friends know personally.' },
   { key: 'create', icon: 'personAdd', title: 'Start my own circle', body: 'Bring your single friends together.' },
 ];
 
@@ -122,6 +127,7 @@ function fromView(v: ParticipantView, name: string): Answers {
     gender: v.gender,
     seeking: v.seekingGender,
     consent: v.status === 'NOT_STARTED' ? [false, false] : [true, true],
+    standards: v.standardsAgreed,
     intention: v.intention?.intention ?? null,
     timeline: v.intention?.marriageTimeline ?? null,
     dob: v.dateOfBirth,
@@ -147,6 +153,7 @@ function answered(step: StepId, v: ParticipantView): boolean {
   switch (step) {
     case 'goal': case 'name': case 'meet': case 'promise': return started;
     case 'status': return v.relationshipStatus !== null;
+    case 'standards': return v.standardsAgreed;
     case 'gender': return started && (!v.matchingDetailsEnabled || !!v.gender);
     case 'intention': case 'timeline': return !!v.intention;
     case 'seeking': return !v.matchingDetailsEnabled || !!v.seekingGender;
@@ -239,7 +246,7 @@ export default function JourneyChat() {
 
   // A way out at any point: answers so far are saved, and setup picks up here next time.
   const leave = useCallback(() => {
-    confirm('Finish setup later?', 'Your answers so far are saved. You can pick up where you left off.', 'Finish later', () => {
+    confirm('Finish setup later?', 'Your answers so far are saved. You can pick up where you left off.', 'Finish Later', () => {
       haptic.tap();
       if (router.canGoBack()) router.back();
       else router.replace('/discover');
@@ -267,6 +274,18 @@ export default function JourneyChat() {
     haptic.tap();
     if (save && a) void submit(() => save({ ...a, [k]: v }));
     else setTimeout(next, 220);
+  };
+
+  /**
+   * "Find someone for me" and "Both" mean you're single: say so once, here, and move on (ADR 0048).
+   * "Help my friends" goes on to ask, because a matchmaker may be single or not.
+   */
+  const chooseGoal = (g: Goal) => {
+    if (g === 'friends' || a?.rel === 'SINGLE') return pick('goal', g);
+    pick('goal', g, async () => {
+      saveV(await api<ParticipantView>('/participants/me/relationship-status', { method: 'PUT', body: { status: 'SINGLE' } }));
+      set('rel', 'SINGLE');
+    });
   };
 
   async function submit(fn: () => Promise<void>) {
@@ -336,16 +355,17 @@ export default function JourneyChat() {
         body = (
           <Options>
             {/* Someone who said they're not single only helps friends (ADR 0048). */}
-            {view.recommenderOnly ? null : <Option icon="heart" title="Find someone for me" body="I’m single and ready to meet someone" on={a.goal === 'me'} onPress={() => pick('goal', 'me')} />}
-            <Option icon="people" title="Help my friends find love" body="I’m here as a matchmaker" on={a.goal === 'friends'} onPress={() => pick('goal', 'friends')} />
-            {view.recommenderOnly ? null : <Option icon="sparkles" title="Both" body="Find someone, and play cupid for friends" on={a.goal === 'both'} onPress={() => pick('goal', 'both')} />}
+            {view.recommenderOnly ? null : <Option icon="heart" title="Find someone for me" body="I’m single and ready to meet someone" on={a.goal === 'me'} onPress={() => chooseGoal('me')} />}
+            <Option icon="people" title="Help my friends find love" body="I’m here as a matchmaker" on={a.goal === 'friends'} onPress={() => chooseGoal('friends')} />
+            {view.recommenderOnly ? null : <Option icon="sparkles" title="Both" body="Find someone, and play cupid for friends" on={a.goal === 'both'} onPress={() => chooseGoal('both')} />}
           </Options>
         );
         break;
       case 'status': {
-        say = a.goal === 'friends' ? 'Lovely. One quick thing first.' : 'Love that. One quick thing first.';
-        title = 'Are you single?';
-        hint = 'Private, never shown to anyone. Alárinà matchmaking is just for singles; everyone can help friends.';
+        // Only matchmakers see this: they may be single themselves, or married, engaged or taken.
+        say = 'A matchmaker! Lovely. One quick thing first.';
+        title = 'And you, what’s your status?';
+        hint = 'Private, never shown to anyone. If you’re single, you can meet someone here too, anytime.';
         const save = async (ans: Answers) => {
           saveV(await api<ParticipantView>('/participants/me/relationship-status', { method: 'PUT', body: { status: ans.rel } }));
           // Married, engaged or in a relationship: here to help friends, never to date (ADR 0048).
@@ -361,9 +381,9 @@ export default function JourneyChat() {
         break;
       }
       case 'name':
-        say = a.goal === 'friends' && a.rel && a.rel !== 'SINGLE'
-          ? 'Then you’re here as a matchmaker. Your friends are lucky to have you.'
-          : a.goal === 'friends' ? 'A matchmaker! Your friends are lucky to have you.' : 'Love that. Let’s get you ready, it only takes a few minutes.';
+        say = a.goal === 'friends'
+          ? 'Your friends are lucky to have you.'
+          : 'Love that. Let’s get you ready, it only takes a few minutes.';
         title = 'What should I call you?';
         hint = 'Your first name is how friends find you.';
         body = <Input value={a.name} onChange={(v) => set('name', v)} placeholder="First name" autoFocus maxLength={60} />;
@@ -403,7 +423,7 @@ export default function JourneyChat() {
             friends={a.goal === 'friends'}
           />
         );
-        cta = { label: 'Let’s go', onPress: next };
+        cta = { label: 'Let’s Go', onPress: next };
         break;
       case 'promise':
         say = `Before we go on, here’s my promise to you, ${first}.`;
@@ -417,7 +437,7 @@ export default function JourneyChat() {
           </View>
         );
         cta = {
-          label: 'I’m in',
+          label: 'I’m In',
           disabled: !a.consent[0] || !a.consent[1],
           onPress: () =>
             void submit(async () => {
@@ -425,6 +445,21 @@ export default function JourneyChat() {
                 saveV(await api<ParticipantView>('/participants/me/start', { method: 'POST', body: { consentParticipation: true, consentPreferenceProcessing: true } }));
               }
             }),
+        };
+        break;
+      case 'standards':
+        say = 'One more promise, and this one is yours.';
+        title = 'Here for something real';
+        body = (
+          <View style={{ gap: space.md }}>
+            <Standards />
+            <Check on={a.standards} onPress={() => set('standards', !a.standards)} text="I’m here for something real, and I’ll keep to these." />
+          </View>
+        );
+        cta = {
+          label: 'I Agree',
+          disabled: !a.standards,
+          onPress: () => void submit(async () => saveV(await api<ParticipantView>('/participants/me/standards', { method: 'POST' }))),
         };
         break;
       case 'intention': {
@@ -486,16 +521,9 @@ export default function JourneyChat() {
         say = age ? `${age}, a great age to meet someone. Who should I look for?` : 'Who should I look for?';
         title = 'What ages feel right?';
         body = (
-          <View style={{ gap: space.lg }}>
-            {age ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-                {(Object.keys(AGE_LEANS) as AgeLean[]).map((k) => (
-                  <Chip key={k} label={AGE_LEANS[k]} on={lean === k} onPress={() => set('ages', leanRange(k, age))} />
-                ))}
-              </View>
-            ) : null}
-            <BigNumber value={`${a.ages[0]}–${a.ages[1]}`} caption="years old" size={64} />
-            <RangeSlider min={18} max={70} low={a.ages[0]} high={a.ages[1]} onChange={(lo, hi) => set('ages', [lo, hi])} label="Age range" />
+          <View style={{ gap: space.xl }}>
+            {age ? <AgePresets age={age} lean={lean} onPick={(k) => set('ages', leanRange(k, age))} /> : null}
+            <AgeRange low={a.ages[0]} high={a.ages[1]} custom={!lean} onChange={(lo, hi) => set('ages', [lo, hi])} />
           </View>
         );
         cta = { label: 'Continue', onPress: () => void submit(() => preferences({ ageMin: a.ages[0], ageMax: a.ages[1], partnerStates: [], partnerAreas: [] })) };
@@ -585,17 +613,25 @@ export default function JourneyChat() {
         title = 'How would you like to meet people?';
         body = (
           <Options>
-            {WAYS.map((w) => (
-              <Option
-                key={w.key}
-                icon={w.icon}
-                title={w.title}
-                body={w.body}
-                multi
-                on={a.ways.includes(w.key)}
-                onPress={() => { haptic.tap(); set('ways', a.ways.includes(w.key) ? a.ways.filter((x) => x !== w.key) : [...a.ways, w.key]); }}
-              />
-            ))}
+            {WAYS.map((w) => {
+              // "Be open" is earned: someone who knows you vouches first (a circle, or a recommendation).
+              const locked = w.key === 'open' && !view.canBeOpen;
+              return (
+                <Option
+                  key={w.key}
+                  icon={locked ? 'lockLine' : w.icon}
+                  title={w.title}
+                  body={locked ? 'Unlocks once you’re in a circle or a friend recommends you.' : w.body}
+                  multi
+                  on={!locked && a.ways.includes(w.key)}
+                  onPress={() => {
+                    haptic.tap();
+                    if (locked) return;
+                    set('ways', a.ways.includes(w.key) ? a.ways.filter((x) => x !== w.key) : [...a.ways, w.key]);
+                  }}
+                />
+              );
+            })}
           </Options>
         );
         hint = a.ways.includes('open') ? 'With “Be open”, singles outside your circles who fit can see your photos, first name, age and area.' : undefined;
@@ -655,7 +691,6 @@ export default function JourneyChat() {
   const counted = steps.filter((x) => x !== 'done');
   const done = step === 'done';
   const pct = done ? 100 : Math.round((index / counted.length) * 100);
-  const part = CHAPTERS.find((ch) => ch.steps.includes(step))?.name ?? 'All done';
   const showBack = index > 0 && !done;
   const typing = ready !== step;
   // The intro and the finish are shown in the conversation itself; everything else is answered below.
@@ -672,15 +707,38 @@ export default function JourneyChat() {
         onLater={leave}
         onChoose={(g) => {
           setIntroDone(true);
-          pick('goal', g);
+          chooseGoal(g);
         }}
+      />
+    );
+  }
+
+  // The finish is its own moment, full screen: a win, not one more message in the thread.
+  if (done && a) {
+    return (
+      <SetupWin
+        title={a.goal === 'friends' ? `Welcome, ${first}!` : `You’re in, ${first}!`}
+        goal={a.goal === 'friends' ? null : goalLine(a, true)}
+        next={
+          a.goal === 'friends'
+            ? 'First step: add a friend, then bring the single ones into a circle.'
+            : a.ways.includes('create')
+              ? 'First step: start your circle and bring in two single friends.'
+              : a.ways.includes('join')
+                ? 'First step: find a friend’s circle to join.'
+                : 'First step: see who fits you. We’ll let you know when someone new shows up.'
+        }
+        cta={cur.cta?.label ?? 'Continue'}
+        onContinue={() => void finish()}
+        photo={view.photos.length > 0}
+        buddy={buddy}
       />
     );
   }
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      {/* Header, laid out like the app's own chats: back, your companion (with progress as a ring), status, skip. */}
+      {/* Header, laid out like the app's own chats: back, your companion, skip, close; then how far along you are. */}
       <View style={{ paddingTop: insets.top, backgroundColor: c.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.separator }}>
         <View style={{ height: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, gap: space.md }}>
           <Pressable
@@ -693,10 +751,8 @@ export default function JourneyChat() {
           >
             <Icon name="back" size={17} color={c.label} />
           </Pressable>
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md }} accessibilityLabel={`${face === 'guide' ? 'Alárinà' : companion.name}. ${part}, ${pct} percent done`}>
-            <Ring pct={pct}>
-              <GuideFace face={face} size={36} mood={cur.mood} still={typing} />
-            </Ring>
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md }} accessibilityLabel={face === 'guide' ? 'Alárinà' : companion.name}>
+            <GuideFace face={face} size={40} mood={cur.mood} still={typing} />
             <View style={{ flex: 1, gap: 1 }}>
               <Text variant="headline" weight="800" numberOfLines={1}>{face === 'guide' ? 'Alárinà' : companion.name}</Text>
               {typing ? (
@@ -705,7 +761,7 @@ export default function JourneyChat() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                   <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.green }} />
                   <Text variant="caption1" weight="700" color="secondaryLabel" numberOfLines={1}>
-                    {done ? 'All done' : `${part} · ${pct}%`}
+                    Here to help
                   </Text>
                 </View>
               )}
@@ -733,6 +789,7 @@ export default function JourneyChat() {
             </Pressable>
           ) : null}
         </View>
+        <Progress steps={counted} at={done ? counted.length : index} />
       </View>
 
       {a.goal !== 'friends' && index > steps.indexOf('name') ? <CardPreview a={a} view={view} age={age} pct={pct} agesSet={index > steps.indexOf('ages') && steps.includes('ages')} /> : null}
@@ -877,6 +934,8 @@ function replyText(s: StepId, a: Answers, age: number | null): string {
       return 'Let’s go';
     case 'promise':
       return 'I’m in';
+    case 'standards':
+      return 'I agree';
     case 'intention':
       return INTENTIONS.find((x) => x.key === a.intention)?.title ?? skipped;
     case 'timeline':
@@ -1010,32 +1069,65 @@ function Dot({ i }: { i: number }) {
   return <Animated.View style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.secondaryLabel }, style]} />;
 }
 
-/** A coral ring around the companion that fills as you go. */
-function Ring({ pct, children }: { pct: number; children: ReactNode }) {
+/**
+ * How far along you are, at a glance: one bar per part of the setup ("About you", "What you
+ * want"…), each filling as you answer, with the part's name and "Part 2 of 4". A short path that
+ * is all one part (matchmakers) shows a bar per question instead.
+ */
+function Progress({ steps, at }: { steps: StepId[]; at: number }) {
   const c = useColors();
-  const size = 46;
-  const stroke = 2.5;
-  const r = (size - stroke) / 2;
-  const len = 2 * Math.PI * r;
+  const parts = CHAPTERS.map((ch) => ({ name: ch.name, steps: steps.filter((s) => ch.steps.includes(s)) })).filter((p) => p.steps.length);
+  const byQuestion = parts.length < 2;
+  const finished = at >= steps.length;
+  const current = steps[Math.min(at, steps.length - 1)];
+  const segments = byQuestion
+    ? steps.map((_, i) => (i < at ? 1 : 0))
+    : parts.map((p) => {
+        const answered = p.steps.filter((s) => steps.indexOf(s) < at).length;
+        return answered / p.steps.length;
+      });
+  const partIndex = byQuestion ? 0 : Math.max(0, parts.findIndex((p) => current && p.steps.includes(current)));
+  const left = finished ? 'All done' : byQuestion ? (parts[0]?.name ?? 'About you') : parts[partIndex]!.name;
+  const right = finished ? null : byQuestion ? `${at + 1} of ${steps.length}` : `Part ${partIndex + 1} of ${parts.length}`;
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={size} height={size} style={{ position: 'absolute' }}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.fillStrong} strokeWidth={stroke} fill="none" />
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          stroke={c.tint}
-          strokeWidth={stroke}
-          fill="none"
-          strokeLinecap="round"
-          strokeDasharray={`${len} ${len}`}
-          strokeDashoffset={len * (1 - pct / 100)}
-          rotation={-90}
-          origin={`${size / 2}, ${size / 2}`}
-        />
-      </Svg>
-      {children}
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={finished ? 'Setup complete' : `${left}, ${right}`}
+      style={{ paddingHorizontal: space.lg, paddingBottom: 12, gap: 8 }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {finished ? <Icon name="checkCircle" size={15} color={c.green} /> : null}
+          <Text variant="footnote" weight="800">{left}</Text>
+        </View>
+        {right ? (
+          <Text variant="footnote" weight="600" color="secondaryLabel" style={{ fontVariant: ['tabular-nums'] }}>
+            {right}
+          </Text>
+        ) : null}
+      </View>
+      <View style={{ flexDirection: 'row', gap: 5 }}>
+        {segments.map((f, i) => (
+          <Segment key={i} fill={finished ? 1 : f} on={!finished && (byQuestion ? i === at : i === partIndex)} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** One bar: a soft track, filled in coral; the one you're on is slightly darker so you can find it. */
+function Segment({ fill, on }: { fill: number; on: boolean }) {
+  const c = useColors();
+  const reduce = useReducedMotion();
+  const w = useSharedValue(fill);
+  useEffect(() => {
+    w.set(reduce ? fill : withTiming(fill, { duration: 420, easing: Easing.out(Easing.cubic) }));
+  }, [fill, reduce, w]);
+  const style = useAnimatedStyle(() => ({ width: `${Math.max(0, Math.min(1, w.get())) * 100}%` }));
+  return (
+    <View style={{ flex: 1, height: 5, borderRadius: 3, overflow: 'hidden', backgroundColor: on ? c.fillStrong : c.fill }}>
+      <Animated.View style={[{ height: '100%', borderRadius: 3, backgroundColor: c.tint }, style]} />
     </View>
   );
 }
@@ -1198,16 +1290,16 @@ function Intro({ onChoose, onLater }: { onChoose: (g: Goal) => void; onLater: ()
 
         <Animated.View entering={enter(260)} style={{ gap: space.md }}>
           <View style={{ flexDirection: 'row', gap: space.sm }}>
-            <Choice icon="heartFill" title="Find love for me" filled onPress={() => choose('me')} />
-            <Choice icon="heartHand" title="Help a friend find love" onPress={() => choose('friends')} />
+            <Choice icon="heartFill" title="Find someone for me" filled onPress={() => choose('me')} />
+            <Choice icon="heartHand" title="Help my friends find love" onPress={() => choose('friends')} />
           </View>
           <Pressable onPress={() => choose('both')} hitSlop={8} accessibilityRole="button" style={({ pressed }) => ({ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}>
-            <Text variant="subheadline" weight="700">I’d like to do both</Text>
+            <Text variant="subheadline" weight="700">Both</Text>
             <Icon name="arrowRight" size={12} color={c.label} />
           </Pressable>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
             <Icon name="eyeSlash" size={11} color={c.secondaryLabel} />
-            <Text variant="caption1" color="secondaryLabel">Nobody is told you joined. Takes about 3 minutes.</Text>
+            <Text variant="caption1" color="secondaryLabel">Nobody is told you joined. Takes about 5 minutes.</Text>
           </View>
         </Animated.View>
       </View>
@@ -1266,7 +1358,7 @@ function GuideCard({ name, meaning, buddy, friends }: { name: string; meaning: s
     { icon: 'bellBadge', title: 'A quiet nudge', line: 'When someone new joins a friend’s circle.' },
     { icon: 'clap', title: 'A cheer', line: friends ? 'Every time you bring a friend in.' : 'Every time you make a move.' },
   ];
-  const sample = LOVE_WORDS.find((w) => w.chapter === 1 && w.verse === 1) ?? LOVE_WORDS[0]!;
+  const sample = LOVE_WORDS[0]!;
   return (
     <View style={{ marginLeft: 38, borderRadius: 28, borderCurve: 'continuous', backgroundColor: '#111114', overflow: 'hidden' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, paddingBottom: space.md }}>
@@ -1339,12 +1431,91 @@ function Tile({ label, on, onPress, wide }: { label: string; on: boolean; onPres
   );
 }
 
-function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+/**
+ * Quick picks for the age range: three clear cards, each showing the range it sets, with a radio
+ * mark so it's obvious they're tappable and which one is on.
+ */
+function AgePresets({ age, lean, onPick }: { age: number; lean: AgeLean | null; onPick: (k: AgeLean) => void }) {
   const c = useColors();
   return (
-    <Pressable onPress={() => { haptic.tap(); onPress(); }} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ height: 40, paddingHorizontal: space.lg, borderRadius: 20, justifyContent: 'center', backgroundColor: on ? c.label : c.surface }}>
-      <Text variant="subheadline" weight="700" style={{ color: on ? c.background : c.label }}>{label}</Text>
-    </Pressable>
+    <View style={{ gap: space.sm }} accessibilityRole="radiogroup">
+      {(Object.keys(AGE_LEANS) as AgeLean[]).map((k) => {
+        const on = lean === k;
+        const [lo, hi] = leanRange(k, age);
+        return (
+          <Pressable
+            key={k}
+            onPress={() => {
+              haptic.tap();
+              onPick(k);
+            }}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={`${AGE_LEANS[k]}, ${lo} to ${hi}`}
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: space.md,
+              minHeight: 60,
+              paddingHorizontal: space.lg,
+              borderRadius: 18,
+              borderCurve: 'continuous',
+              borderWidth: on ? 2 : 1.5,
+              borderColor: on ? c.tint : c.separator,
+              backgroundColor: c.surface,
+              transform: [{ scale: pressed ? 0.98 : 1 }],
+            })}
+          >
+            <Text variant="body" weight={on ? '800' : '600'} style={{ flex: 1 }}>
+              {AGE_LEANS[k]}
+            </Text>
+            <Text variant="subheadline" weight="700" color="secondaryLabel" style={{ fontVariant: ['tabular-nums'] }}>
+              {lo}–{hi}
+            </Text>
+            <View
+              style={{
+                width: 22,
+                height: 22,
+                borderRadius: 11,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderWidth: on ? 0 : 2,
+                borderColor: c.tertiaryLabel,
+                backgroundColor: on ? c.tint : 'transparent',
+              }}
+            >
+              {on ? <Icon name="check" size={11} color="#FFFFFF" /> : null}
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The range itself: the two ages, big and clear, with the slider to fine-tune them. */
+function AgeRange({ low, high, custom, onChange }: { low: number; high: number; custom: boolean; onChange: (lo: number, hi: number) => void }) {
+  const c = useColors();
+  return (
+    <View style={{ gap: space.sm, padding: space.lg, paddingBottom: space.sm, borderRadius: 22, borderCurve: 'continuous', backgroundColor: c.surface }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <Text variant="footnote" weight="700" color="secondaryLabel">
+          {custom ? 'Your own range' : 'Or fine-tune it'}
+        </Text>
+        <Text variant="footnote" weight="600" color="tertiaryLabel">Drag the ends</Text>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+        <Text weight="800" style={{ fontFamily: rounded, fontSize: 40, lineHeight: 46, letterSpacing: -1, fontVariant: ['tabular-nums'] }}>
+          {low}–{high}
+        </Text>
+        <Text variant="subheadline" weight="600" color="secondaryLabel">years old</Text>
+      </View>
+      <RangeSlider min={MIN_AGE} max={MAX_AGE} low={low} high={high} onChange={onChange} label="Age range" />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: -6 }}>
+        <Text variant="caption2" weight="600" color="tertiaryLabel">{MIN_AGE}</Text>
+        <Text variant="caption2" weight="600" color="tertiaryLabel">{MAX_AGE}</Text>
+      </View>
+    </View>
   );
 }
 
@@ -1360,14 +1531,45 @@ function Check({ on, onPress, text }: { on: boolean; onPress: () => void; text: 
   );
 }
 
+/** The community standards: three short rules, and what happens if they're broken. */
+function Standards() {
+  const c = useColors();
+  const items: { icon: IconName; title: string; line: string }[] = [
+    { icon: 'heartLine', title: 'Here for something real', line: 'No hookups and no sexual requests.' },
+    { icon: 'block', title: 'No money in dating', line: 'No paid or “sugar” arrangements, and never ask for money.' },
+    { icon: 'peopleLine', title: 'Respect, always', line: 'Kind words, no pressure. A no is a no.' },
+  ];
+  return (
+    <View style={{ borderRadius: 26, borderCurve: 'continuous', backgroundColor: c.background, overflow: 'hidden' }}>
+      {items.map((it, i) => (
+        <View key={it.title} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: 14, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: c.separator }}>
+          <View style={{ width: 26, alignItems: 'center' }}>
+            <Icon name={it.icon} size={20} color={c.tint} />
+          </View>
+          <View style={{ flex: 1, gap: 1 }}>
+            <Text variant="subheadline" weight="800">{it.title}</Text>
+            <Text variant="footnote" color="secondaryLabel">{it.line}</Text>
+          </View>
+        </View>
+      ))}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.lg, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }}>
+        <Icon name="shieldLine" size={13} color={c.secondaryLabel} />
+        <Text variant="caption1" color="secondaryLabel" style={{ flex: 1 }}>
+          Breaking these can get an account removed, and a verified ID means it stays removed.
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 /** The privacy promise: three short, clear guarantees in one clean card. */
 function PrivacyPromise() {
   const c = useColors();
   const reduce = useReducedMotion();
   const items: { icon: IconName; title: string; line: string }[] = [
     { icon: 'privateEye', title: 'Nobody can search for you', line: 'There’s no public profile to find.' },
-    { icon: 'vouched', title: 'Only the right people see you', line: 'Friends who vouch for you, and singles who fit you.' },
-    { icon: 'secretLock', title: 'A “Not now” stays secret', line: 'Nobody ever finds out who said it.' },
+    { icon: 'vouched', title: 'Only the right people see you', line: 'Friends who know you, and singles who fit you.' },
+    { icon: 'secretLock', title: 'Saying no is private', line: 'If you say no to someone, they’re never told.' },
   ];
   return (
     <View style={{ borderRadius: 26, borderCurve: 'continuous', backgroundColor: c.background, overflow: 'hidden' }}>

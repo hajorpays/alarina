@@ -17,7 +17,7 @@ export function BottomSheet({ visible, onClose, children, dismissable = true }: 
     <Modal visible={visible} transparent animationType="none" onRequestClose={dismissable ? onClose : () => undefined} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Animated.View entering={reduce ? undefined : FadeIn.duration(200)} style={StyleSheet.absoluteFill}>
-          <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={dismissable ? onClose : undefined} accessibilityLabel="Close" />
+          <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={dismissable ? onClose : undefined} accessibilityRole="button" accessibilityLabel="Close" />
         </Animated.View>
         <Animated.View
           entering={reduce ? undefined : SlideInDown.duration(300).easing(Easing.out(Easing.cubic))}

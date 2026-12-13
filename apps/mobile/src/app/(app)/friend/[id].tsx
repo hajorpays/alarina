@@ -61,7 +61,7 @@ export default function Friend() {
     ) : (
       <>
         <Stack.Screen options={{ headerShown: false }} />
-        <Loading kind="hero" />
+        <Loading kind="friend" />
       </>
     );
   }
@@ -78,7 +78,7 @@ export default function Friend() {
   const actions = (
     <View style={{ flexDirection: 'row', gap: space.sm, paddingHorizontal: space.lg }}>
       <ActionButton primary icon="bubble" label="Message" onPress={() => void message()} />
-      {addable ? <ActionButton icon="personAdd" label="Add to circle" onPress={() => router.push('/circle/bring')} /> : null}
+      {addable ? <ActionButton icon="personAdd" label="Add to Circle" onPress={() => router.push('/circle/bring')} /> : null}
     </View>
   );
 
@@ -240,7 +240,7 @@ export default function Friend() {
         <View style={{ paddingHorizontal: space.lg, marginTop: space.xl }}>{body}</View>
         {!f.circles.length ? (
           <Text variant="subheadline" color="secondaryLabel" align="center" style={{ marginTop: space.xl, paddingHorizontal: space.xl }}>
-            {`${first} doesn't run a Singles Circle yet.`}
+            {`${first} hasn't started a circle yet.`}
           </Text>
         ) : null}
       </RefreshScroll>

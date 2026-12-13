@@ -3,7 +3,11 @@ import type { Conversation, ConversationCloseReason, MessageKind, Prisma } from 
 import {
   CONVERSATION_STATE_MESSAGES,
   DELETE_FOR_EVERYONE_HOURS,
+  DISAPPEAR_AFTER_VIEWING,
+  EDIT_MESSAGE_MINUTES,
   MAX_MESSAGE_LENGTH,
+  REPLAY_WINDOW_SECONDS,
+  STREAK_SHOWS_AT,
   pairKey,
   type CheckInState,
   type ConversationState,
@@ -36,8 +40,8 @@ const DAY = 86_400_000;
 /** What a message view needs: media (never the bytes), the viewer's star, reactions, opens, the reply. */
 export const MESSAGE_PARTS = (userId: string) =>
   ({
-    media: { select: { mime: true, width: true, height: true, durationMs: true, purgedAt: true } },
-    opens: { select: { userId: true, closedAt: true } },
+    media: { select: { mime: true, width: true, height: true, durationMs: true, purgedAt: true, sensitive: true } },
+    opens: { select: { userId: true, openedAt: true, closedAt: true, replayedAt: true } },
     stars: { where: { userId }, select: { userId: true } },
     reactions: { select: { userId: true, emoji: true } },
     replyTo: { select: { id: true, senderId: true, kind: true, bodyEncrypted: true, deletedAt: true, expiresAt: true } },
@@ -45,7 +49,16 @@ export const MESSAGE_PARTS = (userId: string) =>
 export type MessageWithParts = Prisma.MessageGetPayload<{ include: ReturnType<typeof MESSAGE_PARTS> }>;
 
 /** Kinds a person sends (as opposed to chat events), and so can delete. */
-export const SENDABLE: MessageKind[] = ['TEXT', 'PHOTO', 'VIDEO', 'VOICE'];
+export const SENDABLE: MessageKind[] = ['TEXT', 'PHOTO', 'VIDEO', 'VOICE', 'STICKER'];
+/**
+ * Chats where photos and videos wait for both people's yes (keeps unsolicited photos out). Friend
+ * chats and check-ins are between people who already know each other.
+ */
+export const PHOTOS_BY_AGREEMENT: Conversation['kind'][] = ['MATCH', 'CIRCLE'];
+/** Lagos is UTC+1 all year: the day a message counts towards for a streak. */
+export const lagosDay = (d: Date) => new Date(d.getTime() + 3_600_000).toISOString().slice(0, 10);
+/** "Until I turn it back on": a mute that never runs out. */
+export const MUTED_FOREVER = new Date('9999-12-31T00:00:00Z');
 /** At most this many media items are copied into one report. */
 const MEDIA_EVIDENCE = 10;
 
@@ -157,7 +170,7 @@ export class ConversationsService {
         return existing.id;
       }
       const created = await tx.conversation.create({
-        data: { kind: 'FRIEND', friendKey: key, members: { create: [{ userId }, { userId: friendId }] } },
+        data: { kind: 'FRIEND', friendKey: key, disappearSeconds: DISAPPEAR_AFTER_VIEWING, members: { create: [{ userId }, { userId: friendId }] } },
       });
       return created.id;
     });
@@ -343,7 +356,7 @@ export class ConversationsService {
           : state === 'UNAVAILABLE'
             ? CONVERSATION_STATE_MESSAGES.UNAVAILABLE
             : c.status === 'OPEN' || c.closeReason === 'NO_REPLY'
-              ? 'Nobody replied, so this check-in closed.'
+              ? 'This check-in has closed. You can ask again anytime.'
               : 'This check-in has ended.',
       unread,
       lastMessageAt: state === 'UNAVAILABLE' ? null : (c.lastMessageAt?.toISOString() ?? null),
@@ -352,6 +365,25 @@ export class ConversationsService {
       archived: false,
       favourite: false,
       disappearSeconds: c.disappearSeconds ?? 0,
+      mutedUntil: null,
+      streak: 0,
+      streakEnding: false,
+    };
+  }
+
+  /**
+   * Your mute, and the chat's streak (ADR 0057): days in a row everyone here has written, shown
+   * from STREAK_SHOWS_AT while it's alive (today or yesterday); "ending" when today isn't done yet.
+   */
+  extras(c: Pick<Conversation, 'kind' | 'streakCount' | 'streakDay'>, me: { mutedUntil: Date | null }, now = new Date()) {
+    const day = c.streakDay?.toISOString().slice(0, 10) ?? null;
+    const today = lagosDay(now);
+    const yesterday = lagosDay(new Date(now.getTime() - DAY));
+    const alive = c.kind !== 'CHECK_IN' && (day === today || day === yesterday) && c.streakCount >= STREAK_SHOWS_AT;
+    return {
+      mutedUntil: me.mutedUntil && me.mutedUntil > now ? me.mutedUntil.toISOString() : null,
+      streak: alive ? c.streakCount : 0,
+      streakEnding: alive && day === yesterday,
     };
   }
 
@@ -401,9 +433,10 @@ export class ConversationsService {
         archived: me.archived,
         favourite: me.favourite,
         disappearSeconds: c.disappearSeconds ?? 0,
+        ...this.extras(c, me),
         lastMessage: last
           ? {
-              text: last.deletedAt || last.kind !== 'TEXT' ? (last.kind === 'TIMER' ? this.crypto.decrypt(last.bodyEncrypted) : '') : this.crypto.decrypt(last.bodyEncrypted),
+              text: last.deletedAt || last.kind !== 'TEXT' ? (last.kind === 'TIMER' || last.kind === 'STICKER' ? this.crypto.decrypt(last.bodyEncrypted) : '') : this.crypto.decrypt(last.bodyEncrypted),
               kind: last.kind,
               deleted: !!last.deletedAt,
               mine: last.senderId === userId,
@@ -441,6 +474,9 @@ export class ConversationsService {
       archived: false,
       favourite: false,
       disappearSeconds: c.disappearSeconds ?? 0,
+      mutedUntil: null,
+      streak: 0,
+      streakEnding: false,
     };
   }
 
@@ -456,13 +492,16 @@ export class ConversationsService {
       archived: me.archived,
       favourite: me.favourite,
       disappearSeconds: c.disappearSeconds ?? 0,
+      ...this.extras(c, me),
     };
     const names = group ? this.checkInNames(c) : null;
+    const photos = { required: PHOTOS_BY_AGREEMENT.includes(c.kind), mine: me.photosOk, theirs: !group && !!other?.photosOk };
     if (state === 'UNAVAILABLE') {
       return {
         ...base,
         messagingConsented: consented,
         needsVerification,
+        photos,
         canSend: false,
         messages: [],
         olderCursor: null,
@@ -498,6 +537,7 @@ export class ConversationsService {
       needsVerification,
       // A check-in opens for messages once one of the pair says yes.
       canSend: state === 'OPEN' && consented && !needsVerification && !base.checkIn?.waiting,
+      photos,
       messages: page.map((m) => this.toView(m, userId, group ? null : other.lastReadAt, names)),
       olderCursor: rows.length > PAGE ? page[0]!.id : null,
     };
@@ -516,13 +556,19 @@ export class ConversationsService {
     let media: MessageView['media'] = null;
     if (m.media) {
       const opened = m.opens.some((o) => (mine ? o.userId !== userId : o.userId === userId));
+      // The one replay (ADR 0057): you've closed it, not replayed it yet, and it's soon after.
+      const own = m.opens.find((o) => o.userId === userId);
+      const canReplay = !mine && m.viewOnce && !!own?.closedAt && !own.replayedAt && now.getTime() - own.closedAt.getTime() < REPLAY_WINDOW_SECONDS * 1000;
       media = {
         mime: m.media.mime,
         width: m.media.width,
         height: m.media.height,
         durationMs: m.media.durationMs,
         viewOnce: m.viewOnce,
-        state: deleted || m.media.purgedAt ? 'GONE' : !m.viewOnce ? 'READY' : opened ? 'OPENED' : mine ? 'SENT' : 'READY',
+        state: deleted || m.media.purgedAt ? 'GONE' : !m.viewOnce ? 'READY' : canReplay ? 'REPLAY' : opened ? 'OPENED' : mine ? 'SENT' : 'READY',
+        replayed: mine && m.opens.some((o) => o.userId !== userId && !!o.replayedAt),
+        // Our own check thought it may be sexual: it arrives blurred for the person receiving it.
+        sensitive: !mine && m.media.sensitive,
       };
     }
     const r = m.replyTo;
@@ -530,7 +576,7 @@ export class ConversationsService {
       id: m.id,
       mine,
       kind: m.kind,
-      text: deleted || (m.kind !== 'TEXT' && m.kind !== 'TIMER') ? '' : this.crypto.decrypt(m.bodyEncrypted),
+      text: deleted || (m.kind !== 'TEXT' && m.kind !== 'TIMER' && m.kind !== 'STICKER') ? '' : this.crypto.decrypt(m.bodyEncrypted),
       sentAt: m.createdAt.toISOString(),
       read: mine && !!theirLastRead && theirLastRead >= m.createdAt,
       ...(names ? { senderName: mine ? null : (names.get(m.senderId) ?? FALLBACK_FIRST) } : {}),
@@ -551,6 +597,10 @@ export class ConversationsService {
       expiresAt: m.expiresAt?.toISOString() ?? null,
       canDeleteForEveryone:
         mine && !deleted && SENDABLE.includes(m.kind) && now.getTime() - m.createdAt.getTime() < DELETE_FOR_EVERYONE_HOURS * 3_600_000,
+      edited: !!m.editedAt,
+      canEdit: mine && !deleted && m.kind === 'TEXT' && now.getTime() - m.createdAt.getTime() < EDIT_MESSAGE_MINUTES * 60_000,
+      saved: !!m.savedAt,
+      canSave: !deleted && SENDABLE.includes(m.kind) && !m.viewOnce,
     };
   }
 
@@ -562,6 +612,8 @@ export class ConversationsService {
    */
   private async needsVerification(db: Db, userId: string, _kind: string): Promise<boolean> {
     if (!this.config.verification.forMessaging) return false;
+    // The App Store review world has no NIN to check (docs/app-store-submission.md).
+    if (await db.user.count({ where: { id: userId, reviewDemo: true } })) return false;
     const ok = await db.verificationRecord.count({
       where: { userId, status: 'VERIFIED', expiresAt: { gt: new Date() } },
     });
@@ -654,14 +706,41 @@ export class ConversationsService {
         bodyEncrypted: this.crypto.encrypt(data.text ?? ''),
         replyToId: data.replyToId ?? null,
         viewOnce: !!data.viewOnce,
-        expiresAt: c.disappearSeconds ? new Date(now.getTime() + c.disappearSeconds * 1000) : null,
+        expiresAt: c.disappearSeconds && c.disappearSeconds > 0 ? new Date(now.getTime() + c.disappearSeconds * 1000) : null,
       },
       include: MESSAGE_PARTS(userId),
     });
     await tx.conversation.update({ where: { id: c.id }, data: { lastMessageAt: now } });
-    await tx.conversationMember.updateMany({ where: { conversationId: c.id, userId }, data: { lastReadAt: now } });
-    if (data.notify !== false) await this.notifications.record(tx, to, 'NEW_MESSAGE', c.id);
+    const sent = SENDABLE.includes(data.kind) && c.kind !== 'CHECK_IN';
+    await tx.conversationMember.updateMany({
+      where: { conversationId: c.id, userId },
+      data: { lastReadAt: now, ...(sent ? { lastSentDay: new Date(`${lagosDay(now)}T00:00:00Z`) } : {}) },
+    });
+    if (sent) await this.bumpStreak(tx, c.id, now);
+    if (data.notify !== false) {
+      // Nobody who muted this chat is notified (ADR 0057); the message still arrives.
+      const muted = new Set(
+        (await tx.conversationMember.findMany({ where: { conversationId: c.id, userId: { in: to }, mutedUntil: { gt: now } }, select: { userId: true } })).map((x) => x.userId),
+      );
+      const notify = to.filter((u) => !muted.has(u));
+      if (notify.length) await this.notifications.record(tx, notify, 'NEW_MESSAGE', c.id);
+    }
     return m;
+  }
+
+  /**
+   * The streak (ADR 0057): when everyone in the chat has written today (Lagos time), today counts;
+   * it grows if yesterday counted too, else it starts again at 1.
+   */
+  private async bumpStreak(tx: Db, conversationId: string, now: Date) {
+    const today = lagosDay(now);
+    const c = await tx.conversation.findUnique({ where: { id: conversationId }, select: { streakCount: true, streakDay: true, members: { select: { lastSentDay: true } } } });
+    if (!c || c.members.length < 2) return;
+    if (c.streakDay?.toISOString().slice(0, 10) === today) return;
+    if (!c.members.every((m) => m.lastSentDay?.toISOString().slice(0, 10) === today)) return;
+    const yesterday = lagosDay(new Date(now.getTime() - DAY));
+    const count = c.streakDay?.toISOString().slice(0, 10) === yesterday ? c.streakCount + 1 : 1;
+    await tx.conversation.update({ where: { id: conversationId }, data: { streakCount: count, streakDay: new Date(`${today}T00:00:00Z`) } });
   }
 
   async send(userId: string, id: string, raw: string, replyToId?: string | null): Promise<MessageView> {

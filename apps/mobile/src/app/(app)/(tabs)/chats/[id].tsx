@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { AppState, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -11,13 +11,16 @@ import {
   DISAPPEAR_OPTIONS,
   MAX_MESSAGE_LENGTH,
   MEDIA_LIMITS,
+  MUTE_OPTIONS,
   REPORT_CATEGORIES,
   REPORT_CATEGORY_KEYS,
   TYPING_EMIT_MS,
   TYPING_IDLE_MS,
   type ConversationView,
   type MessageView,
+  type MuteOption,
   type ReportCategory,
+  type StickerKey,
 } from '@alarina/shared';
 import { api, errorMessage, IS_WEB } from '@/lib/api';
 import { forget, uploadMedia } from '@/lib/chat-media';
@@ -31,6 +34,7 @@ import { Glass, PersonPhoto } from '@/ui/kit';
 import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { Bubble, ChatBackdrop, DayPill, describe, HeaderTyping, kindIcon, SystemLine, TypingBubble, type ChatMessage } from '@/features/chat-ui';
 import { MediaTile, MediaViewer, SendPreview, type Picked } from '@/features/chat-media';
+import { StickerPicker } from '@/features/sticker-picker';
 import { clipboard, hasAudio, screenCapture } from '@/lib/native';
 import { MessageMenu, type MenuAction } from '@/features/chat-menu';
 import { toUploadJpeg } from '@/features/upload-jpeg';
@@ -49,9 +53,11 @@ const REFRESH_OFFLINE_MS = 10_000;
 /** Stop showing you as typing after this long without a keystroke. */
 const TYPING_PAUSE_MS = 3_000;
 /** Space for the tab bar, which stays visible under pushed screens. */
-const TAB_BAR = Platform.OS === 'ios' ? 50 : 0;
+// Room for the tab bar under the message box. iOS's floating tab bar sits low, so the box only
+// needs a little above it (it was 50, which left a gap).
+const TAB_BAR = Platform.OS === 'ios' ? 34 : 0;
 const SYSTEM = new Set(['SCREENSHOT', 'TIMER']);
-const SENDABLE = new Set(['TEXT', 'PHOTO', 'VIDEO', 'VOICE']);
+const SENDABLE = new Set(['TEXT', 'PHOTO', 'VIDEO', 'VOICE', 'STICKER']);
 
 type Row = { key: string; kind: 'msg'; m: ChatMessage; first: boolean; last: boolean } | { key: string; kind: 'day'; label: string };
 
@@ -105,6 +111,9 @@ export default function Conversation() {
   const [viewer, setViewer] = useState<MessageView | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [selected, setSelected] = useState<Set<string> | null>(null);
+  // ADR 0057: the message you're editing, and the sticker picker.
+  const [editing, setEditing] = useState<MessageView | null>(null);
+  const [stickers, setStickers] = useState(false);
   const list = useRef<FlatList<Row>>(null);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   if (view && !seen) setSeen(new Set(view.messages.map((m) => m.id)));
@@ -155,6 +164,19 @@ export default function Conversation() {
 
   // Nothing downloaded outlives the chat screen.
   useEffect(() => () => forget(), []);
+
+  // Leaving the chat (closing it, or the app going to the background) tells the server, so "after
+  // viewing" messages everyone has seen can go, as on Snapchat (ADR 0057).
+  useEffect(() => {
+    const away = () => void api(`/conversations/${id}/away`, { method: 'POST' }).catch(() => undefined);
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'background') away();
+    });
+    return () => {
+      sub.remove();
+      away();
+    };
+  }, [id]);
 
   useEffect(() => {
     const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboard(true));
@@ -256,9 +278,37 @@ export default function Conversation() {
   const quote = (m: MessageView | null) =>
     m ? { id: m.id, mine: m.mine, senderName: m.senderName ?? null, kind: m.kind, text: m.kind === 'TEXT' ? m.text : null, deleted: m.deleted } : null;
 
+  /** Saves the edit to a message you sent a moment ago; it then shows "Edited". */
+  async function saveEdit(m: MessageView, body: string) {
+    setText('');
+    setEditing(null);
+    stopTyping();
+    haptic.impact();
+    try {
+      const msg = await api<MessageView>(`/conversations/${id}/messages/${m.id}`, { method: 'PATCH', body: { text: body } });
+      setView((v) => v && { ...v, messages: v.messages.map((x) => (x.id === msg.id ? msg : x)) });
+    } catch (e) {
+      setError(errorMessage(e));
+      haptic.warning();
+    }
+  }
+
+  async function sendSticker(key: StickerKey) {
+    setStickers(false);
+    const answering = replyTo;
+    setReplyTo(null);
+    try {
+      const msg = await api<MessageView>(`/conversations/${id}/stickers`, { method: 'POST', body: { sticker: key, ...(answering ? { replyToId: answering.id } : {}) } });
+      setView((v) => v && { ...v, messages: [...v.messages, msg] });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
   async function send() {
     const body = text.trim();
     if (!body || !view) return;
+    if (editing) return saveEdit(editing, body);
     // Show it at once with a clock, like WhatsApp; swap in the real one when it's stored.
     const t = temp({ kind: 'TEXT', text: body, replyTo: quote(replyTo) });
     const answering = replyTo;
@@ -328,11 +378,34 @@ export default function Conversation() {
     }
   }
 
+  /** Your yes (or no) to photos and videos in a match or circle chat. */
+  const allowPhotos = (allow: boolean) =>
+    void act(async () => {
+      await api(`/conversations/${id}/photos`, { method: 'PUT', body: { allow } });
+      if (allow) haptic.success();
+    });
+
   function attach() {
     haptic.tap();
+    // Match and circle chats: photos and videos open up once you both agree (no unsolicited photos).
+    const ph = view?.photos;
+    if (ph?.required && !(ph.mine && ph.theirs)) {
+      if (ph.mine) {
+        setNotice(`Photos open up once ${first} agrees too.`);
+        return;
+      }
+      confirm(
+        `Share photos with ${first}?`,
+        ph.theirs ? `${first} has said yes. Photos and videos open up for both of you.` : `They open up once ${first} says yes too. You can change your mind anytime.`,
+        'Allow Photos',
+        () => allowPhotos(true),
+        false,
+      );
+      return;
+    }
     showActionSheet('Send a photo or video', undefined, [
-      ...(IS_WEB ? [] : [{ label: 'Camera', onPress: () => void pick('camera') }]),
-      { label: 'Photo & Video Library', onPress: () => void pick('library') },
+      ...(IS_WEB ? [] : [{ label: 'Camera', system: true, onPress: () => void pick('camera') }]),
+      { label: 'Photo & Video Library', system: true, onPress: () => void pick('library') },
     ]);
   }
 
@@ -412,6 +485,28 @@ export default function Conversation() {
     if (open && view.canSend) out.push({ icon: 'reply', label: 'Reply', onPress: () => { setReplyTo(m); input.current?.focus(); } });
     const clip = clipboard;
     if (m.kind === 'TEXT' && clip) out.push({ icon: 'copy', label: 'Copy', onPress: () => void clip.setStringAsync(m.text).then(() => haptic.success()) });
+    if (open && m.canEdit && view.canSend)
+      out.push({
+        icon: 'pencil',
+        label: 'Edit',
+        onPress: () => {
+          setReplyTo(null);
+          setEditing(m);
+          setText(m.text);
+          input.current?.focus();
+        },
+      });
+    // Saved in the chat: it stays for everyone, whatever the disappearing setting (ADR 0057).
+    if (m.canSave)
+      out.push({
+        icon: m.saved ? 'bookmark' : 'bookmarkLine',
+        label: m.saved ? 'Unsave in Chat' : 'Save in Chat',
+        onPress: () =>
+          void act(async () => {
+            await api(`/conversations/${id}/messages/${m.id}/saved`, { method: 'PUT', body: { saved: !m.saved } });
+            haptic.success();
+          }),
+      });
     if (SENDABLE.has(m.kind)) out.push({ icon: m.starred ? 'starOutline' : 'star', label: m.starred ? 'Unstar' : 'Star', onPress: () => star([m.id], !m.starred) });
     out.push({ icon: 'selectCircle', label: 'Select', onPress: () => setSelected(new Set([m.id])) });
     if (!m.mine && view.kind !== 'CHECK_IN' && open) out.push({ icon: 'flag', label: 'Report', destructive: true, onPress: () => startReport(m.id) });
@@ -439,7 +534,7 @@ export default function Conversation() {
     if (!view) return;
     showActionSheet(
       'Disappearing messages',
-      'New messages disappear for everyone after the time you choose.',
+      'After viewing: gone once you’ve both seen them and left the chat. Saved messages always stay.',
       DISAPPEAR_OPTIONS.map((s) => ({
         label: `${DISAPPEAR_LABELS[s]}${view.disappearSeconds === s ? '  ✓' : ''}`,
         onPress: () => void act(() => api(`/conversations/${id}/timer`, { method: 'PUT', body: { seconds: s } })),
@@ -449,7 +544,7 @@ export default function Conversation() {
 
   function openMenu() {
     if (!view) return;
-    const prefs = (body: { archived?: boolean; favourite?: boolean }) =>
+    const prefs = (body: { archived?: boolean; favourite?: boolean; mute?: MuteOption }) =>
       void act(async () => {
         await api(`/conversations/${id}/prefs`, { method: 'PATCH', body });
         haptic.success();
@@ -458,6 +553,17 @@ export default function Conversation() {
       { label: 'Starred Messages', onPress: () => router.push({ pathname: '/chats/starred', params: { conversation: id } }) },
       { label: 'Select Messages', onPress: () => setSelected(new Set()) },
       ...(view.state === 'OPEN' && view.canSend ? [{ label: `Disappearing Messages: ${DISAPPEAR_LABELS[(view.disappearSeconds || 0) as 0]}`, onPress: setTimer }] : []),
+      ...(view.photos?.required && view.state === 'OPEN'
+        ? [{ label: view.photos.mine ? 'Stop Sharing Photos' : 'Allow Photos', icon: 'photoLine' as IconName, onPress: () => allowPhotos(!view.photos.mine) }]
+        : []),
+      view.mutedUntil
+        ? { label: 'Unmute', icon: 'bell' as IconName, onPress: () => prefs({ mute: 'OFF' }) }
+        : {
+            label: 'Mute Notifications',
+            icon: 'bellSlash' as IconName,
+            onPress: () =>
+              showActionSheet('Mute notifications', 'Messages still arrive; you just aren’t notified.', (Object.keys(MUTE_OPTIONS) as (keyof typeof MUTE_OPTIONS)[]).map((k) => ({ label: MUTE_OPTIONS[k], onPress: () => prefs({ mute: k }) }))),
+          },
       { label: view.favourite ? 'Remove from Favourites' : 'Add to Favourites', onPress: () => prefs({ favourite: !view.favourite }) },
       { label: view.archived ? 'Unarchive Chat' : 'Archive Chat', onPress: () => prefs({ archived: !view.archived }) },
       {
@@ -614,7 +720,7 @@ export default function Conversation() {
               {!open ? <Notice icon="info" text={view.stateMessage ?? 'This conversation has ended.'} /> : null}
               {open && view.disappearSeconds ? <Notice icon="timer" text={`Messages disappear after ${DISAPPEAR_LABELS[view.disappearSeconds as 86_400]?.toLowerCase() ?? 'a while'}.`} /> : null}
               {open && ci?.waiting ? (
-                <Notice icon="clock" text={ci.mine ? `Waiting for ${waitingFor} to say yes. It closes in ${hoursLeft}h if nobody does.` : 'Waiting to open.'} />
+                <Notice icon="clock" text={ci.mine ? `Waiting for ${waitingFor} to say yes. It stays open for ${hoursLeft}h.` : 'Waiting to open.'} />
               ) : null}
             </View>
           }
@@ -634,7 +740,19 @@ export default function Conversation() {
           />
         ) : canType ? (
           <View style={{ paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: bottom }}>
-            {replyTo ? <ReplyBar m={replyTo} name={first} onClose={() => setReplyTo(null)} /> : null}
+            {view.photos?.required && view.photos.theirs && !view.photos.mine && !editing && !replyTo ? (
+              <PhotosAsk name={first} onAllow={() => allowPhotos(true)} />
+            ) : null}
+            {editing ? (
+              <EditBar
+                onClose={() => {
+                  setEditing(null);
+                  setText('');
+                }}
+              />
+            ) : replyTo ? (
+              <ReplyBar m={replyTo} name={first} onClose={() => setReplyTo(null)} />
+            ) : null}
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
               {!voice.recording ? (
                 <Pressable
@@ -663,6 +781,20 @@ export default function Conversation() {
                   borderColor: c.separator,
                 }}
               >
+                {voice.recording && Voice ? null : (
+                  <Pressable
+                    onPress={() => {
+                      haptic.tap();
+                      setStickers(true);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Stickers"
+                    hitSlop={6}
+                    style={({ pressed }) => ({ width: 30, height: 42, alignItems: 'center', justifyContent: 'center', marginLeft: -6, opacity: pressed ? 0.5 : 1 })}
+                  >
+                    <Icon name="smiley" size={22} color={c.secondaryLabel} />
+                  </Pressable>
+                )}
                 {voice.recording && Voice ? (
                   <Voice.RecordingBar durationMs={voice.durationMs} onCancel={() => void voice.stop(false)} onSend={() => void voice.stop(true)} />
                 ) : (
@@ -711,7 +843,7 @@ export default function Conversation() {
       <Glass style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top, borderRadius: 0 }}>
         {selected ? (
           <View style={{ height: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, gap: space.md }}>
-            <RoundButton icon="close" label="Done selecting" onPress={() => setSelected(null)} />
+            <RoundButton icon="close" label="Done Selecting" onPress={() => setSelected(null)} />
             <Text variant="headline" weight="800" style={{ flex: 1 }}>
               {picks.length ? `${picks.length} selected` : 'Select messages'}
             </Text>
@@ -733,8 +865,8 @@ export default function Conversation() {
             >
               <View>
                 {group ? (
-                  <View style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tintedFill }}>
-                    <Icon name="people" size={18} color={c.tint} />
+                  <View style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill }}>
+                    <Icon name="people" size={19} color={c.secondaryLabel} weight="regular" />
                   </View>
                 ) : (
                   <PersonPhoto path={photo} style={{ width: 42, height: 42, borderRadius: 21 }} />
@@ -742,9 +874,22 @@ export default function Conversation() {
                 {live && theyOnline ? <View style={{ position: 'absolute', right: -1, bottom: -1, width: 14, height: 14, borderRadius: 7, backgroundColor: c.green, borderWidth: 2.5, borderColor: c.surface }} /> : null}
               </View>
               <View style={{ flex: 1, gap: 1 }}>
-                <Text variant="headline" weight="800" numberOfLines={1}>
-                  {view.name ?? 'Conversation'}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text variant="headline" weight="800" numberOfLines={1} style={{ flexShrink: 1 }}>
+                    {view.name ?? 'Conversation'}
+                  </Text>
+                  {/* Streak (ADR 0057): days in a row you've both written; an hourglass if it ends tonight. */}
+                  {view.streak ? (
+                    <View accessible accessibilityLabel={`${view.streak} day streak${view.streakEnding ? ', ends tonight unless you both write today' : ''}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                      <Icon name="flame" size={13} color={c.tint} />
+                      <Text variant="subheadline" weight="800" style={{ color: c.tint }}>
+                        {view.streak}
+                      </Text>
+                      {view.streakEnding ? <Icon name="hourglass" size={11} color={c.secondaryLabel} /> : null}
+                    </View>
+                  ) : null}
+                  {view.mutedUntil ? <Icon name="bellSlash" size={12} color={c.tertiaryLabel} /> : null}
+                </View>
                 <Animated.View key={live && theyTyping ? 'typing' : live && theyOnline ? 'online' : 'private'} entering={FadeIn.duration(180)}>
                   {live && theyTyping ? (
                     <HeaderTyping />
@@ -759,14 +904,14 @@ export default function Conversation() {
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                       <Icon name={group ? 'people' : view.disappearSeconds ? 'timer' : 'lock'} size={10} color={c.tertiaryLabel} />
                       <Text variant="caption1" weight="600" color="tertiaryLabel" numberOfLines={1}>
-                        {group ? (ci?.waiting ? 'Check-in · waiting for a yes' : `Check-in · ${['You', ...(ci?.people ?? [])].join(', ')}`) : view.disappearSeconds ? 'Disappearing messages on' : 'Private chat'}
+                        {group ? (ci?.waiting ? 'Check-in · waiting for a yes' : `Check-in · ${['You', ...(ci?.people ?? [])].join(', ')}`) : view.disappearSeconds === -1 ? 'Messages disappear after viewing' : view.disappearSeconds ? 'Disappearing messages on' : 'Private chat'}
                       </Text>
                     </View>
                   )}
                 </Animated.View>
               </View>
             </Pressable>
-            <RoundButton icon="more" label="Chat options" onPress={openMenu} />
+            <RoundButton icon="more" label="Chat Options" onPress={openMenu} />
           </View>
         )}
       </Glass>
@@ -791,13 +936,14 @@ export default function Conversation() {
           onReport={open && !group ? () => startReport(viewer.id) : undefined}
         />
       ) : null}
+      <StickerPicker visible={stickers} onClose={() => setStickers(false)} onSticker={(k) => void sendSticker(k)} />
       {picked ? (
         <SendPreview
           item={picked}
           name={group ? 'everyone' : first}
           lockedViewOnce={view.kind === 'MATCH'}
           onCancel={() => setPicked(null)}
-          onSend={(once) => void sendFile(picked, once)}
+          onSend={(once, uri) => void sendFile(uri ? { ...picked, uri, mime: 'image/jpeg' } : picked, once)}
         />
       ) : null}
     </View>
@@ -817,6 +963,40 @@ function PendingMedia({ label, mine }: { label: string; mine: boolean }) {
 }
 
 /** Above the composer while replying: who and what you're answering. */
+/** They've said yes to photos; you haven't yet. One tap to agree, or just ignore it. */
+function PhotosAsk({ name, onAllow }: { name: string; onAllow: () => void }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.sm, paddingVertical: 8, paddingLeft: space.md, paddingRight: 6, borderRadius: 16, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator }}>
+      <Icon name="photoLine" size={16} color={c.tint} />
+      <Text variant="subheadline" weight="600" style={{ flex: 1 }} numberOfLines={2}>
+        {`${name} would like to share photos`}
+      </Text>
+      <Pressable onPress={onAllow} accessibilityRole="button" style={({ pressed }) => ({ height: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: 'center', backgroundColor: c.tint, opacity: pressed ? 0.8 : 1 })}>
+        <Text variant="subheadline" weight="800" style={{ color: '#FFFFFF' }}>
+          Allow
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** Shown above the message box while you edit a message you sent. */
+function EditBar({ onClose }: { onClose: () => void }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.sm, paddingVertical: 8, paddingHorizontal: space.md, borderRadius: 16, borderLeftWidth: 3, borderLeftColor: c.tint, backgroundColor: c.surface }}>
+      <Icon name="pencil" size={14} color={c.tint} />
+      <Text variant="subheadline" weight="700" style={{ flex: 1 }}>
+        Editing message
+      </Text>
+      <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Stop editing">
+        <Icon name="close" size={13} color={c.secondaryLabel} />
+      </Pressable>
+    </View>
+  );
+}
+
 function ReplyBar({ m, name, onClose }: { m: MessageView; name: string; onClose: () => void }) {
   const c = useColors();
   const icon = kindIcon(m.kind);

@@ -7,6 +7,7 @@ import { api, ApiError } from '@/lib/api';
 import { Button, buttonStyles } from '@/components/ui';
 import { FormError } from '@/components/form';
 import { FormSkeleton } from '@/components/skeleton';
+import { memberAppUrl } from '@/lib/member-app';
 
 /** A matchmaker opening a referral link. Shows who sent it — nothing about the person yet. */
 export function ReferralLinkFlow({ token }: { token: string }) {
@@ -37,7 +38,7 @@ export function ReferralLinkFlow({ token }: { token: string }) {
     setError(undefined);
     try {
       await api('/network-referrals/accept', { method: 'POST', body: { token } });
-      router.push('/refer');
+      window.location.assign(memberAppUrl('/refer'));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong.');
       setBusy(false);

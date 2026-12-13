@@ -1,11 +1,13 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useScreen } from '@/lib/screen';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   Extrapolation,
+  FadeOut,
+  ZoomIn,
   interpolate,
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -50,6 +52,8 @@ export function ImmersiveProfile({
   onLikePhoto,
   moreLabel,
   onMore,
+  onExpandedChange,
+  openDetails,
 }: {
   userId?: string;
   /** Your own photos (preview). */
@@ -77,6 +81,10 @@ export function ImmersiveProfile({
   moreLabel?: string;
   /** A "more" button top right (report, message). */
   onMore?: () => void;
+  /** Told when the photo goes full screen (true) or the details open (false). */
+  onExpandedChange?: (expanded: boolean) => void;
+  /** Change this number to open the details from outside (e.g. a banner's "See why"). */
+  openDetails?: number;
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -84,7 +92,34 @@ export function ImmersiveProfile({
   const { width, height } = useScreen();
   const collapsedH = Math.round(height * COLLAPSED);
   const [expanded, setExpanded] = useState(true);
+  useEffect(() => {
+    onExpandedChange?.(expanded);
+    // Only when it changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expanded]);
   const [page, setPage] = useState(0);
+  // Double-tap a photo to like it (a heart bursts, then the Interested sheet opens); one tap opens
+  // the full view as before, a beat later so a double-tap can be told apart.
+  const [burst, setBurst] = useState(0);
+  const lastTap = useRef(0);
+  const single = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (single.current) clearTimeout(single.current);
+  }, []);
+  const likeShowing = () => onLikePhoto?.((photos.length ? photos : [0])[page] ?? 0);
+  const tapPhoto = (now: number) => {
+    if (!onLikePhoto) return expanded ? undefined : settle(1);
+    if (now - lastTap.current < 280) {
+      lastTap.current = 0;
+      if (single.current) clearTimeout(single.current);
+      haptic.success();
+      setBurst((b) => b + 1);
+      setTimeout(likeShowing, 520);
+      return;
+    }
+    lastTap.current = now;
+    if (!expanded) single.current = setTimeout(() => settle(1), 280);
+  };
   /** 1 = full screen, 0 = details. */
   const open = useSharedValue(1);
   /** Dragging the full photo down to close. */
@@ -99,6 +134,11 @@ export function ImmersiveProfile({
     setExpanded(to === 1);
     open.set(reduce ? withTiming(to, { duration: 1 }) : withSpring(to, SPRING));
   };
+  useEffect(() => {
+    if (openDetails) settle(0);
+    // Only when asked.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openDetails]);
 
   useEffect(() => {
     if (reduce) return;
@@ -188,7 +228,7 @@ export function ImmersiveProfile({
             <Animated.View style={[{ width, height }, pager]}>
               <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}>
                 {(photos.length ? photos : [0]).map((pos) => (
-                  <Pressable key={pos} onPress={() => (expanded ? undefined : settle(1))} accessible={false}>
+                  <Pressable key={pos} onPress={(e) => tapPhoto(e.nativeEvent.timestamp)} accessible={false}>
                     {path !== undefined ? <PersonPhoto path={path} style={{ width, height }} /> : <PersonPhoto userId={userId} own={own} position={pos} version={version} style={{ width, height }} />}
                   </Pressable>
                 ))}
@@ -196,6 +236,7 @@ export function ImmersiveProfile({
             </Animated.View>
             <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.45)', 'transparent']} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 110 }} />
             <LinearGradient pointerEvents="none" colors={['transparent', 'rgba(0,0,0,0.25)', 'rgba(0,0,0,0.82)']} locations={[0.35, 0.6, 1]} style={StyleSheet.absoluteFill} />
+            {burst ? <HeartBurst key={burst} onDone={() => setBurst(0)} /> : null}
 
             {count > 1 ? (
               <View pointerEvents="none" style={{ position: 'absolute', top: insets.top + 6, left: space.lg + 52, right: space.lg + 52, flexDirection: 'row', gap: 4 }}>
@@ -209,9 +250,36 @@ export function ImmersiveProfile({
 
             <Animated.View pointerEvents="box-none" style={[{ position: 'absolute', left: space.xl, right: space.xl, gap: 6 }, caption]}>
               {onLikePhoto ? (
-                <View style={{ position: 'absolute', right: -space.sm, bottom: 0, zIndex: 1 }}>
-                  <DarkButton icon="heart" label="Like this photo" size={52} onPress={() => onLikePhoto((photos.length ? photos : [0])[page] ?? 0)} />
-                </View>
+                // Said in words, not just a heart: what it does is on the button.
+                <Pressable
+                  onPress={() => {
+                    haptic.tap();
+                    likeShowing();
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Like this photo"
+                  accessibilityHint="Says you're Interested, and they see it was this photo. You can also double-tap the photo."
+                  style={({ pressed }) => ({
+                    alignSelf: 'flex-start',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 7,
+                    height: 38,
+                    paddingHorizontal: 14,
+                    marginBottom: 6,
+                    borderRadius: 19,
+                    backgroundColor: 'rgba(18,18,22,0.5)',
+                    borderWidth: StyleSheet.hairlineWidth,
+                    borderColor: 'rgba(255,255,255,0.4)',
+                    transform: [{ scale: pressed ? 0.95 : 1 }],
+                  })}
+                >
+                  <Icon name="heart" size={15} color={c.tint} />
+                  <Text variant="subheadline" weight="700" style={{ color: '#FFFFFF' }}>
+                    Like this photo
+                  </Text>
+                </Pressable>
               ) : null}
               <Text weight="800" numberOfLines={2} style={{ color: '#FFFFFF', fontSize: 42, lineHeight: 46, letterSpacing: -1, textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 12 }}>
                 {name}
@@ -306,6 +374,22 @@ export function ImmersiveProfile({
  * A round button that stays readable on any photo, light or dark: a dark frosted disc with a
  * white hairline and a soft shadow.
  */
+/** The double-tap heart: pops in the middle of the photo, then fades. */
+function HeartBurst({ onDone }: { onDone: () => void }) {
+  const c = useColors();
+  useEffect(() => {
+    const t = setTimeout(onDone, 700);
+    return () => clearTimeout(t);
+  }, [onDone]);
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+      <Animated.View entering={ZoomIn.springify().damping(9).stiffness(220)} exiting={FadeOut.duration(220)} style={{ shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 18 }}>
+        <Icon name="heart" size={110} color={c.tint} />
+      </Animated.View>
+    </View>
+  );
+}
+
 export function DarkButton({ icon, label, onPress, size = 44 }: { icon: Parameters<typeof Icon>[0]['name']; label: string; onPress: () => void; size?: number }) {
   return (
     <Pressable

@@ -47,7 +47,7 @@ export function AskPass({ circleId, owner, askedAt, onAsked }: { circleId: strin
         <Icon name={askedAt ? 'clock' : 'ticket'} size={22} color={askedAt ? c.secondaryLabel : c.tint} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="subheadline" weight="800">
-            {askedAt ? `You asked ${first} for a pass` : 'No pass yet'}
+            {askedAt ? `You asked ${first} for a pass` : 'Get a pass'}
           </Text>
           <Text variant="footnote" color="secondaryLabel">
             {askedAt ? `Asked ${untilDate(askedAt)}. It shows up here when ${first} gives you one.` : `A 7-day pass lets you meet ${first}'s single friends.`}
@@ -340,7 +340,7 @@ export function InviteCard({
       broughtBy ? `${ownerFirst} will see your profile and decide.` : 'New members are shown first for 3 days.',
       [
         { label: broughtBy ? 'Yes, Ask to Join' : 'Join', onPress: () => void send('yes', 'invite/accept', {}) },
-        { label: 'Join Quietly (No Entrance)', onPress: () => void send('yes', 'invite/accept', { quietEntrance: true }) },
+        { label: 'Join Without an Announcement', onPress: () => void send('yes', 'invite/accept', { quietEntrance: true }) },
       ],
     );
   return (
@@ -356,7 +356,7 @@ export function InviteCard({
             {broughtBy ? `${broughtBy} wants you in ${circleName}` : `${ownerFirst} added you to ${circleName}`}
           </Text>
           <Text variant="subheadline" color="secondaryLabel">
-            {broughtBy ? `For singles only. Say yes and ${ownerFirst} sees your profile and decides.` : `For singles only. ${ownerFirst} vouched for you; say yes and you're in.`}
+            {broughtBy ? `For singles only. Say yes and ${ownerFirst} sees your profile and decides.` : `For singles only. ${ownerFirst} knows you personally; say yes and you're in.`}
           </Text>
         </View>
         {setup ? (
@@ -368,7 +368,7 @@ export function InviteCard({
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', gap: space.sm, display: setup ? 'none' : 'flex' }}>
-          <Button size="medium" kind="gray" title="Not now" disabled={!!busy} onPress={() => void send('no', 'invite/decline')} style={{ flex: 1 }} />
+          <Button size="medium" kind="gray" title="Not Now" disabled={!!busy} onPress={() => void send('no', 'invite/decline')} style={{ flex: 1 }} />
           <Button size="medium" title={busy === 'yes' ? 'Joining…' : broughtBy ? 'Say Yes' : 'Join'} icon="check" disabled={!!busy} onPress={join} style={{ flex: 1.4 }} />
         </View>
         {error ? (
@@ -448,7 +448,7 @@ export function PassOfferCard({
           </View>
         ) : (
           <View style={{ flexDirection: 'row', gap: space.sm }}>
-            <Button size="medium" kind="gray" title="Not now" disabled={!!busy} onPress={() => void send(false)} style={{ flex: 1 }} />
+            <Button size="medium" kind="gray" title="Not Now" disabled={!!busy} onPress={() => void send(false)} style={{ flex: 1 }} />
             <Button size="medium" title={busy === 'yes' ? 'Starting…' : 'Start My Pass'} icon="ticket" disabled={!!busy} onPress={() => void send(true)} style={{ flex: 1.4 }} />
           </View>
         )}
@@ -562,7 +562,7 @@ export function VisitCard({ circleId, owner }: { circleId: string; owner: string
     : view.asked
       ? 'Browse pass asked'
       : view.blocked === 'OFF'
-        ? 'No browse passes here'
+        ? 'Members only for now'
         : view.mode === 'ASK'
           ? 'Ask for a browse pass'
           : `Get a ${VISITOR_PASS_HOURS}-hour browse pass`;

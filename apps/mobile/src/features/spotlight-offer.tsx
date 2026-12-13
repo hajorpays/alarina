@@ -57,8 +57,8 @@ export function SpotlightOffer({ m, onDone }: { m: MembershipView; onDone: () =>
           </Text>
         </View>
         <View style={{ flexDirection: 'row', gap: space.sm }}>
-          <OnColor label="Not now" disabled={!!busy} onPress={() => void run(`off:${id}`, () => api(`/circles/spotlights/${id}/decline`, { method: 'POST' }))} />
-          <OnColor label={busy === `on:${id}` ? 'Sending…' : 'Spotlight me'} solid icon="sparkles" iconColor="#6A55E8" disabled={!!busy} onPress={() => void run(`on:${id}`, () => api(`/circles/spotlights/${id}/accept`, { method: 'POST' }))} />
+          <OnColor label="Not Now" disabled={!!busy} onPress={() => void run(`off:${id}`, () => api(`/circles/spotlights/${id}/decline`, { method: 'POST' }))} />
+          <OnColor label={busy === `on:${id}` ? 'Sending…' : 'Spotlight Me'} solid icon="sparkles" iconColor="#6A55E8" disabled={!!busy} onPress={() => void run(`on:${id}`, () => api(`/circles/spotlights/${id}/accept`, { method: 'POST' }))} />
         </View>
         {error ? (
           <Text variant="footnote" weight="700" style={{ color: '#FFFFFF' }}>

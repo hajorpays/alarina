@@ -22,6 +22,30 @@ export function pair(a: string, b: string): { lowId: string; highId: string } {
   return a < b ? { lowId: a, highId: b } : { lowId: b, highId: a };
 }
 
+/**
+ * Makes two people friends, inside the caller's transaction. Used where someone has already
+ * said yes to a friend's invitation (a link they opened, a circle invite they accepted), so no
+ * second request is needed. Every circle member is a friend of its coordinator (ADR 0056).
+ */
+export async function befriend(tx: Db, askedById: string, otherId: string, now = new Date()): Promise<void> {
+  if (askedById === otherId || !(await sameWorld(tx, askedById, otherId))) return;
+  const key = pair(askedById, otherId);
+  await tx.friendship.upsert({
+    where: { lowId_highId: key },
+    create: { ...key, askedById, source: 'INVITE', status: 'ACCEPTED', acceptedAt: now },
+    update: { status: 'ACCEPTED', acceptedAt: now },
+  });
+}
+
+/**
+ * Both real members, or both in the App Store review world (docs/app-store-submission.md): a
+ * friendship never crosses between them.
+ */
+export async function sameWorld(db: Db, a: string, b: string): Promise<boolean> {
+  const demo = await db.user.count({ where: { id: { in: [a, b] }, reviewDemo: true } });
+  return demo === 0 || demo === 2;
+}
+
 /** Accepts "ab3k-9xq2", "AB3K 9XQ2" and so on. */
 export function normaliseCode(raw: string): string {
   return raw.toUpperCase().replace(/[^0-9A-Z]/g, '');
@@ -105,7 +129,7 @@ export class FriendsService {
     if (code.length !== CODE_LENGTH) throw bad();
     return this.prisma.$transaction(async (tx) => {
       const other = await tx.user.findUnique({ where: { friendCode: code }, select: { id: true, status: true } });
-      if (!other || other.id === userId || other.status !== 'ACTIVE' || (await this.blocked(tx, userId, other.id))) throw bad();
+      if (!other || other.id === userId || other.status !== 'ACTIVE' || (await this.blocked(tx, userId, other.id)) || !(await sameWorld(tx, userId, other.id))) throw bad();
       const key = pair(userId, other.id);
       await lockKey(tx, `friendship:${key.lowId}:${key.highId}`);
       const existing = await tx.friendship.findUnique({ where: { lowId_highId: key } });
@@ -168,7 +192,7 @@ export class FriendsService {
    * Called inside the sign-in transaction.
    */
   async fromInvitation(tx: Db, inviterId: string, newcomerId: string): Promise<void> {
-    if (inviterId === newcomerId) return;
+    if (inviterId === newcomerId || !(await sameWorld(tx, inviterId, newcomerId))) return;
     const key = pair(inviterId, newcomerId);
     await tx.friendship.upsert({
       where: { lowId_highId: key },

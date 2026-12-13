@@ -25,7 +25,7 @@ export default function HelpConversation() {
   const [busy, setBusy] = useState(false);
   const { data, setData, error, setError, reload } = useLoad(() => api<HelpThread>(`/help/requests/${id}`));
 
-  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
+  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="thread" />;
   const t = data;
   const closed = t.status === 'CLOSED';
 

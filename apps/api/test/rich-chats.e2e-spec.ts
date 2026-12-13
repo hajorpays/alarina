@@ -1,6 +1,8 @@
 import { MaintenanceService } from '../src/maintenance/maintenance.service';
+import { ChatActionsService } from '../src/conversations/chat-actions.service';
 import { fakeJpeg } from './jpeg-fixtures';
 import { api, createTestApp, H, resetDb, signInNamed, type TestContext } from './helpers';
+import { mp4 } from './jpeg-fixtures';
 
 // All people and numbers are fictional.
 type Person = { phone: string; e164: string; name: string };
@@ -19,27 +21,6 @@ interface Who {
   a: Api;
   id: string;
   cookie: string;
-}
-
-// ─── A tiny but well-formed MP4 ─────────────────────────────────────────────
-const box = (type: string, ...children: Buffer[]) => {
-  const body = Buffer.concat(children);
-  const head = Buffer.alloc(8);
-  head.writeUInt32BE(8 + body.length);
-  head.write(type, 4, 'latin1');
-  return Buffer.concat([head, body]);
-};
-function mp4(seconds: number, handler: 'vide' | 'soun'): Buffer {
-  const mvhd = Buffer.alloc(100);
-  mvhd.writeUInt32BE(1000, 12);
-  mvhd.writeUInt32BE(seconds * 1000, 16);
-  const hdlr = Buffer.alloc(24);
-  hdlr.write(handler, 8, 'latin1');
-  return Buffer.concat([
-    box('ftyp', Buffer.from('isom\0\0\0\0isom', 'latin1')),
-    box('moov', box('mvhd', mvhd), box('udta', box('\xa9xyz', Buffer.from('+06.5244+003.3792/', 'latin1'))), box('trak', box('mdia', box('hdlr', hdlr)))),
-    box('mdat', Buffer.alloc(64, 7)),
-  ]);
 }
 
 /** Photos, videos, voice notes, view-once, screenshots, delete, stars, reactions, timers (ADR 0052). */
@@ -102,6 +83,11 @@ describe('Rich chats', () => {
     // The sender sees that it was opened.
     expect((await messages(a, id))[0].media.state).toBe('OPENED');
 
+    await b.a.post(`/conversations/${id}/messages/${sent.id}/closed`).expect(204);
+    // One replay, soon after (ADR 0057); the sender is told. Then it's gone.
+    expect((await messages(b, id))[0].media.state).toBe('REPLAY');
+    await b.a.get(`/conversations/${id}/messages/${sent.id}/media`).expect(200);
+    expect((await messages(a, id))[0].media.replayed).toBe(true);
     await b.a.post(`/conversations/${id}/messages/${sent.id}/closed`).expect(204);
     await b.a.get(`/conversations/${id}/messages/${sent.id}/media`).expect(410);
     expect((await messages(b, id))[0].media.state).toBe('GONE');
@@ -249,10 +235,16 @@ describe('Rich chats', () => {
     const snap = (await upload(a, id, 'PHOTO', fakeJpeg(), 'image/jpeg').expect(201)).body;
     await b.a.get(`/conversations/${id}/messages/${snap.id}/media`).expect(200);
     await b.a.post(`/conversations/${id}/messages/${snap.id}/closed`).expect(204);
-    // Opening the snap already deleted it from the chat; report anyway (with the text history).
+    // Just closed: it's kept for the replay window (ADR 0057), so a report made straight after
+    // seeing it keeps its own copy for the reviewer.
     await b.a.post('/reports', { conversationId: id, category: 'HARASSMENT', messageId: snap.id }).expect(201);
     const report = await ctx.prisma.report.findFirstOrThrow({ where: { reporterId: b.id } });
-    expect(await ctx.prisma.reportMedia.count({ where: { reportId: report.id } })).toBe(0);
+    expect(await ctx.prisma.reportMedia.count({ where: { reportId: report.id } })).toBe(1);
+
+    // The first snap's replay window passes and the sweep deletes it (ADR 0057).
+    await ctx.prisma.messageOpen.updateMany({ where: { messageId: snap.id }, data: { closedAt: new Date(Date.now() - 6 * 60_000) } });
+    await ctx.app.get(ChatActionsService).sweep();
+    expect((await ctx.prisma.messageMedia.findUniqueOrThrow({ where: { messageId: snap.id } })).data).toBeNull();
 
     // Reported before opening: the report's copy outlives the snap.
     const snap2 = (await upload(a, id, 'PHOTO', fakeJpeg(), 'image/jpeg').expect(201)).body;

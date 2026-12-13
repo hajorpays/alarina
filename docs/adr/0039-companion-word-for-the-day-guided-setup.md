@@ -13,7 +13,7 @@
 - It is a flat vector speech-bubble character (`apps/mobile/src/ui/mascot.tsx`). Alárinà means "go-between". It uses no images and no emoji people.
 
 **The word for the day.**
-- Original lines, cited like verses ("Alárinà 1:4"), are in `packages/shared/src/companion.ts`. They are grouped in seven chapters and tagged for everyone, women or men. The lines encouraging women to make the first move are tagged for women.
+- Original lines, cited like verses ("Alárinà 3:4"), are in `packages/shared/src/companion.ts`. Every line has its own chapter and its own verse number (a test keeps them unique); each belongs to one of seven themes and is tagged for everyone, women or men. The lines encouraging women to make the first move are tagged for women.
 - When the app opens, no more than every 4 hours, `GET /companion` returns a random word, one nudge, and a status line. It is not shown during setup or link flows.
 
 **Sharing.**

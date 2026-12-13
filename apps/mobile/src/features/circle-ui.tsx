@@ -416,7 +416,7 @@ export function RequestCard({
         </View>
       ) : null}
       <View style={{ flexDirection: 'row', gap: space.sm, paddingHorizontal: 4, paddingBottom: 4 }}>
-        <QuietButton label="Not now" onPress={onDecline} disabled={busy} a11y={`Not now, ${r.name}`} />
+        <QuietButton label="Not Now" onPress={onDecline} disabled={busy} a11y={`Not now, ${r.name}`} />
         <QuietButton label={busy ? '…' : acceptLabel} icon="check" accent onPress={onAccept} disabled={busy} a11y={`${acceptLabel}, ${r.name}`} />
       </View>
     </View>

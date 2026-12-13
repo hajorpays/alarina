@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, useWindowDimensions, View } from 'react-native';
+import { PhotoMarkup, type MarkupHandle } from './photo-markup';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { screenCapture } from '@/lib/native';
@@ -39,17 +40,19 @@ export function MediaTile({ conversationId, m, onOpen }: { conversationId: strin
   const video = m.kind === 'VIDEO';
   const what = video ? 'Video' : 'Photo';
   const gone = media.state === 'GONE';
-  const canOpen = !gone && (media.viewOnce ? !m.mine && media.state === 'READY' : true);
+  // A recipient can open it while READY, and once more while REPLAY (ADR 0057).
+  const replay = !m.mine && media.state === 'REPLAY';
+  const canOpen = !gone && (media.viewOnce ? !m.mine && (media.state === 'READY' || replay) : true);
 
   if (!media.viewOnce && !gone && !video) return <KeptPhoto conversationId={conversationId} m={m} onOpen={onOpen} />;
 
-  const filled = canOpen && media.viewOnce;
+  const filled = canOpen && media.viewOnce && !replay;
   const status = gone
-    ? media.viewOnce ? 'Opened' : 'No longer available'
+    ? media.viewOnce ? (m.mine && media.replayed ? 'Replayed' : 'Opened') : 'No longer available'
     : media.viewOnce
       ? m.mine
-        ? media.state === 'OPENED' ? 'Opened' : 'Delivered'
-        : media.state === 'OPENED' ? 'Opened' : 'Tap to view'
+        ? media.replayed ? 'Replayed' : media.state === 'OPENED' ? 'Opened' : 'Delivered'
+        : replay ? 'Tap to replay' : media.state === 'OPENED' ? 'Opened' : 'Tap to view'
       : `Tap to play · ${clock(media.durationMs ?? 0)}`;
   return (
     <Pressable
@@ -76,7 +79,7 @@ export function MediaTile({ conversationId, m, onOpen }: { conversationId: strin
           borderColor: gone ? c.tertiaryLabel : m.mine ? c.background : c.tint,
         }}
       >
-        <Icon name={media.viewOnce ? 'viewOnce' : 'play'} size={15} color={filled ? '#FFFFFF' : gone ? c.tertiaryLabel : m.mine ? c.background : c.tint} weight="semibold" />
+        <Icon name={replay ? 'replay' : media.viewOnce ? 'viewOnce' : 'play'} size={15} color={filled ? '#FFFFFF' : gone ? c.tertiaryLabel : m.mine ? c.background : c.tint} weight="semibold" />
       </View>
       <View>
         <Text variant="subheadline" weight="700" style={{ color: m.mine ? c.background : c.label }}>
@@ -100,7 +103,7 @@ function KeptPhoto({ conversationId, m, onOpen }: { conversationId: string; m: M
   return (
     <Pressable onPress={onOpen} accessibilityRole="imagebutton" accessibilityLabel="Photo. Tap to open" style={{ margin: -11, marginHorizontal: -14 }}>
       {source ? (
-        <Image source={source} style={{ width, height, borderRadius: 18, backgroundColor: c.fill }} contentFit="cover" cachePolicy="memory" transition={150} />
+        <Image source={source} style={{ width, height, borderRadius: 18, backgroundColor: c.fill }} contentFit="cover" cachePolicy="memory" transition={150} blurRadius={m.media?.sensitive ? 60 : 0} />
       ) : (
         <View style={{ width, height, borderRadius: 18, backgroundColor: c.fill }} />
       )}
@@ -135,6 +138,8 @@ export function MediaViewer({
   const [error, setError] = useState<string>();
   const viewOnce = !!m.media?.viewOnce;
   const video = m.kind === 'VIDEO';
+  // Our photo check thought it may be sexual (ADR 0058): covered until you choose to look.
+  const [revealed, setRevealed] = useState(!m.media?.sensitive);
   const done = useRef(false);
   const progress = useSharedValue(0);
 
@@ -155,21 +160,48 @@ export function MediaViewer({
     };
   }, [conversationId, m.id, m.media?.mime]);
 
-  // A view-once photo closes itself.
+  // A view-once photo closes itself (counting from when it's actually shown).
   useEffect(() => {
-    if (!uri || video || !viewOnce) return;
+    if (!uri || video || !viewOnce || !revealed) return;
     progress.set(withTiming(1, { duration: PHOTO_SECONDS * 1000, easing: Easing.linear }));
     const t = setTimeout(close, PHOTO_SECONDS * 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uri, video, viewOnce]);
+  }, [uri, video, viewOnce, revealed]);
 
   const bar = useAnimatedStyle(() => ({ width: `${(1 - progress.get()) * 100}%` }));
 
   return (
     <Modal visible animationType={reduce ? 'none' : 'fade'} presentationStyle="overFullScreen" transparent={false} onRequestClose={close} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: '#000000' }}>
-        {uri ? (
+        {uri && !revealed ? (
+          <View style={{ flex: 1 }}>
+            {video ? null : <Image source={{ uri }} style={{ flex: 1 }} contentFit="cover" cachePolicy="none" blurRadius={60} />}
+            <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: space.md, padding: space.xl, backgroundColor: 'rgba(0,0,0,0.45)' }}>
+              <Icon name="eyeSlashLine" size={34} color="#FFFFFF" />
+              <Text variant="title3" weight="800" align="center" style={{ color: '#FFFFFF' }}>
+                This may be sensitive
+              </Text>
+              <Text variant="subheadline" align="center" style={{ color: '#FFFFFFCC' }}>
+                {video ? 'Our check thinks this video may be sexual. You choose whether to watch.' : 'Our check thinks this photo may be sexual. You choose whether to look.'}
+              </Text>
+              <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
+                <Pressable onPress={() => setRevealed(true)} accessibilityRole="button" style={({ pressed }) => ({ height: 44, paddingHorizontal: 22, borderRadius: 22, justifyContent: 'center', backgroundColor: '#FFFFFF', opacity: pressed ? 0.8 : 1 })}>
+                  <Text variant="subheadline" weight="800" style={{ color: '#111114' }}>
+                    View
+                  </Text>
+                </Pressable>
+                {onReport ? (
+                  <Pressable onPress={onReport} accessibilityRole="button" style={({ pressed }) => ({ height: 44, paddingHorizontal: 22, borderRadius: 22, justifyContent: 'center', borderWidth: 1.5, borderColor: '#FFFFFF', opacity: pressed ? 0.7 : 1 })}>
+                    <Text variant="subheadline" weight="800" style={{ color: '#FFFFFF' }}>
+                      Report
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          </View>
+        ) : uri ? (
           video ? (
             <ViewerVideo uri={uri} once={viewOnce} onEnd={close} />
           ) : (
@@ -281,10 +313,13 @@ export function SendPreview({
   name: string;
   lockedViewOnce: boolean;
   onCancel: () => void;
-  onSend: (viewOnce: boolean) => void;
+  /** `uri`: the photo with your drawing and text on it, when you added any (ADR 0057). */
+  onSend: (viewOnce: boolean, uri?: string) => void;
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const markup = useRef<MarkupHandle>(null);
   const [once, setOnce] = useState(true);
   const player = useVideoPlayer(item.kind === 'VIDEO' ? { uri: item.uri } : null, (p) => {
     p.loop = true;
@@ -298,7 +333,9 @@ export function SendPreview({
         {item.kind === 'VIDEO' ? (
           <VideoView player={player} style={{ flex: 1 }} contentFit="contain" nativeControls={false} />
         ) : (
-          <Image source={{ uri: item.uri }} style={{ flex: 1 }} contentFit="contain" />
+          <View style={{ flex: 1, paddingTop: insets.top + 60, paddingBottom: 190 + insets.bottom }}>
+            <PhotoMarkup ref={markup} uri={item.uri} width={item.width} height={item.height} maxWidth={width} maxHeight={height - insets.top - 60 - 190 - insets.bottom} />
+          </View>
         )}
         <View style={{ position: 'absolute', top: insets.top + 6, left: space.md }}>
           <ViewerButton icon="close" label="Cancel" onPress={onCancel} />
@@ -330,7 +367,8 @@ export function SendPreview({
           <Pressable
             onPress={() => {
               haptic.impact();
-              onSend(viewOnce);
+              // With drawing or text, send the marked-up copy instead.
+              void (markup.current?.capture() ?? Promise.resolve(null)).then((uri) => onSend(viewOnce, uri ?? undefined)).catch(() => onSend(viewOnce));
             }}
             accessibilityRole="button"
             accessibilityLabel={`Send to ${name}`}

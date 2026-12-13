@@ -2,9 +2,14 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import type { MessageKind } from '@prisma/client';
 import {
   DELETE_FOR_EVERYONE_HOURS,
+  DISAPPEAR_AFTER_VIEWING,
   DISAPPEAR_OPTIONS,
+  EDIT_MESSAGE_MINUTES,
+  MAX_MESSAGE_LENGTH,
   MEDIA_LIMITS,
   MESSAGE_REACTIONS,
+  REPLAY_WINDOW_SECONDS,
+  STICKERS,
   VIEW_ONCE_EXPIRY_DAYS,
   VIEW_ONCE_WINDOW_SECONDS,
   type ConversationPrefs,
@@ -18,13 +23,16 @@ import { CryptoService } from '../crypto/crypto.service';
 import { InvalidJpegError, sanitiseJpeg } from '../participants/jpeg';
 import { PrismaService, type Db } from '../prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
-import { conversationState, ConversationsService, MESSAGE_PARTS, SENDABLE } from './conversations.service';
+import { cleanMessage, conversationState, ConversationsService, MESSAGE_PARTS, MUTED_FOREVER, PHOTOS_BY_AGREEMENT, SENDABLE } from './conversations.service';
+import { PhotoScreenService } from '../safety/photo-screen.service';
 import { InvalidMp4Error, sanitiseMp4 } from './mp4';
 
 const notFound = () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', "We couldn't find that.");
 const gone = () => new AppError(HttpStatus.GONE, 'MEDIA_GONE', 'This has already been opened, or it has expired.');
 const invalid = (message: string) => new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', message);
 const WINDOW_MS = VIEW_ONCE_WINDOW_SECONDS * 1000;
+const REPLAY_MS = REPLAY_WINDOW_SECONDS * 1000;
+const closedChat = () => new AppError(HttpStatus.CONFLICT, 'CONVERSATION_CLOSED', 'This conversation has ended.');
 /** Lets a phone's clock or encoder round a little past the limit. */
 const DURATION_SLACK_MS = 1500;
 /** One "took a screenshot" notice per person per chat in this time. */
@@ -44,6 +52,7 @@ export class ChatActionsService {
     private readonly crypto: CryptoService,
     private readonly conversations: ConversationsService,
     private readonly realtime: RealtimeService,
+    private readonly screen: PhotoScreenService,
   ) {}
 
   private memberIds(c: { members: { userId: string }[] }) {
@@ -98,21 +107,29 @@ export class ChatActionsService {
     // Membership first: someone outside the chat learns nothing, not even whether the file was fine.
     await this.conversations.membership(this.prisma, userId, conversationId);
     const file = this.prepare(kind, mime, body);
+    // Our own check (ADR 0058): a photo or video that looks sexual arrives blurred, with a warning.
+    const sensitive =
+      kind === 'PHOTO' ? await this.screen.sexual(file.data) : kind === 'VIDEO' ? await this.screen.sexualVideo(file.data, file.durationMs ?? 0) : false;
     const sealed = this.crypto.encryptBytes(file.data);
     const out = await this.prisma.$transaction(async (tx) => {
       await lockKey(tx, `conversation:${conversationId}`);
       const { c, to } = await this.conversations.sendGuard(tx, userId, conversationId);
       const me = c.members.find((m) => m.userId === userId)!;
+      // Match and circle chats: photos and videos only once both have said yes (voice notes are fine).
+      if (kind !== 'VOICE' && PHOTOS_BY_AGREEMENT.includes(c.kind) && !c.members.every((m) => m.photosOk)) {
+        throw new AppError(HttpStatus.CONFLICT, 'PHOTOS_NOT_AGREED', 'Photos and videos open up once you both agree to share them.');
+      }
       const replyToId = await this.conversations.replyTarget(tx, userId, c.id, me.clearedAt, opts.replyToId);
       const viewOnce = kind === 'VOICE' ? false : c.kind === 'MATCH' ? true : opts.viewOnce !== false;
       const m = await this.conversations.write(tx, c, userId, to, { kind, replyToId, viewOnce });
       await tx.messageMedia.create({
-        data: { messageId: m.id, mime: kind === 'PHOTO' ? 'image/jpeg' : mime, sizeBytes: file.data.length, width: file.width, height: file.height, durationMs: file.durationMs, data: new Uint8Array(sealed) },
+        data: { messageId: m.id, mime: kind === 'PHOTO' ? 'image/jpeg' : mime, sizeBytes: file.data.length, width: file.width, height: file.height, durationMs: file.durationMs, data: new Uint8Array(sealed), sensitive },
       });
       const full = await tx.message.findUniqueOrThrow({ where: { id: m.id }, include: MESSAGE_PARTS(userId) });
       return { m: full, members: [userId, ...to] };
     });
     this.realtime.messageSent(conversationId, out.members);
+    if (sensitive) await this.screen.noteFlagged(this.prisma, userId);
     return this.conversations.toView(out.m, userId);
   }
 
@@ -133,8 +150,16 @@ export class ChatActionsService {
       if (m.senderId === userId) throw gone();
       const open = m.opens[0];
       const now = Date.now();
-      if (open && (open.closedAt || now - open.openedAt.getTime() > WINDOW_MS)) throw gone();
-      if (!open) {
+      if (open && (open.closedAt || now - open.openedAt.getTime() > WINDOW_MS)) {
+        // The one replay (ADR 0057): soon after your look ended, if you haven't used it.
+        const ended = open.closedAt?.getTime() ?? open.openedAt.getTime() + WINDOW_MS;
+        if (open.replayedAt || now - ended > REPLAY_MS) throw gone();
+        await this.prisma.messageOpen.update({
+          where: { messageId_userId: { messageId: m.id, userId } },
+          data: { replayedAt: new Date(now), openedAt: new Date(now), closedAt: null },
+        });
+        this.realtime.messagesChanged(c.id, this.memberIds(c));
+      } else if (!open) {
         await this.prisma.messageOpen.createMany({ data: [{ messageId: m.id, userId }], skipDuplicates: true });
         this.realtime.messagesChanged(c.id, this.memberIds(c));
       }
@@ -169,9 +194,12 @@ export class ChatActionsService {
     if (!m?.media || m.media.purgedAt) return false;
     const cutoff = Date.now() - WINDOW_MS;
     const recipients = m.conversation.members.filter((x) => x.userId !== m.senderId);
+    // Each recipient has looked, and either replayed or let the replay window pass (ADR 0057).
     const done = recipients.every((r) => {
       const o = m.opens.find((x) => x.userId === r.userId);
-      return !!o && (!!o.closedAt || o.openedAt.getTime() < cutoff);
+      if (!o || !(o.closedAt || o.openedAt.getTime() < cutoff)) return false;
+      const ended = o.closedAt?.getTime() ?? o.openedAt.getTime() + WINDOW_MS;
+      return !!o.replayedAt || Date.now() - ended > REPLAY_MS;
     });
     if (!done) return false;
     await tx.messageMedia.update({ where: { messageId }, data: { data: null, purgedAt: new Date() } });
@@ -282,7 +310,7 @@ export class ChatActionsService {
 
   /** Disappearing messages for everyone in the chat; anyone in it can change it, and all see who did. */
   async setTimer(userId: string, conversationId: string, seconds: number): Promise<void> {
-    if (!(DISAPPEAR_OPTIONS as readonly number[]).includes(seconds)) throw invalid('Choose off, 24 hours or 7 days.');
+    if (!(DISAPPEAR_OPTIONS as readonly number[]).includes(seconds)) throw invalid('Choose after viewing, off, 24 hours or 7 days.');
     const out = await this.prisma.$transaction(async (tx) => {
       await lockKey(tx, `conversation:${conversationId}`);
       const { c, to } = await this.conversations.sendGuard(tx, userId, conversationId);
@@ -295,16 +323,132 @@ export class ChatActionsService {
     if (out) this.realtime.messageSent(conversationId, out);
   }
 
-  /** Archive and favourites: your own list only. */
+  /** Archive, favourites and mute: your own list only. */
   async setPrefs(userId: string, conversationId: string, prefs: ConversationPrefs): Promise<void> {
     const { me } = await this.conversations.membership(this.prisma, userId, conversationId);
+    const now = Date.now();
+    const mutedUntil =
+      prefs.mute === undefined ? undefined
+      : prefs.mute === 'OFF' ? null
+      : prefs.mute === 'HOURS_8' ? new Date(now + 8 * 3_600_000)
+      : prefs.mute === 'WEEK' ? new Date(now + 7 * 86_400_000)
+      : MUTED_FOREVER;
     await this.prisma.conversationMember.update({
       where: { id: me.id },
       data: {
         ...(prefs.archived === undefined ? {} : { archived: prefs.archived }),
         ...(prefs.favourite === undefined ? {} : { favourite: prefs.favourite }),
+        ...(mutedUntil === undefined ? {} : { mutedUntil }),
       },
     });
+  }
+
+  /**
+   * Your yes (or no) to photos and videos in a match or circle chat. They unlock once everyone in
+   * it has said yes; either can take theirs back at any time.
+   */
+  async setPhotos(userId: string, conversationId: string, allow: boolean): Promise<void> {
+    const { c, me } = await this.conversations.membership(this.prisma, userId, conversationId);
+    if (!PHOTOS_BY_AGREEMENT.includes(c.kind) || conversationState(c) !== 'OPEN') throw notFound();
+    await this.prisma.conversationMember.update({ where: { id: me.id }, data: { photosOk: allow } });
+    this.realtime.messagesChanged(c.id, this.memberIds(c));
+  }
+
+  // ─── Snap-style chat (ADR 0057) ───────────────────────────────────────────
+
+  /** Change your own text within EDIT_MESSAGE_MINUTES; it then shows "Edited". */
+  async edit(userId: string, conversationId: string, messageId: string, raw: string): Promise<MessageView> {
+    const text = cleanMessage(raw);
+    if (!text || text.length > MAX_MESSAGE_LENGTH) throw invalid(`Messages can be up to ${MAX_MESSAGE_LENGTH} characters.`);
+    const out = await this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `conversation:${conversationId}`);
+      const { c, me } = await this.conversations.membership(tx, userId, conversationId);
+      if (conversationState(c) !== 'OPEN') throw closedChat();
+      const m = await tx.message.findFirst({
+        where: { id: messageId, senderId: userId, kind: 'TEXT', deletedAt: null, ...this.conversations.visibleTo(userId, c.id, me.clearedAt) },
+        select: { id: true, createdAt: true },
+      });
+      if (!m) throw notFound();
+      if (Date.now() - m.createdAt.getTime() > EDIT_MESSAGE_MINUTES * 60_000) {
+        throw new AppError(HttpStatus.CONFLICT, 'EDIT_WINDOW_PASSED', `You can edit a message for ${EDIT_MESSAGE_MINUTES} minutes after sending it.`);
+      }
+      const updated = await tx.message.update({ where: { id: m.id }, data: { bodyEncrypted: this.crypto.encrypt(text), editedAt: new Date() }, include: MESSAGE_PARTS(userId) });
+      return { m: updated, members: this.memberIds(c) };
+    });
+    this.realtime.messagesChanged(conversationId, out.members);
+    return this.conversations.toView(out.m, userId);
+  }
+
+  /**
+   * Save a message in the chat: it stays whatever the disappearing setting, for everyone in it,
+   * until someone unsaves it (then the setting applies again). Not view-once items or notices.
+   */
+  async save(userId: string, conversationId: string, messageId: string, saved: boolean): Promise<void> {
+    const members = await this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `conversation:${conversationId}`);
+      const { c, me } = await this.conversations.membership(tx, userId, conversationId);
+      if (conversationState(c) === 'UNAVAILABLE') throw notFound();
+      const m = await tx.message.findFirst({
+        where: { id: messageId, deletedAt: null, viewOnce: false, kind: { in: SENDABLE }, ...this.conversations.visibleTo(userId, c.id, me.clearedAt) },
+        select: { id: true },
+      });
+      if (!m) throw notFound();
+      const seconds = c.disappearSeconds ?? 0;
+      await tx.message.update({
+        where: { id: m.id },
+        data: saved
+          ? { savedAt: new Date(), expiresAt: null }
+          : { savedAt: null, expiresAt: seconds > 0 ? new Date(Date.now() + seconds * 1000) : null },
+      });
+      return this.memberIds(c);
+    });
+    this.realtime.messagesChanged(conversationId, members);
+  }
+
+  /**
+   * You've left the chat screen. With "after viewing" on, messages everyone has seen are deleted
+   * once everyone has left the chat since (unless saved), like Snapchat. View-once items go once
+   * everyone has opened them.
+   */
+  async away(userId: string, conversationId: string): Promise<void> {
+    const changed = await this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `conversation:${conversationId}`);
+      const { c, me } = await this.conversations.membership(tx, userId, conversationId);
+      const now = new Date();
+      await tx.conversationMember.update({ where: { id: me.id }, data: { leftAt: now } });
+      if (c.disappearSeconds !== DISAPPEAR_AFTER_VIEWING) return null;
+      const members = await tx.conversationMember.findMany({ where: { conversationId: c.id }, select: { userId: true, lastReadAt: true, leftAt: true } });
+      const candidates = await tx.message.findMany({
+        where: { conversationId: c.id, savedAt: null, deletedAt: null, expiresAt: null, kind: { in: SENDABLE } },
+        select: { id: true, senderId: true, createdAt: true, viewOnce: true, media: { select: { purgedAt: true } } },
+        take: 2000,
+      });
+      const ids = candidates
+        .filter((m) => (m.viewOnce ? !!m.media?.purgedAt : true))
+        .filter((m) =>
+          members.every((x) => !!x.leftAt && x.leftAt >= m.createdAt && (x.userId === m.senderId || (!!x.lastReadAt && x.lastReadAt >= m.createdAt))),
+        )
+        .map((m) => m.id);
+      if (!ids.length) return null;
+      await tx.message.updateMany({ where: { id: { in: ids } }, data: { expiresAt: now } });
+      return members.map((m) => m.userId);
+    });
+    if (changed) this.realtime.messagesChanged(conversationId, changed);
+  }
+
+  /** One of our own stickers. */
+  async sticker(userId: string, conversationId: string, key: string, replyToId?: string | null): Promise<MessageView> {
+    if (!(key in STICKERS)) throw invalid('Choose one of the stickers.');
+    const out = await this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `conversation:${conversationId}`);
+      const { c, to } = await this.conversations.sendGuard(tx, userId, conversationId);
+      const me = c.members.find((m) => m.userId === userId)!;
+      const reply = await this.conversations.replyTarget(tx, userId, c.id, me.clearedAt, replyToId);
+      const m = await this.conversations.write(tx, c, userId, to, { kind: 'STICKER', text: key, replyToId: reply });
+      return { m, members: [userId, ...to] };
+    });
+    this.realtime.messageSent(conversationId, out.members);
+    return this.conversations.toView(out.m, userId);
   }
 
   /**

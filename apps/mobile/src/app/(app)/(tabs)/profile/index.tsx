@@ -8,7 +8,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useScreen } from '@/lib/screen';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CREDIBILITY_INDICATORS, INTENTION_SHORT, INTERESTS, locationLabel, NIGERIAN_STATES, RELATIONSHIP_STATUS_KEYS, RELATIONSHIP_STATUSES, type Interest, type ParticipantView, type RelationshipStatus } from '@alarina/shared';
+import { CREDIBILITY_INDICATORS, INTENTION_SHORT, INTERESTS, locationLabel, NIGERIAN_STATES, RELATIONSHIP_STATUS_KEYS, RELATIONSHIP_STATUSES, type Interest, type DiscoverView, type ParticipantView, type RelationshipStatus } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { setParticipation } from '@/lib/participation';
 import { RefreshScroll } from '@/ui/refresh-scroll';
@@ -33,6 +33,8 @@ import { checkInsOn, previewCheckIn, setCheckInsOn } from '@/features/companion-
 import { Toggle } from '@/ui/toggle';
 
 /** You: a big card of how you look to others, how complete you are, and everything editable in place. */
+const STATUS_ICONS: Record<RelationshipStatus, IconName> = { SINGLE: 'person', IN_RELATIONSHIP: 'heartLine', ENGAGED: 'sparklesLine', MARRIED: 'people' };
+
 export default function Profile() {
   const c = useColors();
   const scroll = useRef<ScrollView>(null);
@@ -58,8 +60,10 @@ export default function Profile() {
     showActionSheet(
       'Relationship status',
       'Private. Only singles take part in matchmaking; everyone can help friends.',
-      RELATIONSHIP_STATUS_KEYS.filter((k) => k !== data.relationshipStatus).map((k) => ({
+      RELATIONSHIP_STATUS_KEYS.map((k) => ({
         label: RELATIONSHIP_STATUSES[k],
+        icon: STATUS_ICONS[k],
+        selected: k === data.relationshipStatus,
         onPress: () => {
           if (k !== 'SINGLE' && dating) {
             // iOS: let the first sheet close before the next opens.
@@ -67,7 +71,7 @@ export default function Profile() {
               () =>
                 confirm(
                   'Leave matchmaking?',
-                  'You’ll help friends as a recommender. Your dating profile, photos and circle places are removed, and nobody is told why.',
+                  'You’ll help friends as a matchmaker. Your dating profile, photos and circle places are removed, and nobody is told why.',
                   'Leave Matchmaking',
                   () => void save(k),
                 ),
@@ -108,6 +112,14 @@ export default function Profile() {
   const edit = (step: string) => () => router.push(`/onboarding/${step}`);
   const name = me?.preferredName ?? 'You';
   const tour = useTour();
+  /** The tour for who you are today: whether there's anyone in Discover decides the swipe steps. */
+  const replayTour = async () => {
+    haptic.tap();
+    const helper = !!data?.recommenderOnly;
+    const active = !helper && data?.status === 'ACTIVE';
+    const people = active ? await api<DiscoverView>('/discover').then((d) => d.cards.length > 0).catch(() => false) : false;
+    tour.start({ helper, active, people });
+  };
   // Replies from the team you haven't read (ADR 0053).
   const [helpUnread, setHelpUnread] = useState(0);
   useFocusEffect(
@@ -131,7 +143,7 @@ export default function Profile() {
           <Hero view={data} name={name} onEditPhotos={edit('photos')} />
           <Strength view={data} />
 
-          <Heading title="Your word for today" />
+          <Heading title="Word for the day" />
           <View style={{ paddingHorizontal: space.lg }}>
             <CompanionCard />
           </View>
@@ -198,7 +210,7 @@ export default function Profile() {
           <EditPill label="Edit" />
         </Pressable>
         <AccountRow icon="personAdd" title="Friend code" onPress={() => router.push('/friends/add')} />
-        {data ? <AccountRow icon="heartLine" title="Relationship status" detail={data.relationshipStatus ? RELATIONSHIP_STATUSES[data.relationshipStatus] : 'Not set'} onPress={changeStatus} /> : null}
+        {data ? <AccountRow icon="heartLine" title="Relationship status" detail={data.relationshipStatus ? RELATIONSHIP_STATUSES[data.relationshipStatus] : 'Add'} onPress={changeStatus} /> : null}
         {dating ? <AccountRow icon="quoteLine" title="Prompts" onPress={() => router.push('/prompts')} /> : null}
         {dating ? <AccountRow icon="shieldLine" title={data.verificationStatus === 'VERIFIED' ? 'ID verified' : 'Verify your ID'} onPress={() => router.push('/verify')} /> : null}
         <AccountRow icon="helpLine" title="Help" detail={helpUnread ? `${helpUnread} new` : undefined} onPress={() => router.push('/help')} />
@@ -227,7 +239,7 @@ export default function Profile() {
       </Pressable>
       {/* Rarely needed, so out of the way: small links instead of more rows. */}
       <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space.sm, marginTop: space.lg }}>
-        <Pressable onPress={tour.start} hitSlop={8} accessibilityRole="button">
+        <Pressable onPress={() => void replayTour()} hitSlop={8} accessibilityRole="button">
           <Text variant="footnote" weight="600" color="secondaryLabel">Take the tour</Text>
         </Pressable>
         <Text variant="footnote" color="tertiaryLabel">·</Text>
@@ -248,7 +260,7 @@ function Hero({ view, name, onEditPhotos }: { view: ParticipantView; name: strin
   const { width } = useScreen();
   const h = Math.min(520, Math.round((width - space.lg * 2) * 1.18));
   const main = view.photos.find((p) => p.position === 0);
-  const status = view.status === 'ACTIVE' && view.pool.status === 'PAUSED' ? { label: 'Paused', color: '#C7C7CC' } : view.status === 'ACTIVE' ? { label: 'Active', color: '#30D158' } : view.status === 'WITHDRAWN' ? { label: 'Stepped back', color: '#C7C7CC' } : { label: 'Not set up', color: '#FFFFFF' };
+  const status = view.status === 'ACTIVE' && view.pool.status === 'PAUSED' ? { label: 'Paused', color: '#C7C7CC' } : view.status === 'ACTIVE' ? { label: 'Active', color: '#30D158' } : view.status === 'WITHDRAWN' ? { label: 'Helping friends', color: '#C7C7CC' } : { label: 'Not set up', color: '#FFFFFF' };
   return (
     <Animated.View entering={FadeInDown.duration(380)} style={{ marginHorizontal: space.lg }}>
       <Pressable

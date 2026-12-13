@@ -198,7 +198,7 @@ export default function Introduce() {
     };
   }, [showHint, data, measureAll, gx, gy, lift, hover]);
 
-  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
+  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="pair" />;
   const [a, b] = pair;
   const ready = !!a && !!b;
 
@@ -279,7 +279,7 @@ export default function Introduce() {
           icon="heart"
           title="Two members who'd click?"
           message={invited.length ? 'You can match people once they’ve joined your circle.' : 'Bring friends into your circle first. Once they’ve joined, match them here.'}
-          action={<Button size="medium" title="Invite a Friend" icon="envelope" onPress={() => router.push('/nominate')} />}
+          action={<Button size="medium" title="Add to Circle" icon="personAdd" onPress={() => router.push('/circle/bring')} />}
         />
       </Screen>
     );
@@ -320,7 +320,7 @@ export default function Introduce() {
             <NoResults query={query} />
           ) : (
             <Text variant="subheadline" color="secondaryLabel" align="center" style={{ paddingVertical: space.lg }}>
-              {`No one here could be a match for ${anchorName} yet.`}
+              {`As your circle grows, someone here could be right for ${anchorName}.`}
             </Text>
           )}
           {invited.length ? (
@@ -335,10 +335,10 @@ export default function Introduce() {
               </View>
             </View>
           ) : null}
-          <Pressable onPress={() => router.push('/nominate')} hitSlop={8} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: space.xs, opacity: pressed ? 0.6 : 1 })}>
+          <Pressable onPress={() => router.push('/circle/bring')} hitSlop={8} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: space.xs, opacity: pressed ? 0.6 : 1 })}>
             <Icon name="personAdd" size={13} color={c.tint} />
             <Text variant="subheadline" weight="700" style={{ color: c.tint }}>
-              Not here? Invite a friend
+              Not here? Add them to your circle
             </Text>
           </Pressable>
         </View>
@@ -519,8 +519,8 @@ function Stage({
     <View ref={stageRef} collapsable={false} style={{ marginHorizontal: space.lg, padding: space.lg, gap: space.lg, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 2 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Slot p={a} label="First member" next={next === 0} onClear={() => onClear(0)} boxRef={s0Ref} index={0} hover={hover} nextIndex={next} />
-        <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: both ? c.tint : c.fill }}>
-          <Icon name={both ? 'heart' : 'plus'} size={14} color={both ? '#FFFFFF' : c.tertiaryLabel} />
+        <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={both ? 'heart' : 'plus'} size={22} color={both ? c.tint : c.tertiaryLabel} />
         </View>
         <Slot p={b} label="Second member" next={next === 1} onClear={() => onClear(1)} boxRef={s1Ref} index={1} hover={hover} nextIndex={next} />
       </View>

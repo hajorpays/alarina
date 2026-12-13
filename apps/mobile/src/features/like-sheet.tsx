@@ -9,8 +9,9 @@ import { PersonPhoto } from '@/ui/kit';
 import { Text } from '@/ui/primitives';
 
 /**
- * A like on one photo or answer (ADR 0046), with an optional comment so it can start the
- * conversation. Only the person sees the comment.
+ * Saying Interested by liking one photo or answer (ADR 0046), with an optional comment so it can
+ * start the conversation. Said in the app's own words: it *is* an Interested (same daily limit,
+ * same match), and the sheet says what the other person will see. Only they see the comment.
  */
 export function LikeSheet({
   person,
@@ -38,6 +39,14 @@ export function LikeSheet({
     >
       {target ? (
         <View style={{ gap: space.md }}>
+          <View style={{ gap: 4 }}>
+            <Text variant="title2" weight="800">
+              Interested in {person.firstName}?
+            </Text>
+            <Text variant="subheadline" color="secondaryLabel">
+              {`${person.firstName} will see you liked this ${target.kind === 'PHOTO' ? 'photo' : 'answer'}. It counts as one of today’s Interested.`}
+            </Text>
+          </View>
           {target.kind === 'PHOTO' ? (
             <PersonPhoto userId={person.userId} position={target.position} style={{ alignSelf: 'center', width: 150, height: 200, borderRadius: radius.card }} />
           ) : (
@@ -49,7 +58,8 @@ export function LikeSheet({
           <TextInput
             value={comment}
             onChangeText={setComment}
-            placeholder={`Add a comment for ${person.firstName} (optional)`}
+            placeholder="Say something about it (optional)"
+            accessibilityLabel={`A note for ${person.firstName}, optional. Only ${person.firstName} sees it.`}
             placeholderTextColor={c.placeholder}
             selectionColor={c.tint}
             maxLength={LIKE_COMMENT_MAX}
@@ -68,7 +78,7 @@ export function LikeSheet({
               <>
                 <Icon name="heart" size={16} color="#FFFFFF" />
                 <Text variant="headline" weight="700" style={{ color: '#FFFFFF' }}>
-                  {comment.trim() ? 'Send like and comment' : 'Send like'}
+                  I’m Interested
                 </Text>
               </>
             )}

@@ -6,3 +6,8 @@
 **/.env.*
 !**/.env.example
 .git
+
+# Native and Expo working folders (the web image builds its own)
+apps/mobile/.expo
+apps/mobile/ios
+apps/mobile/android

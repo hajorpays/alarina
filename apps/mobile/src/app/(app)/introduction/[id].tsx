@@ -217,7 +217,7 @@ export default function IntroductionScreen() {
             <Pressable
               onPress={() => {
                 haptic.tap();
-                confirm('Not for you?', 'We’ll close this quietly. They won’t be told it was you, or why.', 'Not for me', () => void act('decline'), false);
+                confirm('Not for you?', 'We’ll close this quietly. They won’t be told it was you, or why.', 'Not for Me', () => void act('decline'), false);
               }}
               disabled={!!busy}
               accessibilityRole="button"

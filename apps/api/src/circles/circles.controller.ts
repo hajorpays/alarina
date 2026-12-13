@@ -20,6 +20,7 @@ import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type {
   IncomingPassOffer,
+  SisterOption,
   PassLinkClaim,
   PassLinkView,
   CompanionCheckInResponse,
@@ -47,6 +48,7 @@ import { CurrentAuth } from '../auth/decorators';
 import { requestIdOf, type AppRequest, type AuthContext } from '../common/request-context';
 import { Pausable } from '../operations/pauses.service';
 import { PhotosService } from '../participants/photos.service';
+import { SisterCirclesService } from './sister-circles.service';
 import { CircleEmailInvitesService } from './circle-email-invites.service';
 import { CircleLinksService } from './circle-links.service';
 import { CirclesService } from './circles.service';
@@ -65,6 +67,7 @@ import {
   OfferPassDto,
   CreatePassLinkDto,
   RespondPassOfferDto,
+  ProposeSisterDto,
   RespondInterestDto,
   UpdateMembershipDto,
   UpsertCircleDto,
@@ -86,7 +89,37 @@ export class CirclesController {
     private readonly emailInvites: CircleEmailInvitesService,
     private readonly links: CircleLinksService,
     private readonly drafts: ProfileDraftsService,
+    private readonly sisters: SisterCirclesService,
   ) {}
+
+  // ─── Sister circles (ADR 0061) ─────────────────────────────────────────────
+
+  @Get('mine/sister-options')
+  @ApiOperation({ summary: 'Friends’ open circles you could ask to be this circle’s sister circle (`?circle=`).' })
+  sisterOptions(@CurrentAuth() auth: AuthContext, @Query() q: CircleQueryDto): Promise<SisterOption[]> {
+    return this.sisters.options(auth.userId, q.circle);
+  }
+
+  @Post('mine/sister')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60 * 60_000 } })
+  @ApiOperation({ summary: 'Ask a friend’s circle to be your sister circle for a week. It starts when they say yes.' })
+  proposeSister(@CurrentAuth() auth: AuthContext, @Body() dto: ProposeSisterDto, @Req() req: AppRequest): Promise<MyCircleView> {
+    return this.sisters.propose(auth.userId, dto.circleId, dto.sisterCircleId, requestIdOf(req));
+  }
+
+  @Post('mine/sister/:id/respond')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Say yes to a sister circle (it runs for a week) or "Not now" (never shown).' })
+  respondSister(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Body() dto: RespondPassOfferDto, @Req() req: AppRequest): Promise<MyCircleView> {
+    return this.sisters.respond(auth.userId, id, dto.accept, requestIdOf(req));
+  }
+
+  @Delete('mine/sister/:id')
+  @ApiOperation({ summary: 'Withdraw your ask, or end a running sister circle.' })
+  endSister(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Req() req: AppRequest): Promise<MyCircleView> {
+    return this.sisters.end(auth.userId, id, requestIdOf(req));
+  }
 
   // ─── Set up a friend's profile (ADR 0055) ──────────────────────────────────
 

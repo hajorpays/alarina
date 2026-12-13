@@ -29,7 +29,7 @@ export const VOUCH_LABELS: Record<CircleVouch, string> = {
 export const INTENTION_SHORT: Record<RelationshipIntention, string> = {
   MARRIAGE_ORIENTED: 'Marriage-minded',
   SERIOUS_RELATIONSHIP: 'Serious relationship',
-  OPEN_TO_EXPLORING: 'Open to exploring',
+  OPEN_TO_EXPLORING: 'Seeing where it goes',
 };
 
 /** How a vouch reads on a card, e.g. "Known personally by Ada". */
@@ -320,6 +320,37 @@ export interface MyCircleView {
   passOffers: OwnerPassOffer[];
   /** Pass links you shared that nobody has opened yet (ADR 0049). */
   passLinks: OwnerPassLink[];
+  /** This circle's sister circle (ADR 0061): running, waiting for your friend, or asking you. */
+  sister: OwnerSisterView | null;
+}
+
+/** How long a sister circle runs once both coordinators agree (ADR 0061). */
+export const SISTER_CIRCLE_DAYS = 7;
+/** How long the other coordinator has to say yes. */
+export const SISTER_ASK_OPEN_DAYS = 3;
+
+/**
+ * Your circle's sister circle, as its coordinator sees it. ACTIVE: running until `expiresAt`.
+ * WAITING: you asked and they haven't said yes (a "Not now" also reads as waiting). INCOMING: a
+ * friend asked you. Never who browsed or who was interested.
+ */
+export interface OwnerSisterView {
+  id: string;
+  status: 'ACTIVE' | 'WAITING' | 'INCOMING';
+  circleId: string;
+  circleName: string;
+  ownerName: string;
+  cover: CircleCoverKey | null;
+  expiresAt: string;
+}
+
+/** A friend's open circle you could ask to be your sister circle. */
+export interface SisterOption {
+  circleId: string;
+  circleName: string;
+  ownerName: string;
+  cover: CircleCoverKey | null;
+  membersBand: string | null;
 }
 
 /** A one-use pass link for someone not on Alárinà yet. Once opened it becomes an offer to them. */
@@ -403,6 +434,10 @@ export interface MembershipView {
   state: NigerianState | null;
   cover: CircleCoverKey | null;
   membersBand: string | null;
+  /** You take part in this circle's sister circle (ADR 0061); off once you step out. */
+  inSisterCircles: boolean;
+  /** The sister circle running now, while you're an active member. */
+  sister: { circleName: string; ownerName: string; endsAt: string } | null;
   /**
    * While you hold a pass: up to four shown members whose photos you may already see in Discover
    * (fetch each from `/people/:userId/photos/0`). Empty otherwise.
@@ -473,7 +508,8 @@ export interface FriendCircle {
 /** A circle you can browse in Discover: one you're a member of, or one you hold a pass for. */
 export interface DiscoverPass {
   id: string;
-  kind: 'MEMBER' | 'PASS' | 'VISITOR';
+  /** SISTER: your circle's sister circle (ADR 0061), shown as to a visitor. */
+  kind: 'MEMBER' | 'PASS' | 'VISITOR' | 'SISTER';
   circleId: string;
   circleName: string;
   ownerName: string;

@@ -22,6 +22,7 @@ import { AuthModule } from './auth/auth.module';
 import { SessionAuthGuard, RolesGuard, StaffAccountGuard } from './auth/guards';
 import { StaffTwoFactorGuard } from './auth/staff-two-factor.guard';
 import { AdminModule } from './admin/admin.module';
+import { AdminConsoleModule } from './admin-console/admin-console.module';
 import { JobsModule } from './jobs/jobs.module';
 import { WorkersModule } from './jobs/workers.module';
 import { NominationsModule } from './nominations/nominations.module';
@@ -135,6 +136,7 @@ export class AppModule implements NestModule {
         NotificationsModule,
         AuthModule,
         AdminModule,
+        AdminConsoleModule,
         ConsentModule,
         VerificationModule,
         MatchingModule,

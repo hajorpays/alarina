@@ -32,8 +32,10 @@ join" button for the whole page.
 - Recommenders keep everything for helping friends: friends, their own circles, Match two
   members, asks and nominations.
 
-**The app.** The guided setup asks "Are you single?" second for everyone; any other answer moves
-to the short helper path and hides the dating goals. Discover shows "Help your friends find love"
+**The app.** The guided setup takes "Find someone for me" or "Both" as the answer (it saves SINGLE
+and doesn't ask again, 2026-12-08); only "Help my friends find love" asks for a status, since a
+matchmaker may be single or not. A status other than single moves to the short helper path and
+hides the dating goals. Discover shows "Help your friends find love"
 instead of the dating setup. You shows the status (private) and lets it change. The web join page
 needs an "I'm single" confirmation and explains the rule to recommenders.
 

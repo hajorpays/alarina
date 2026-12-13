@@ -172,6 +172,22 @@ Used for the welcome photo wall (`apps/mobile/assets/images/people/`) and the fi
   - Everything else adapts.
 - **Reduced motion:** all of the above switches off, and the three.js scenes don't run.
 
+## Icons (mobile and web)
+
+**Icons never sit on a coloured background.** No tinted discs, coloured circles or rounded tiles behind an icon. Use the bare symbol.
+
+- Use the app's own `Icon` (`apps/mobile/src/ui/icon.tsx`: SF Symbols on iOS, Material Symbols on Android). Never use emoji, images or a new icon set.
+- **List and settings rows:** a bare outline symbol, `weight="regular"`, about 20 pt, in `label` colour, in a fixed-width column (28 pt) so text lines up. See `RowIcon` on the You tab and the menu rows in `ui/action-sheet.tsx`.
+- **Cards and choice tiles:** a bare symbol, 24–34 pt, coral (`tint`) or `label`. Show the chosen state on the card itself (a coral border, coral icon and text), never with a filled disc behind the icon.
+- **Done or ready:** a bare `checkCircle` in green, not a check on a green disc.
+- **Chevrons and "more":** bare, in `tertiaryLabel` / `secondaryLabel`.
+- **Allowed exceptions:** these are controls or badges, not decoration.
+  - Checkboxes and radio circles.
+  - A small tick or status badge pinned to a photo or avatar.
+  - Buttons that sit on top of photos and need contrast.
+  - Filled action buttons (e.g. Interested).
+  - Group avatar placeholders, on a neutral `fill` only, never coral.
+
 ## Colour roles (applied)
 
 - **Coral is for actions only:** primary buttons, your own message bubbles, unread badges and links. Eyebrows, headline accents and decorative icons use **adire** indigo (`text-adire`, theme-aware).

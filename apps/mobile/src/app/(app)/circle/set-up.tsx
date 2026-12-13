@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { Stack, router } from 'expo-router';
-import { useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 import Animated, {
   FadeIn,
@@ -11,7 +11,7 @@ import Animated, {
   useReducedMotion,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { ProfileDraftStatus, ProfileDraftView } from '@alarina/shared';
+import type { OwnedCircleSummary, ProfileDraftStatus, ProfileDraftView } from '@alarina/shared';
 import { api, errorMessage, uploadJpeg } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 import { minePath, getActiveCircle } from '@/features/active-circle';
@@ -40,7 +40,17 @@ export default function SetUpFriend() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
-  const circle = getActiveCircle();
+  // Which of your circles shows them: picked at the end, before sending (ADR 0056).
+  const [circles, setCircles] = useState<OwnedCircleSummary[]>([]);
+  const [circle, setCircle] = useState<string | undefined>(getActiveCircle() ?? undefined);
+  useEffect(() => {
+    void api<OwnedCircleSummary[]>('/circles/owned')
+      .then((list) => {
+        setCircles(list);
+        setCircle((k) => (k && list.some((x) => x.id === k) ? k : list[0]?.id));
+      })
+      .catch(() => undefined);
+  }, []);
   const { data, setData, refreshing, refresh } = useLoad(() =>
     api<ProfileDraftView[]>(minePath('/set-ups', circle)),
   );
@@ -79,8 +89,8 @@ export default function SetUpFriend() {
   function choosePhoto() {
     haptic.tap();
     showActionSheet('Their photo', 'One clear photo of their face.', [
-      { label: 'Choose from Photos', icon: 'photo', onPress: () => void pick('library') },
-      { label: 'Take a Photo', icon: 'camera', onPress: () => void pick('camera') },
+      { label: 'Choose from Photos', icon: 'photo', system: true, onPress: () => void pick('library') },
+      { label: 'Take a Photo', icon: 'camera', system: true, onPress: () => void pick('camera') },
     ]);
   }
 
@@ -159,16 +169,9 @@ export default function SetUpFriend() {
           >
             <Animated.View
               entering={reduce ? undefined : ZoomIn.springify().damping(12)}
-              style={{
-                width: 88,
-                height: 88,
-                borderRadius: 44,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: c.tint,
-              }}
+              style={{ width: 88, height: 88, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Icon name="send" size={36} color={c.onTint} />
+              <Icon name="checkCircle" size={72} color={c.green} />
             </Animated.View>
             <Text
               weight="800"
@@ -264,18 +267,7 @@ export default function SetUpFriend() {
                     padding: space.lg,
                   }}
                 >
-                  <View
-                    style={{
-                      width: 56,
-                      height: 56,
-                      borderRadius: 28,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: c.tintedFill,
-                    }}
-                  >
-                    <Icon name="camera" size={24} color={c.tint} />
-                  </View>
+                  <Icon name="camera" size={34} color={c.tint} weight="regular" />
                   <Text variant="headline" weight="700" align="center">
                     Add their photo
                   </Text>
@@ -354,6 +346,44 @@ export default function SetUpFriend() {
                 </View>
               ))}
             </View>
+
+            {circles.length > 1 ? (
+              <View style={{ gap: space.sm }}>
+                <Text variant="footnote" weight="700" color="secondaryLabel" style={{ marginHorizontal: space.xs }}>
+                  SHOW THEM IN
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+                  {circles.map((k) => {
+                    const on = k.id === circle;
+                    return (
+                      <Pressable
+                        key={k.id}
+                        onPress={() => {
+                          haptic.tap();
+                          setCircle(k.id);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: on }}
+                        style={({ pressed }) => ({
+                          height: 40,
+                          paddingHorizontal: 16,
+                          borderRadius: 20,
+                          justifyContent: 'center',
+                          borderWidth: 1.5,
+                          borderColor: on ? c.tint : c.separator,
+                          backgroundColor: c.surface,
+                          opacity: pressed ? 0.7 : 1,
+                        })}
+                      >
+                        <Text variant="subheadline" weight="700" style={{ color: on ? c.tint : c.label }}>
+                          {k.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
 
             <Button
               title={first ? `Send to ${first}` : 'Send'}

@@ -31,7 +31,7 @@ export default function Blocked() {
     <Screen onRefresh={refresh} refreshing={refreshing}>
       {error ? <Banner message={error} /> : null}
       {data.length === 0 ? (
-        <EmptyState art="icon" icon="lock" title="Nobody blocked" message="If you block someone, they're never suggested to you again and can't message you." />
+        <EmptyState art="icon" icon="lock" title="All clear" message="If you block someone, they're never suggested to you again and can't message you." />
       ) : (
         <Section footer="Unblocking doesn't reopen anything; it only means you could be suggested to each other again.">
           {data.map((b) => (

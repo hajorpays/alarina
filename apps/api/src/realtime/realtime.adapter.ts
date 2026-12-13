@@ -51,7 +51,7 @@ export class RealtimeIoAdapter extends IoAdapter {
     }) as Server;
 
     if (this.config.realtime.redisAdapter) {
-      this.pub = new Redis(this.config.redisUrl, { maxRetriesPerRequest: null });
+      this.pub = new Redis(this.config.redisUrl, { maxRetriesPerRequest: null, family: 0 });
       this.sub = this.pub.duplicate();
       server.adapter(createAdapter(this.pub, this.sub));
       this.holder.client = this.pub;

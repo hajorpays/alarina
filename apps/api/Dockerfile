@@ -15,14 +15,15 @@ RUN pnpm --filter @alarina/shared build \
  && pnpm --filter @alarina/api build \
  && pnpm deploy --filter @alarina/api --prod --legacy /out \
  && cp -r apps/api/dist apps/api/prisma /out/ \
- && cd /out && npx prisma generate
+ && cd /out && ./node_modules/.bin/prisma generate
 
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
-RUN addgroup -S app && adduser -S app -G app
+# ffmpeg: frames from chat videos for our own photo check (ADR 0058).
+RUN apk add --no-cache ffmpeg && addgroup -S app && adduser -S app -G app
 COPY --from=build --chown=app:app /out ./
 USER app
 EXPOSE 4000
-# Migrations run as a separate release step:  npx prisma migrate deploy
+# Migrations run as a separate release step (the "migrate" service, prisma/release.mjs).
 CMD ["node", "dist/main.js"]

@@ -20,6 +20,7 @@ import { requestIdOf, type AppRequest } from '../common/request-context';
 import { AuthService } from './auth.service';
 import { Public } from './decorators';
 import { AppleSignInDto, CompleteAppleSignInDto } from './dto';
+import { AppleTokensService } from './apple/apple-tokens.service';
 import { APPLE_PROVIDER, type AppleProvider } from './apple/apple-provider';
 import { deliverSession } from './session-transport';
 import { SessionService } from './session.service';
@@ -38,6 +39,7 @@ export class AppleAuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly sessions: SessionService,
+    private readonly tokens: AppleTokensService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Optional() @Inject(APPLE_PROVIDER) private readonly apple: AppleProvider | null,
   ) {}
@@ -67,6 +69,10 @@ export class AppleAuthController {
       throw failed();
     }
     const outcome = await this.auth.signInWithSocial('APPLE', identity, dto.deviceLabel, requestIdOf(req));
+    // Kept only so deleting the account can revoke it (guideline 5.1.1(v)); never blocks sign-in.
+    if (dto.authorizationCode && (outcome.kind === 'ok' || outcome.kind === 'pending')) {
+      void this.tokens.store(this.auth.socialSubHash('APPLE', identity.sub), dto.authorizationCode);
+    }
     switch (outcome.kind) {
       case 'ok':
         return { status: 'ok', ...deliverSession(req, res, outcome.token, this.config, this.sessions.ttlMs) };

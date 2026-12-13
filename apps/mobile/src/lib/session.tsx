@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Image } from 'expo-image';
 import { AppState } from 'react-native';
 import { isAdminRole, type MeResponse } from '@alarina/shared';
 import { api, ApiError, IS_WEB, setUnauthorizedHandler, tokenStore } from './api';
+import { forget as forgetChatMedia } from './chat-media';
 import { cancelComeback } from './comeback';
 import { closeRealtime } from './realtime';
 import { authenticate, biometry, unlockOn } from './unlock';
@@ -18,6 +20,8 @@ type Status = 'loading' | 'signedOut' | 'signedIn' | 'locked' | 'offline';
  * stays signed in (ADR 0051); the grace only covers a quick switch to copy a code or share a link.
  */
 const RELOCK_MS = 30_000;
+/** Longest sign-out waits for the server before signing out on the phone anyway. */
+const SIGN_OUT_WAIT_MS = 4_000;
 
 async function lockWanted(): Promise<boolean> {
   if (IS_WEB) return false;
@@ -49,6 +53,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     writeWidget({ signedIn: false, fresh: 0, unread: 0, open: false });
     await cancelComeback().catch(() => undefined);
     await tokenStore.clear().catch(() => undefined);
+    // Nothing of anyone else stays on the phone: chat media files and photos held in memory.
+    forgetChatMedia();
+    if (!IS_WEB) void Image.clearMemoryCache().catch(() => undefined);
     setMe(undefined);
     setStatus('signedOut');
   }, []);
@@ -74,6 +81,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // A chat's media is deleted when the chat closes; if the app was closed mid-chat, now.
+    forgetChatMedia();
     void check();
     if (!IS_WEB || typeof window === 'undefined') return;
     // Web: the cookie is still there, so look again as soon as the connection is back.
@@ -123,11 +132,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       retry: check,
       signOut: async (everywhere = false) => {
-        try {
-          await api(everywhere ? '/auth/logout-all' : '/auth/logout', { method: 'POST' });
-        } catch {
-          // Signing out locally still matters if the network is down; the session expires server-side.
-        }
+        // Tell the server, but never let a slow or unreachable server keep someone signed in on
+        // the phone: wait at most SIGN_OUT_WAIT_MS, then sign out here regardless. If the server
+        // missed it, the session still expires there (idle limit, ADR 0051).
+        const told = api(everywhere ? '/auth/logout-all' : '/auth/logout', { method: 'POST' }).catch(() => undefined);
+        await Promise.race([told, new Promise((r) => setTimeout(r, SIGN_OUT_WAIT_MS))]);
         await forget();
       },
     }),

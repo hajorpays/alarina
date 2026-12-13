@@ -67,4 +67,4 @@ CLAUDE.md also requires us to never fabricate metrics, to separate missing analy
 - Analytics cost grows with the size of the pool, because every report recomputes eligibility. That is fine for a pilot of hundreds to low thousands of people. Move to nightly aggregates when a report takes more than about 2 s.
 - Suppression hides real signal in small cohorts early in the pilot. That is intended.
 - There are no product-usage analytics (page views, clicks). Add them only with a documented purpose and consent decision.
-- Prometheus and the log pipeline (CloudWatch per ADR 0008) are operator infrastructure. Their configuration lives in deployment, not in this repository.
+- Prometheus and the log pipeline (Railway's logs, ADR 0059) are operator infrastructure. Their configuration lives in deployment, not in this repository.

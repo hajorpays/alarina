@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'rea
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, SlideInDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WORD_CHAPTERS, wordRef, type CompanionToday } from '@alarina/shared';
+import { WORD_THEMES, wordRef, type CompanionToday } from '@alarina/shared';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { shareMessage } from '@/lib/share';
@@ -114,7 +114,7 @@ export function WordSheet({ today, visible, onClose }: { today: CompanionToday; 
                 {wordRef(word)}
               </Text>
               <Text variant="caption1" weight="600" style={{ color: 'rgba(255,255,255,0.75)' }}>
-                {WORD_CHAPTERS[word.chapter]} · Alárinà
+                {WORD_THEMES[word.theme]} · Alárinà
               </Text>
             </View>
           </View>

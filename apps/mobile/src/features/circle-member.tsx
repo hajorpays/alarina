@@ -7,9 +7,10 @@ import { Icon, type IconName } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
 import { Toggle } from '@/ui/toggle';
+import { untilDate } from './circle-cards';
 import { CirclePeople } from './circle-people';
 
-type Field = 'showInCircle' | 'showToVisitors' | 'spotlightOptIn';
+type Field = 'showInCircle' | 'showToVisitors' | 'spotlightOptIn' | 'inSisterCircles';
 
 /**
  * A member's view of their circle: what to do next, who is new for them, and how they appear here.
@@ -132,25 +133,36 @@ function Privacy({ m, owner, onToggle }: { m: MembershipView; owner: string; onT
       <Head title="Your privacy here" />
       <View style={{ borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface, overflow: 'hidden' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg }}>
-          <Icon name={shown ? 'eye' : 'eyeSlash'} size={26} color={shown ? c.label : c.secondaryLabel} weight="bold" />
+          {/* One icon style for every row: outline, same size, same column. */}
+          <View style={{ width: 28, alignItems: 'center' }}>
+            <Icon name={shown ? 'eyeLine' : 'eyeSlashLine'} size={22} color={c.label} weight="regular" />
+          </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Text variant="headline" weight="800">
               {shown ? 'You’re shown' : 'You’re hidden'}
             </Text>
             <Text variant="footnote" color="secondaryLabel">
-              {shown ? (m.browse ? 'Members and pass holders here see your card.' : 'People with a pass see your card.') : 'Nobody here sees your card. You can still look.'}
+              {shown ? (m.browse ? 'Members and pass holders here see your card.' : 'People with a pass see your card.') : 'Your card is hidden here. You can still look around.'}
             </Text>
           </View>
           <Toggle value={shown} onValueChange={(v) => onToggle('showInCircle', v)} trackColor={{ true: c.label }} thumbColor="#FFFFFF" {...({ activeThumbColor: "#FFFFFF" } as object)} accessibilityLabel="Show me in this circle" />
         </View>
         <Line />
-        <Row icon="ticket" title="Show me to pass holders" body="People browsing here on a pass." value={m.showToVisitors} disabled={!shown} onChange={(v) => onToggle('showToVisitors', v)} />
+        <Row icon="ticketOutline" title="Show me to pass holders" body="People browsing here on a pass." value={m.showToVisitors} disabled={!shown} onChange={(v) => onToggle('showToVisitors', v)} />
         <Line />
-        <Row icon="sparkles" title="Open to Spotlights" body={`${owner} can suggest you. You decide first.`} value={m.spotlightOptIn} onChange={(v) => onToggle('spotlightOptIn', v)} />
+        <Row
+          icon="peopleLine"
+          title="Sister circles"
+          body={m.sister ? `Linked with ${m.sister.circleName} until ${untilDate(m.sister.endsAt)}. You meet singles there, and they meet you.` : `When ${owner} links with a friend’s circle for a week, you meet singles there too.`}
+          value={m.inSisterCircles}
+          onChange={(v) => onToggle('inSisterCircles', v)}
+        />
+        <Line />
+        <Row icon="sparklesLine" title="Open to a Spotlight" body={`Once a week at most, ${owner} can send your card to up to 10 people who fit you. You say yes first.`} value={m.spotlightOptIn} onChange={(v) => onToggle('spotlightOptIn', v)} />
       </View>
       {m.vouch ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: space.xs }}>
-          <Icon name="shield" size={14} color={c.green} />
+          <Icon name="shieldLine" size={14} color={c.green} />
           <Text variant="footnote" weight="600" color="secondaryLabel" style={{ flex: 1 }}>
             Your card here says “{VOUCH_LABELS[m.vouch].replace('I know them', `${owner} knows you`)}”.
           </Text>
@@ -164,7 +176,9 @@ function Row({ icon, title, body, value, disabled, onChange }: { icon: IconName;
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, opacity: disabled ? 0.45 : 1 }}>
-      <Icon name={icon} size={17} color={c.secondaryLabel} />
+      <View style={{ width: 28, alignItems: 'center' }}>
+        <Icon name={icon} size={22} color={c.label} weight="regular" />
+      </View>
       <View style={{ flex: 1 }}>
         <Text variant="subheadline" weight="700">
           {title}

@@ -39,3 +39,10 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Design rules (from the product owner, do not break)
+
+- **No coloured backgrounds behind icons.** Use the bare `Icon` from `src/ui/icon.tsx`: outline, one size and one colour per context. The full rule and its few exceptions (checkboxes, photo badges, buttons on photos) are in [`docs/brand.md` › Icons](../../docs/brand.md#icons-mobile-and-web).
+- **Encouraging copy only.** Never use empty or status lines like "Nobody's waiting", "No friends yet" or "Nothing here". Say what's good or what to do next. Privacy promises ("Nobody can search for you") are fine.
+- **Never a dead end.** If a flow needs something the person doesn't have yet (a friend, a circle, a photo), say so before the first step and give one tap to get it. Never halfway through.
+- Flat coral, no gradients on UI chrome. Minimal copy. No grids or mosaics of photos.

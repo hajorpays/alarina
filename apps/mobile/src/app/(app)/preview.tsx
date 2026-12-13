@@ -12,7 +12,7 @@ import { Chips, Detail, ImmersiveProfile } from '@/features/immersive-profile';
 export default function Preview() {
   const { me } = useSession();
   const { data, error, reload } = useLoad(() => api<ParticipantView>('/participants/me'));
-  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="hero" />;
+  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="profile" />;
   const shown = data.photos.filter((p) => p.discover).map((p) => p.position);
   // Before setup is finished there's often nothing under the photo yet: say so, with a way on.
   const empty = !data.bio && !data.intention && !data.preferences.interests.length;

@@ -106,7 +106,7 @@ export default function Person() {
       </View>
     ) : from === 'circle' && member ? (
       <View style={{ paddingHorizontal: space.lg }}>
-        <Button title={member.conversationId ? 'Open chat' : `Message ${p.firstName}`} icon="bubble" busy={busy} onPress={() => void message()} />
+        <Button title={member.conversationId ? 'Open Chat' : `Message ${p.firstName}`} icon="bubble" busy={busy} onPress={() => void message()} />
       </View>
     ) : undefined;
 
@@ -160,10 +160,11 @@ export default function Person() {
               <Pressable
                 onPress={() => likePrompt({ kind: 'PROMPT', prompt: q.prompt })}
                 accessibilityRole="button"
-                accessibilityLabel={`Like ${p.firstName}’s answer`}
-                style={({ pressed }) => ({ position: 'absolute', right: space.md, bottom: space.md, width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tintedFill, transform: [{ scale: pressed ? 0.9 : 1 }] })}
+                hitSlop={8}
+                accessibilityLabel={`Interested: like ${p.firstName}’s answer`}
+                style={({ pressed }) => ({ position: 'absolute', right: space.md, bottom: space.md, width: 42, height: 42, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.88 : 1 }] })}
               >
-                <Icon name="heartOutline" size={18} color={c.tint} />
+                <Icon name="heartOutline" size={24} color={c.tint} />
               </Pressable>
             ) : null}
           </View>
@@ -229,7 +230,7 @@ function TheirLike({ like, person }: { like: NonNullable<ReturnType<typeof likeB
       )}
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="footnote" weight="700" color="secondaryLabel" numberOfLines={2}>
-          {t?.kind === 'PHOTO' ? `${person.firstName} liked your photo` : t?.kind === 'PROMPT' ? `Liked “${like.liked?.answer}”` : `${person.firstName} said`}
+          {t?.kind === 'PHOTO' ? `${person.firstName} liked your photo` : t?.kind === 'PROMPT' ? `${person.firstName} liked your answer: “${like.liked?.answer}”` : `${person.firstName} said`}
         </Text>
         {like.comment ? (
           <Text variant="body" weight="600" numberOfLines={3}>

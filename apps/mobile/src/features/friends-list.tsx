@@ -136,7 +136,7 @@ function FriendTile({ f, width }: { f: FriendView; width: number }) {
           ? { label: 'Waiting', color: c.orange }
           : circle.yours === 'INVITED'
             ? { label: 'Invited you', color: c.tint }
-            : { label: circle.membersBand ? `${circle.membersBand} singles` : 'Singles Circle', color: c.tertiaryLabel };
+            : { label: circle.membersBand ? `${circle.membersBand} singles` : 'Circle', color: c.tertiaryLabel };
   const since = new Date(f.since).toLocaleDateString('en-NG', { month: 'short', year: 'numeric' });
   return (
     <Pressable

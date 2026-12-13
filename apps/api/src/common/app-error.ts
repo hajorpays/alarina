@@ -34,6 +34,8 @@ export type ErrorCode =
   | 'RECOMMENDER_ONLY'
   | 'ALREADY_MEMBER'
   | 'ALREADY_OFFERED'
+  | 'SISTER_BUSY'
+  | 'CIRCLE_NOT_OPEN'
   | 'RELATIONSHIP_STATUS_NEEDED'
   | 'VERIFICATION_REQUIRED'
   | 'ACCOUNT_UNAVAILABLE'
@@ -48,6 +50,12 @@ export type ErrorCode =
   | 'MEDIA_GONE'
   | 'CASE_NOT_OPEN'
   | 'CANNOT_DELETE_FOR_EVERYONE'
+  /** ADR 0057: a message can be edited for a few minutes only. */
+  | 'EDIT_WINDOW_PASSED'
+  /** Match and circle chats: photos need both people's yes first. */
+  | 'PHOTOS_NOT_AGREED'
+  /** "Be open" needs someone who knows you: a circle, or a friend's recommendation. */
+  | 'OPEN_NEEDS_VOUCH'
   | 'NOT_FOUND'
   | 'CSRF_HEADER_MISSING'
   | 'ROLE_NOT_GRANTABLE'
@@ -100,7 +108,15 @@ export type ErrorCode =
   | 'SERVICE_PAUSED'
   | 'ALREADY_APPEALED'
   | 'APPEAL_UNAVAILABLE'
-  | 'FEEDBACK_LIMIT';
+  | 'FEEDBACK_LIMIT'
+  // Admin dashboard (ADR 0062).
+  | 'SEARCH_NOT_ALLOWED'
+  | 'QUERY_REQUIRED'
+  | 'SELF_ACTION'
+  | 'STAFF_TARGET'
+  | 'ALREADY_SUSPENDED'
+  | 'NOT_SUSPENDED'
+  | 'BAD_CURSOR';
 
 export class AppError extends HttpException {
   constructor(

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { createHash, randomInt } from 'node:crypto';
-import { companionFor, wordsFor, type CompanionCheckIn, type CompanionCheckInResponse, type CompanionNudge, type CompanionToday, type Gender } from '@alarina/shared';
+import { CIRCLE_OPENS_AT, companionFor, wordsFor, type CompanionCheckIn, type CompanionCheckInResponse, type CompanionNudge, type CompanionToday, type Gender } from '@alarina/shared';
 import { CryptoService } from '../crypto/crypto.service';
 import { MatchingService } from '../matching/matching.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -82,6 +82,7 @@ export class CompanionService {
       const first = joined.user.preferredName?.trim().split(/\s+/)[0] || 'Someone';
       checkIn = { key: `own:${joined.id}`, kind: 'NEW_IN_YOUR_CIRCLE', text: `${first} just joined ${joined.circle.name ?? 'your circle'}. Want to match them with someone while they’re new?`, action: { label: 'Match them', href: '/introduce' } };
     }
+    if (!checkIn) checkIn = await this.coordinatorTip(userId, week);
     if (!checkIn && active) {
       const waiting = (await this.circles.incoming(userId, now)).length;
       if (waiting) checkIn = { key: `likes:${waiting}`, kind: 'INTERESTS_WAITING', text: waiting === 1 ? 'Someone said Interested in you. Fancy a look?' : `${waiting} people said Interested in you. Fancy a look?`, action: { label: 'See who', href: '/chats' } };
@@ -138,6 +139,45 @@ export class CompanionService {
     return 'You’re doing well. Take a look around, someone new may be waiting.';
   }
 
+  /**
+   * A coordinator's tools, introduced when they become useful rather than all at once: once a
+   * circle you run is open, Spotlight (if a member has agreed to one) and then a pass for a
+   * friend, each until you've tried it, at most once a week. Counts only, never a name.
+   */
+  private async coordinatorTip(userId: string, week: string): Promise<CompanionCheckIn | null> {
+    const circles = await this.prisma.circle.findMany({
+      where: { ownerId: userId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        _count: { select: { spotlights: true, passOffers: true, passLinks: true } },
+        members: { where: { status: 'ACTIVE', user: { participantProfile: { status: 'ACTIVE' } } }, select: { spotlightOptIn: true } },
+      },
+    });
+    for (const c of circles) {
+      if (c.members.length < CIRCLE_OPENS_AT) continue;
+      const name = c.name ?? 'Your circle';
+      if (!c._count.spotlights && c.members.some((m) => m.spotlightOptIn)) {
+        return {
+          key: `spotlight-tip:${c.id}:${week}`,
+          kind: 'SPOTLIGHT_TIP',
+          text: `${name} is open! Try a Spotlight: pick a member who said yes to one, and their card goes to up to 10 people who fit them.`,
+          action: { label: 'Choose someone', href: `/circle/pick?action=spotlight&circle=${c.id}` },
+        };
+      }
+      if (!c._count.passOffers && !c._count.passLinks) {
+        return {
+          key: `pass-tip:${c.id}:${week}`,
+          kind: 'PASS_TIP',
+          text: `Got a single friend outside ${c.name ?? 'your circle'}? Offer them a pass to look around for a few days. They say yes first.`,
+          action: { label: 'Offer a pass', href: `/circle/offer-pass?circle=${c.id}` },
+        };
+      }
+    }
+    return null;
+  }
+
   private async friendIds(userId: string): Promise<string[]> {
     const rows = await this.prisma.friendship.findMany({
       where: { status: 'ACCEPTED', OR: [{ lowId: userId }, { highId: userId }] },
@@ -188,7 +228,7 @@ const fromNudge = (n: CompanionNudge, key: string): CompanionCheckIn => ({
 /** Monday's date, so a suggestion comes back at most once a week. */
 const weekOf = (d: Date) => new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * DAY).toISOString().slice(0, 10);
 const ADD_FRIENDS: CompanionNudge = { kind: 'ADD_FRIENDS', text: 'Add a friend you trust. They can bring you into their circle, and you into theirs.', action: 'Add a friend', target: { screen: 'friends' } };
-const FIND_A_CIRCLE: CompanionNudge = { kind: 'FIND_A_CIRCLE', text: 'Your friends have circles of people they vouch for. Find one to visit.', action: 'Find a circle', target: { screen: 'circles' } };
+const FIND_A_CIRCLE: CompanionNudge = { kind: 'FIND_A_CIRCLE', text: 'Your friends run circles of single people they know personally. Find one to visit.', action: 'Find a circle', target: { screen: 'circles' } };
 
 /**
  * ADR 0053: twice a week the companion simply asks how things are going, on two days that differ by

@@ -52,9 +52,10 @@ import { AppError, type ErrorCode } from '../common/app-error';
 import { lockKey } from '../common/db-lock';
 import { ConsentService } from '../consent/consent.service';
 import { closeEmptyCircles, MIN_FRIENDS_TO_START } from './empty-circles';
+import { activeSisters, ownerSisterView } from './sister-links';
 import { ConversationsService } from '../conversations/conversations.service';
 import { CryptoService } from '../crypto/crypto.service';
-import { FriendsService } from '../friends/friends.service';
+import { befriend, FriendsService } from '../friends/friends.service';
 import { MatchingService } from '../matching/matching.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService, type Db } from '../prisma/prisma.service';
@@ -393,7 +394,7 @@ export class CirclesService {
           memberId: m.id,
           userId: m.userId,
           name: m.user.preferredName ?? FALLBACK_NAME,
-          note: m.note,
+          note: m.noteEncrypted ? this.crypto.decrypt(m.noteEncrypted) : null,
           requestedAt: m.requestedAt.toISOString(),
           photoCount: photos(m),
           relation: m.relation,
@@ -419,6 +420,7 @@ export class CirclesService {
       // Always just "Offered" while it stands: never whether they said yes or no.
       passOffers: circle.passOffers.map((o) => ({ id: o.id, userId: o.friendId, name: o.friend.preferredName ?? FALLBACK_NAME, days: o.days, offeredAt: o.createdAt.toISOString() })),
       passLinks: circle.passLinks.map((l) => ({ id: l.id, days: l.days, createdAt: l.createdAt.toISOString(), expiresAt: l.expiresAt.toISOString() })),
+      sister: await ownerSisterView(this.prisma, circle.id, now),
     };
   }
 
@@ -541,7 +543,12 @@ export class CirclesService {
             ? { status: 'ACTIVE', vouch, joinedAt: new Date(), decidedAt: new Date() }
             : { status: 'DECLINED', decidedAt: new Date(), quietDecline: true },
       });
-      if (decision === 'APPROVE') await this.notifications.record(tx, [m.userId], 'CIRCLE_UPDATE', m.id);
+      if (decision === 'APPROVE') {
+        // They asked (or a member suggested them and they said yes): letting them in makes the
+        // coordinator and them friends, so everyone in a circle is the coordinator's friend (ADR 0056).
+        await befriend(tx, ownerId, m.userId);
+        await this.notifications.record(tx, [m.userId], 'CIRCLE_UPDATE', m.id);
+      }
       await this.log(tx, ownerId, decision === 'APPROVE' ? 'circle.member_approved' : 'circle.member_declined', m.id, requestId);
       touched = m.circleId;
     });
@@ -848,8 +855,10 @@ export class CirclesService {
       select: { lowId: true, highId: true },
     });
     const friendIds = new Set(friendRows.map((f) => (f.lowId === userId ? f.highId : f.lowId)));
+    const sisters = await activeSisters(this.prisma, rows.filter((m) => m.status === 'ACTIVE').map((m) => m.circleId), now);
     return rows.map((m) => {
       const pass = m.circle.passes[0];
+      const sister = m.status === 'ACTIVE' ? sisters.get(m.circleId) : undefined;
       const offer = m.circle.spotlights[0];
       return {
         bio: m.circle.bio,
@@ -874,6 +883,14 @@ export class CirclesService {
           m.status === 'INVITED' ? { broughtBy: m.broughtById ? (m.broughtBy?.preferredName ?? FALLBACK_NAME) : null } : null,
         browse: m.status === 'ACTIVE' && m.circle.membersBrowse && isOpen(m),
         open: isOpen(m),
+        inSisterCircles: !m.sisterOptOut,
+        sister: sister
+          ? {
+              circleName: nameOf(sister.circle, sister.circle.owner.preferredName),
+              ownerName: sister.circle.owner.preferredName ?? FALLBACK_NAME,
+              endsAt: sister.expiresAt.toISOString(),
+            }
+          : null,
       };
     });
   }
@@ -909,7 +926,9 @@ export class CirclesService {
       const known = await this.areFriends(tx, userId, circle.ownerId);
       const now = new Date();
       const note = dto.note?.replace(/\s+/g, ' ').trim() || null;
-      const data = { status: 'REQUESTED' as const, quietDecline: false, vouch: null, broughtById: null, relation: known ? ('FRIEND' as const) : ('NOT_MET' as const), note, requestedAt: now, invitedAt: null, decidedAt: null, joinedAt: null, showInCircle: true };
+      // Their words to the coordinator, encrypted at rest like every other private note.
+      const noteEncrypted = note ? this.crypto.encrypt(note) : null;
+      const data = { status: 'REQUESTED' as const, quietDecline: false, vouch: null, broughtById: null, relation: known ? ('FRIEND' as const) : ('NOT_MET' as const), noteEncrypted, requestedAt: now, invitedAt: null, decidedAt: null, joinedAt: null, showInCircle: true };
       const row = existing
         ? await tx.circleMember.update({ where: { id: existing.id }, data })
         : await tx.circleMember.create({ data: { circleId, userId, ...data } });
@@ -1080,9 +1099,9 @@ export class CirclesService {
           where: { id: m.id },
           data: { status: 'ACTIVE', joinedAt: now, decidedAt: now, showInCircle: show, quietEntrance: dto.quietEntrance === true },
         });
-        // Invited by email (ADR 0037): saying yes also makes you friends with the coordinator.
-        const emailed = await tx.invitation.count({ where: { acceptedUserId: userId, status: 'ACCEPTED', nomination: { circleId, nominatorId: m.circle.ownerId } } });
-        if (emailed) await this.friendships.fromInvitation(tx, m.circle.ownerId, userId);
+        // Saying yes to a coordinator's invite makes you their friend, however it reached you
+        // (ADR 0037, 0056): everyone in a circle is the coordinator's friend.
+        await befriend(tx, m.circle.ownerId, userId, now);
         await this.notifications.record(tx, [m.circle.ownerId], 'CIRCLE_UPDATE', m.id);
         await this.log(tx, userId, 'circle.invite_accepted', m.id, requestId);
       } else {
@@ -1291,10 +1310,17 @@ export class CirclesService {
       const open = (c: { _count: { members: number } }) => c._count.members >= CIRCLE_OPENS_AT;
       return [m.filter((x) => open(x.circle)), p.filter((x) => open(x.circle))] as const;
     });
-    type Browsable = { id: string; kind: 'MEMBER' | 'PASS' | 'VISITOR'; circle: (typeof passes)[number]['circle']; expiresAt: Date | null };
+    type Browsable = { id: string; kind: 'MEMBER' | 'PASS' | 'VISITOR' | 'SISTER'; circle: (typeof passes)[number]['circle']; expiresAt: Date | null };
     const out: Browsable[] = memberOf.map((m) => ({ id: m.id, kind: 'MEMBER', circle: m.circle, expiresAt: null }));
     for (const p of passes) {
       if (!out.some((o) => o.circle.id === p.circleId)) out.push({ id: p.id, kind: p.visitor ? 'VISITOR' : 'PASS', circle: p.circle, expiresAt: p.expiresAt });
+    }
+    // Sister circles (ADR 0061): through any circle you're an active member of, unless you stepped
+    // out. Browsed like a visitor: only members shown to visitors who haven't stepped out either.
+    const mineIn = await db.circleMember.findMany({ where: { userId, status: 'ACTIVE', sisterOptOut: false }, select: { circleId: true } });
+    for (const s of (await activeSisters(db, mineIn.map((m) => m.circleId), now)).values()) {
+      if (s.circle.ownerId === userId || out.some((o) => o.circle.id === s.circle.id)) continue;
+      out.push({ id: s.linkId, kind: 'SISTER', circle: s.circle, expiresAt: s.expiresAt });
     }
     return out;
   }
@@ -1306,7 +1332,7 @@ export class CirclesService {
   async updateMembership(
     userId: string,
     circleId: string,
-    dto: { showInCircle?: boolean; showToVisitors?: boolean; spotlightOptIn?: boolean },
+    dto: { showInCircle?: boolean; showToVisitors?: boolean; spotlightOptIn?: boolean; inSisterCircles?: boolean },
     requestId?: string,
   ): Promise<MembershipView[]> {
     await this.prisma.$transaction(async (tx) => {
@@ -1322,6 +1348,7 @@ export class CirclesService {
           ...(dto.showInCircle !== undefined ? { showInCircle: dto.showInCircle } : {}),
           ...(dto.showToVisitors !== undefined ? { showToVisitors: dto.showToVisitors } : {}),
           ...(dto.spotlightOptIn !== undefined ? { spotlightOptIn: dto.spotlightOptIn } : {}),
+          ...(dto.inSisterCircles !== undefined ? { sisterOptOut: !dto.inSisterCircles } : {}),
         },
       });
       if (dto.showInCircle === false) await this.conversations.settleCircleChats(tx, circleId, userId);
@@ -1329,6 +1356,7 @@ export class CirclesService {
         showInCircle: dto.showInCircle ?? null,
         showToVisitors: dto.showToVisitors ?? null,
         spotlightOptIn: dto.spotlightOptIn ?? null,
+        inSisterCircles: dto.inSisterCircles ?? null,
       });
     });
     return this.memberships(userId);
@@ -1569,9 +1597,11 @@ export class CirclesService {
   }
 
   async directory(userId: string, state?: NigerianState): Promise<DirectoryEntry[]> {
+    const me = await this.prisma.user.findUnique({ where: { id: userId }, select: { reviewDemo: true } });
     const circles = await this.prisma.circle.findMany({
       where: {
-        OR: [{ listed: true, owner: { status: 'ACTIVE' } }, { ownerId: userId }],
+        // Real members and the App Store review world never see each other's circles.
+        OR: [{ listed: true, owner: { status: 'ACTIVE', reviewDemo: me?.reviewDemo ?? false } }, { ownerId: userId }],
         ...(state ? { state } : {}),
       },
       include: {
@@ -1779,9 +1809,10 @@ export class CirclesService {
         showInCircle: true,
         userId: { not: userId },
       },
-      select: { userId: true, circleId: true, vouch: true, joinedAt: true, quietEntrance: true, showToVisitors: true },
+      select: { userId: true, circleId: true, vouch: true, joinedAt: true, quietEntrance: true, showToVisitors: true, sisterOptOut: true },
     });
-    const visiting = new Set(circles.filter((c) => c.kind === 'VISITOR').map((c) => c.circle.id));
+    const visiting = new Set(circles.filter((c) => c.kind === 'VISITOR' || c.kind === 'SISTER').map((c) => c.circle.id));
+    const sisters = new Set(circles.filter((c) => c.kind === 'SISTER').map((c) => c.circle.id));
     const seen = new Set(
       (
         await this.prisma.interest.findMany({
@@ -1794,7 +1825,13 @@ export class CirclesService {
     for (const id of await this.chattedWith(userId)) seen.add(id);
     const owners = new Set(circles.map((c) => c.circle.ownerId));
     const ownerName = new Map(circles.map((c) => [c.circle.id, c.circle.owner.preferredName ?? FALLBACK_NAME]));
-    const open = members.filter((m) => !seen.has(m.userId) && !owners.has(m.userId) && (!visiting.has(m.circleId) || m.showToVisitors));
+    const open = members.filter(
+      (m) =>
+        !seen.has(m.userId) &&
+        !owners.has(m.userId) &&
+        (!visiting.has(m.circleId) || m.showToVisitors) &&
+        (!sisters.has(m.circleId) || !m.sisterOptOut),
+    );
     const eligible = new Set(await this.eligibleFor(this.prisma, userId, [...new Set(open.map((m) => m.userId))], now));
     for (const p of view.passes) p.left = open.filter((m) => m.circleId === p.circleId && eligible.has(m.userId)).length;
     // A circle you're in and have been all the way through isn't offered on Discover: its members
@@ -1883,7 +1920,14 @@ export class CirclesService {
       await lockKey(tx, `interest:${pairKey(userId, subjectId)}`);
       const access = (await this.browsable(tx, userId, now)).find((c) => c.circle.id === circleId);
       const shown = await tx.circleMember.count({
-        where: { circleId, userId: subjectId, status: 'ACTIVE', showInCircle: true, ...(access?.kind === 'VISITOR' ? { showToVisitors: true } : {}) },
+        where: {
+          circleId,
+          userId: subjectId,
+          status: 'ACTIVE',
+          showInCircle: true,
+          ...(access?.kind === 'VISITOR' || access?.kind === 'SISTER' ? { showToVisitors: true } : {}),
+          ...(access?.kind === 'SISTER' ? { sisterOptOut: false } : {}),
+        },
       });
       if (!access || !shown || subjectId === access.circle.ownerId) throw notFound();
       if (await tx.interest.findUnique({ where: { fromId_toId: { fromId: userId, toId: subjectId } } })) {
@@ -2240,6 +2284,8 @@ export class CirclesService {
     return candidates.filter((c) => {
       const them = ready.get(c);
       if (!them || blocked.has(c) || open.has(pairKey(userId, c))) return false;
+      // Real members and the App Store review world never see each other.
+      if (them.reviewDemo !== me.reviewDemo) return false;
       return checkEligibility(me.profile, them.profile, this.config.participation.allowedPairings).length === 0;
     });
   }

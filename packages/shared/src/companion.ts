@@ -19,64 +19,69 @@ export function companionFor(gender: Gender | null | undefined): Companion {
 export type WordAudience = 'ALL' | 'WOMEN' | 'MEN';
 
 export interface LoveWord {
+  /** Every word has a reference of its own: no two words share a chapter or a verse number. */
   chapter: number;
   verse: number;
+  theme: WordTheme;
   text: string;
   audience: WordAudience;
 }
 
-export const WORD_CHAPTERS: Record<number, string> = {
-  1: 'I am worthy',
-  2: 'I am loved',
-  3: 'I am confident',
-  4: 'I am patient',
-  5: 'I am open',
-  6: 'I am at peace',
-  7: 'I am hopeful',
+export type WordTheme = 'WORTHY' | 'LOVED' | 'CONFIDENT' | 'PATIENT' | 'OPEN' | 'AT_PEACE' | 'HOPEFUL';
+
+export const WORD_THEMES: Record<WordTheme, string> = {
+  WORTHY: 'I am worthy',
+  LOVED: 'I am loved',
+  CONFIDENT: 'I am confident',
+  PATIENT: 'I am patient',
+  OPEN: 'I am open',
+  AT_PEACE: 'I am at peace',
+  HOPEFUL: 'I am hopeful',
 };
 
 /**
  * Affirmations written for Alárinà: short, first-person, loving and reassuring. Some are for
- * everyone, some for women, some for men. Cited like verses: "Alárinà 1:3".
+ * everyone, some for women, some for men. Cited like verses, each with its own reference
+ * ("Alárinà 3:4"): a new word gets an unused chapter and an unused verse number.
  */
 export const LOVE_WORDS: LoveWord[] = [
-  // 1 · I am worthy
-  { chapter: 1, verse: 1, audience: 'ALL', text: 'I am worthy of a love that is kind, patient and true.' },
-  { chapter: 1, verse: 2, audience: 'ALL', text: 'I am enough, exactly as I am today.' },
-  { chapter: 1, verse: 3, audience: 'WOMEN', text: 'I am beautiful, inside and out.' },
-  { chapter: 1, verse: 4, audience: 'WOMEN', text: 'I am special, and the right man will see it without being told.' },
-  { chapter: 1, verse: 5, audience: 'MEN', text: 'I am a good man, and I have so much love to give.' },
-  { chapter: 1, verse: 6, audience: 'MEN', text: 'I am worthy of a woman who sees the best in me.' },
-  // 2 · I am loved
-  { chapter: 2, verse: 1, audience: 'ALL', text: 'I am loved by the people around me, and more love is on its way.' },
-  { chapter: 2, verse: 2, audience: 'ALL', text: 'I am already part of a love story. Today is just a new page.' },
-  { chapter: 2, verse: 3, audience: 'WOMEN', text: 'I am a gift, and I will be cherished.' },
-  { chapter: 2, verse: 4, audience: 'MEN', text: 'I am valued for my heart, not only for what I can provide.' },
-  // 3 · I am confident
-  { chapter: 3, verse: 1, audience: 'ALL', text: 'I show up as myself, and that is more than enough.' },
-  { chapter: 3, verse: 2, audience: 'ALL', text: 'I can say hello first. Kindness is never too much.' },
-  { chapter: 3, verse: 3, audience: 'WOMEN', text: 'I am confident. Reaching out first doesn’t make me less; it shows I know my worth.' },
-  { chapter: 3, verse: 4, audience: 'WOMEN', text: 'I am strong, soft and wonderful, all at once.' },
-  { chapter: 3, verse: 5, audience: 'MEN', text: 'I am confident, and I lead with kindness.' },
-  { chapter: 3, verse: 6, audience: 'MEN', text: 'I am strong, and I am gentle. Both make me who I am.' },
-  // 4 · I am patient
-  { chapter: 4, verse: 1, audience: 'ALL', text: 'I trust the timing of my life. What is meant for me will not pass me by.' },
-  { chapter: 4, verse: 2, audience: 'ALL', text: 'I am not behind. I am on my own path, at my own pace.' },
-  { chapter: 4, verse: 3, audience: 'ALL', text: 'I release worry. The right person is finding their way to me.' },
-  // 5 · I am open
-  { chapter: 5, verse: 1, audience: 'ALL', text: 'My heart is open, and I welcome love in.' },
-  { chapter: 5, verse: 2, audience: 'ALL', text: 'I let go of past hurt. I deserve a fresh start.' },
-  { chapter: 5, verse: 3, audience: 'ALL', text: 'I am ready to give love and to receive it.' },
-  // 6 · I am at peace
-  { chapter: 6, verse: 1, audience: 'ALL', text: 'I am whole on my own, and love will add to my joy.' },
-  { chapter: 6, verse: 2, audience: 'ALL', text: 'I am calm. I don’t need to rush or prove anything.' },
-  { chapter: 6, verse: 3, audience: 'WOMEN', text: 'I am at peace with who I am, and I glow because of it.' },
-  { chapter: 6, verse: 4, audience: 'MEN', text: 'I am at peace with who I am, and that steadiness draws people in.' },
-  // 7 · I am hopeful
-  { chapter: 7, verse: 1, audience: 'ALL', text: 'Love is coming to me, and I am ready for it.' },
-  { chapter: 7, verse: 2, audience: 'ALL', text: 'Good things are happening for me, and my person is one of them.' },
-  { chapter: 7, verse: 3, audience: 'ALL', text: 'I am grateful for the love I have, and hopeful for the love to come.' },
-  { chapter: 7, verse: 4, audience: 'ALL', text: 'Someone out there will be glad they met me.' },
+  // I am worthy
+  { chapter: 1, verse: 7, theme: 'WORTHY', audience: 'ALL', text: 'I am worthy of a love that is kind, patient and true.' },
+  { chapter: 2, verse: 12, theme: 'WORTHY', audience: 'ALL', text: 'I am enough, exactly as I am today.' },
+  { chapter: 3, verse: 4, theme: 'WORTHY', audience: 'WOMEN', text: 'I am beautiful, inside and out.' },
+  { chapter: 4, verse: 19, theme: 'WORTHY', audience: 'WOMEN', text: 'I am special, and the right man will see it without being told.' },
+  { chapter: 5, verse: 23, theme: 'WORTHY', audience: 'MEN', text: 'I am a good man, and I have so much love to give.' },
+  { chapter: 6, verse: 2, theme: 'WORTHY', audience: 'MEN', text: 'I am worthy of a woman who sees the best in me.' },
+  // I am loved
+  { chapter: 7, verse: 15, theme: 'LOVED', audience: 'ALL', text: 'I am loved by the people around me, and more love is on its way.' },
+  { chapter: 8, verse: 9, theme: 'LOVED', audience: 'ALL', text: 'I am already part of a love story. Today is just a new page.' },
+  { chapter: 9, verse: 27, theme: 'LOVED', audience: 'WOMEN', text: 'I am a gift, and I will be cherished.' },
+  { chapter: 10, verse: 5, theme: 'LOVED', audience: 'MEN', text: 'I am valued for my heart, not only for what I can provide.' },
+  // I am confident
+  { chapter: 11, verse: 18, theme: 'CONFIDENT', audience: 'ALL', text: 'I show up as myself, and that is more than enough.' },
+  { chapter: 12, verse: 11, theme: 'CONFIDENT', audience: 'ALL', text: 'I can say hello first. Kindness is never too much.' },
+  { chapter: 13, verse: 3, theme: 'CONFIDENT', audience: 'WOMEN', text: 'I am confident. Reaching out first doesn’t make me less; it shows I know my worth.' },
+  { chapter: 14, verse: 21, theme: 'CONFIDENT', audience: 'WOMEN', text: 'I am strong, soft and wonderful, all at once.' },
+  { chapter: 15, verse: 8, theme: 'CONFIDENT', audience: 'MEN', text: 'I am confident, and I lead with kindness.' },
+  { chapter: 16, verse: 14, theme: 'CONFIDENT', audience: 'MEN', text: 'I am strong, and I am gentle. Both make me who I am.' },
+  // I am patient
+  { chapter: 17, verse: 26, theme: 'PATIENT', audience: 'ALL', text: 'I trust the timing of my life. What is meant for me will not pass me by.' },
+  { chapter: 18, verse: 1, theme: 'PATIENT', audience: 'ALL', text: 'I am not behind. I am on my own path, at my own pace.' },
+  { chapter: 19, verse: 10, theme: 'PATIENT', audience: 'ALL', text: 'I release worry. The right person is finding their way to me.' },
+  // I am open
+  { chapter: 20, verse: 17, theme: 'OPEN', audience: 'ALL', text: 'My heart is open, and I welcome love in.' },
+  { chapter: 21, verse: 6, theme: 'OPEN', audience: 'ALL', text: 'I let go of past hurt. I deserve a fresh start.' },
+  { chapter: 22, verse: 24, theme: 'OPEN', audience: 'ALL', text: 'I am ready to give love and to receive it.' },
+  // I am at peace
+  { chapter: 23, verse: 13, theme: 'AT_PEACE', audience: 'ALL', text: 'I am whole on my own, and love will add to my joy.' },
+  { chapter: 24, verse: 20, theme: 'AT_PEACE', audience: 'ALL', text: 'I am calm. I don’t need to rush or prove anything.' },
+  { chapter: 25, verse: 16, theme: 'AT_PEACE', audience: 'WOMEN', text: 'I am at peace with who I am, and I glow because of it.' },
+  { chapter: 26, verse: 29, theme: 'AT_PEACE', audience: 'MEN', text: 'I am at peace with who I am, and that steadiness draws people in.' },
+  // I am hopeful
+  { chapter: 27, verse: 22, theme: 'HOPEFUL', audience: 'ALL', text: 'Love is coming to me, and I am ready for it.' },
+  { chapter: 28, verse: 25, theme: 'HOPEFUL', audience: 'ALL', text: 'Good things are happening for me, and my person is one of them.' },
+  { chapter: 29, verse: 28, theme: 'HOPEFUL', audience: 'ALL', text: 'I am grateful for the love I have, and hopeful for the love to come.' },
+  { chapter: 30, verse: 31, theme: 'HOPEFUL', audience: 'ALL', text: 'Someone out there will be glad they met me.' },
 ];
 
 export const wordRef = (w: Pick<LoveWord, 'chapter' | 'verse'>) => `Alárinà ${w.chapter}:${w.verse}`;
@@ -110,7 +115,12 @@ export interface CompanionToday {
  * Interested in them, setup to finish); the app adds the friendly questions ("How have you
  * been?", "Met anyone yet?") and decides how often. Members can turn check-ins off.
  */
-export type CompanionCheckInKind = 'NEW_IN_YOUR_CIRCLE' | 'NEW_IN_A_CIRCLE' | 'INTERESTS_WAITING' | 'MATCH_FOLLOW_UP' | 'FRIEND_CIRCLE_NEW' | 'FINISH_SETUP' | 'ADD_FRIENDS' | 'FIND_A_CIRCLE' | 'CARE';
+/**
+ * SPOTLIGHT_TIP and PASS_TIP introduce a coordinator's tools when they first become useful: once
+ * their circle opens, until they've tried each one (at most once a week). The tools themselves
+ * stay out of sight until then (UX review 2026-12-08).
+ */
+export type CompanionCheckInKind = 'NEW_IN_YOUR_CIRCLE' | 'SPOTLIGHT_TIP' | 'PASS_TIP' | 'NEW_IN_A_CIRCLE' | 'INTERESTS_WAITING' | 'MATCH_FOLLOW_UP' | 'FRIEND_CIRCLE_NEW' | 'FINISH_SETUP' | 'ADD_FRIENDS' | 'FIND_A_CIRCLE' | 'CARE';
 
 export interface CompanionCheckIn {
   /** Shown once per key on a device. */

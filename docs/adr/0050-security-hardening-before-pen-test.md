@@ -68,7 +68,7 @@ how badly they could be abused.
     read.
   - `rotate-field-keys` re-encrypts every `*Encrypted` column (found from the Prisma schema) under
     the current key.
-  - Steps are in `docs/deployment.md`. Separate keys per data category, held in KMS, can build on
+  - Steps are in `docs/deployment.md`. Separate keys per data category, can build on
     this.
 - **Least-privilege database roles.** `infra/postgres/roles.sql`: the API connects as
   `alarina_app`, which has rows only, no DDL or TRUNCATE, and no UPDATE or DELETE on audit logs.

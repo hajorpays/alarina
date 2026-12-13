@@ -31,5 +31,7 @@ process.env.REQUIRE_PHOTO = 'false'; // most suites onboard without photos; open
 process.env.PLATFORM_PROPOSALS = 'true'; // the old platform-proposal tests still cover the engine
 process.env.REQUIRE_ID_VERIFICATION = 'true'; // ADR 0007 behaviour; circles tests turn it off (ADR 0031)
 process.env.REQUIRE_ID_FOR_MESSAGING = 'false'; // ADR 0046; its own test turns it on
+process.env.OPEN_NEEDS_VOUCH = 'false'; // most open-pool suites opt in directly; its own test turns it on
+process.env.PHOTO_SCREENING = 'off'; // ADR 0058: no model in tests; its own test sets a classifier
 process.env.MATCHING_ALLOWED_PAIRINGS = ''; // ADR 0002: none until legal sign-off; specs opt in. Never read from a local .env.
 process.env.SIGN_IN_ALERTS = 'false'; // email counts in specs stay exact; the alert has its own check

@@ -38,6 +38,44 @@ describe('loadConfig', () => {
     );
   });
 
+  it('needs encrypted database and Redis connections once deployed', () => {
+    expect(() => loadConfig({ ...valid, NODE_ENV: 'production' })).toThrow(/DATABASE_URL must be encrypted/);
+    expect(() => loadConfig({ ...valid, NODE_ENV: 'staging' })).toThrow(/REDIS_URL must be encrypted/);
+    expect(() => loadConfig({ ...valid, NODE_ENV: 'production', DATABASE_URL: `${valid.DATABASE_URL}?sslmode=prefer` })).toThrow(/DATABASE_URL must be encrypted/);
+    let message = '';
+    try {
+      loadConfig({ ...valid, NODE_ENV: 'production', DATABASE_URL: `${valid.DATABASE_URL}?sslmode=verify-full`, REDIS_URL: 'rediss://redis.internal:6380' });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).not.toMatch(/must be encrypted/);
+    // Railway's private network is WireGuard-encrypted: plain connections there are fine.
+    message = '';
+    try {
+      loadConfig({ ...valid, NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@postgres.railway.internal:5432/railway', REDIS_URL: 'redis://default:p@redis.railway.internal:6379' });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).not.toMatch(/must be encrypted/);
+    // A public address without TLS still isn't.
+    expect(() => loadConfig({ ...valid, NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@roundhouse.proxy.rlwy.net:5432/railway' })).toThrow(/DATABASE_URL must be encrypted/);
+    // A developer's machine stays plain.
+    expect(() => loadConfig(valid)).not.toThrow();
+  });
+
+  it('needs ID verification once deployed, and refuses turning it off in production', () => {
+    expect(loadConfig(valid).verification.required).toBe(false);
+    const prod = { ...valid, NODE_ENV: 'production', DATABASE_URL: `${valid.DATABASE_URL}?sslmode=require`, REDIS_URL: 'rediss://r:6380' };
+    expect(() => loadConfig({ ...prod, REQUIRE_ID_VERIFICATION: 'false' })).toThrow(/REQUIRE_ID_VERIFICATION on/);
+    let message = '';
+    try {
+      loadConfig(prod);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).not.toMatch(/REQUIRE_ID_VERIFICATION/);
+  });
+
   it('refuses weak secrets', () => {
     expect(() => loadConfig({ ...valid, OTP_HMAC_SECRET: 'short' })).toThrow(/OTP_HMAC_SECRET/);
   });

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import Animated, { FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
-import { DISAPPEAR_LABELS, type DisappearSeconds, type MessageKind, type MessageView } from '@alarina/shared';
+import { DISAPPEAR_LABELS, STICKERS, type DisappearSeconds, type MessageKind, type MessageView, type StickerKey } from '@alarina/shared';
 import { timeOfDay } from '@/lib/format';
 import { space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
@@ -43,6 +43,8 @@ export function describe(m: { kind: MessageKind; text: string | null; deleted: b
       return 'Video';
     case 'VOICE':
       return 'Voice note';
+    case 'STICKER':
+      return STICKERS[m.text as StickerKey] ?? 'Sticker';
     case 'SCREENSHOT':
       return m.mine ? 'You took a screenshot' : `${senderName ?? 'They'} took a screenshot`;
     case 'TIMER': {
@@ -120,6 +122,8 @@ export function Bubble({
     : { borderTopRightRadius: R, borderBottomRightRadius: R, borderTopLeftRadius: first ? R : r, borderBottomLeftRadius: last ? R : r };
   const ink = mine ? c.background : c.label;
   const canAct = !m.pending && !m.deleted;
+  // A sticker stands on its own: big, with no bubble around it (ADR 0057).
+  const sticker = m.kind === 'STICKER' && !m.deleted && !m.replyTo;
 
   const dx = useSharedValue(0);
   const armed = useSharedValue(false);
@@ -148,7 +152,7 @@ export function Bubble({
   const hint = useAnimatedStyle(() => ({ opacity: Math.min(1, dx.get() / REPLY_AT), transform: [{ scale: 0.6 + Math.min(1, dx.get() / REPLY_AT) * 0.4 }] }));
 
   const reactions = m.reactions ?? [];
-  const label = `${mine ? 'You' : (m.senderName ?? 'Them')}, ${meta}: ${describe(m)}${m.starred ? ', starred' : ''}${mine && !m.group ? (m.read ? ', read' : ', sent') : ''}`;
+  const label = `${mine ? 'You' : (m.senderName ?? 'Them')}, ${meta}: ${describe(m)}${m.saved ? ', saved' : ''}${m.edited ? ', edited' : ''}${m.starred ? ', starred' : ''}${mine && !m.group ? (m.read ? ', read' : ', sent') : ''}`;
 
   return (
     <Animated.View
@@ -171,8 +175,8 @@ export function Bubble({
             </View>
           ) : null}
           <Animated.View style={[{ position: 'absolute', left: space.lg - 4 }, hint]} pointerEvents="none">
-            <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill }}>
-              <Icon name="reply" size={14} color={c.secondaryLabel} />
+            <View style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="reply" size={20} color={c.secondaryLabel} />
             </View>
           </Animated.View>
           <Animated.View style={[{ flex: 1, alignItems: mine ? 'flex-end' : 'flex-start' }, slide]}>
@@ -187,12 +191,14 @@ export function Bubble({
                 { maxWidth: '80%', paddingHorizontal: 14, paddingVertical: 10, overflow: 'hidden', borderCurve: 'continuous', backgroundColor: mine ? c.label : c.surface, opacity: m.deleted ? 0.75 : 1 },
                 corners,
                 mine ? null : { borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator },
+                sticker ? { backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 2, paddingVertical: 0 } : null,
               ]}
             >
               {m.replyTo ? (
                 <Pressable
                   onPress={() => m.replyTo && onQuote?.(m.replyTo.id)}
                   disabled={!onQuote || selecting}
+                  accessibilityRole="button"
                   accessibilityLabel={`Reply to ${m.replyTo.mine ? 'you' : (m.replyTo.senderName ?? 'them')}: ${describe({ ...m.replyTo, text: m.replyTo.text })}`}
                   style={{ marginBottom: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 12, borderLeftWidth: 3, borderLeftColor: c.tint, backgroundColor: mine ? `${c.background}1F` : c.fill }}
                 >
@@ -216,11 +222,24 @@ export function Bubble({
                 </View>
               ) : media ? (
                 media
+              ) : m.kind === 'STICKER' ? (
+                <Text style={{ fontSize: 64, lineHeight: 74 }} accessibilityLabel="Sticker">
+                  {STICKERS[m.text as StickerKey] ?? '✨'}
+                </Text>
               ) : (
                 <Text variant="body" selectable={!selecting} style={{ lineHeight: 22, color: ink }}>
                   {m.text}
                 </Text>
               )}
+              {/* Saved in the chat (it stays for both) and edited, said quietly under it. */}
+              {!m.deleted && (m.saved || m.edited) ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
+                  {m.saved ? <Icon name="bookmark" size={10} color={sticker ? c.tint : mine ? `${c.background}B3` : c.tint} /> : null}
+                  <Text variant="caption2" weight="700" style={{ color: sticker ? c.secondaryLabel : mine ? `${c.background}B3` : c.secondaryLabel }}>
+                    {[m.saved ? 'Saved' : null, m.edited ? 'Edited' : null].filter(Boolean).join(' · ')}
+                  </Text>
+                </View>
+              ) : null}
             </View>
             {reactions.length ? (
               <View style={{ flexDirection: 'row', gap: 3, marginTop: -6, marginHorizontal: 10, paddingHorizontal: 6, height: 24, borderRadius: 12, alignItems: 'center', backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator }}>

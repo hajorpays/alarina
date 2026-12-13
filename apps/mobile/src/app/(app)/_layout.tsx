@@ -54,6 +54,7 @@ function MemberLayout() {
       <Stack.Screen name="person/[id]" options={{ headerShown: false, animation: 'fade', fullScreenGestureEnabled: false }} />
       <Stack.Screen name="circle/mine" options={{ title: 'Your Circle', ...pushed }} />
       <Stack.Screen name="circle/members" options={{ title: 'Members', ...pushed }} />
+      <Stack.Screen name="circle/people" options={{ headerShown: false, animation: 'fade', fullScreenGestureEnabled: false }} />
       <Stack.Screen name="circle/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="friend/[id]" options={{ headerShown: false, fullScreenGestureEnabled: false }} />
       <Stack.Screen name="preview" options={{ headerShown: false, animation: 'fade', fullScreenGestureEnabled: false }} />
@@ -61,13 +62,14 @@ function MemberLayout() {
       <Stack.Screen name="circle/inbox" options={{ title: 'Inbox', ...pushed }} />
       <Stack.Screen name="photos" options={{ title: 'Your Photos', ...pushed }} />
       <Stack.Screen name="circle/find" options={{ title: 'Find a Circle', ...pushed }} />
-      <Stack.Screen name="circle/bring" options={{ title: 'Bring a Friend In', ...pushed }} />
+      <Stack.Screen name="circle/bring" options={{ title: 'Add to Circle', ...pushed }} />
       <Stack.Screen name="i/[token]" options={{ headerShown: false, animation: 'fade' }} />
       <Stack.Screen name="c/[token]" options={{ headerShown: false, animation: 'fade' }} />
       <Stack.Screen name="p/[token]" options={{ headerShown: false, animation: 'fade' }} />
-      <Stack.Screen name="friends/add" options={{ title: 'Add Friends', ...pushed }} />
+      <Stack.Screen name="friends/add" options={{ title: 'Add a Friend', ...pushed }} />
       <Stack.Screen name="circle/pick" options={{ title: 'Choose a Friend', ...pushed }} />
       <Stack.Screen name="circle/offer-pass" options={{ title: 'Pass for a Friend', ...pushed }} />
+      <Stack.Screen name="circle/sister" options={{ title: 'Sister Circle', ...pushed }} />
       <Stack.Screen name="circle/set-up" options={{ title: 'Set Up a Friend', ...pushed }} />
       <Stack.Screen name="introductions" options={{ title: 'Introductions', ...pushed }} />
       <Stack.Screen name="introduction/[id]" options={{ title: 'Introduction', ...pushed }} />
@@ -76,8 +78,8 @@ function MemberLayout() {
       <Stack.Screen name="help/new" options={{ title: 'Write to the Team', ...pushed, headerLargeTitle: false }} />
       <Stack.Screen name="help/[id]" options={{ title: 'Help', ...pushed, headerLargeTitle: false }} />
       {/* A solid header here, so the pinned pair card sits just under it rather than behind it. */}
-      <Stack.Screen name="introduce" options={{ title: 'Match Two Members', ...pushed, headerTransparent: false, headerBlurEffect: 'none', headerShadowVisible: false, headerStyle: { backgroundColor: c.background } }} />
-      <Stack.Screen name="refer" options={{ title: 'Ask a Recommender', ...pushed }} />
+      <Stack.Screen name="introduce" options={{ title: 'Match Two', ...pushed, headerTransparent: false, headerBlurEffect: 'none', headerShadowVisible: false, headerStyle: { backgroundColor: c.background } }} />
+      <Stack.Screen name="refer" options={{ title: 'Ask Around', ...pushed }} />
       <Stack.Screen name="r/[token]" options={{ headerShown: false, presentation: 'modal' }} />
       <Stack.Screen name="blocked" options={{ title: 'Blocked People', ...pushed }} />
       <Stack.Screen

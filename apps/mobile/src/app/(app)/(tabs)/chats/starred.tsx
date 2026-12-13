@@ -58,7 +58,7 @@ export default function Starred() {
               );
             })
           ) : (
-            <EmptyState icon="star" title="No starred messages" message="Press and hold a message, then tap Star to keep it here." />
+            <EmptyState icon="star" title="Keep the good ones" message="Press and hold a message, then tap Star to keep it here." />
           )}
         </RefreshScroll>
       )}

@@ -30,6 +30,6 @@ export default function CircleLink() {
       .catch((e: unknown) => setError(errorMessage(e)));
   }, [token, valid]);
 
-  if (!error) return <Loading />;
+  if (!error) return <Loading kind="hero" />;
   return <ErrorState title="This link isn’t working" message={error} actionLabel="Close" onRetry={() => (router.canGoBack() ? router.back() : router.replace('/discover'))} />;
 }

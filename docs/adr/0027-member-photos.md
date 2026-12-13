@@ -15,8 +15,8 @@ The product owner wants the app to feel like a modern dating app, and real faces
    - It accepts a raw `image/jpeg` body only (≤3 MB, 320–6000px per side).
    - It parses the JPEG structure and drops every APPn segment except JFIF/Adobe, plus comments. That removes EXIF/GPS, XMP, IPTC and thumbnails.
 3. **Encrypted storage inside Postgres for the pilot.** The image is stored AES-256-GCM encrypted (`profile_photos`).
-   - **Why not S3 yet:** no public URL can exist; deletion happens in the same transaction as the profile; and there's no extra vendor to configure.
-   - **Trigger to move:** when photo volume or DB size makes it costly, move to private S3/R2 behind `PhotosService`. That is the only class that touches storage.
+   - **Why not object storage yet:** no public URL can exist; deletion happens in the same transaction as the profile; and there's no extra vendor to configure.
+   - **Trigger to move:** when photo volume or DB size makes it costly, move to private S3-compatible object storage (Railway buckets or R2) behind `PhotosService`. That is the only class that touches storage.
 4. **Disclosure.**
    - **New `PHOTO` disclosure field:** allowed levels are `AFTER_MUTUAL` and `HIDDEN`. `PREVIEW` is never allowed, and the default is **HIDDEN**: uploading is not sharing.
    - **Consent:** choosing `AFTER_MUTUAL` grants `PROFILE_PHOTO_DISCLOSURE`. Choosing `HIDDEN`, deleting the photo or leaving matchmaking withdraws it.

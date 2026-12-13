@@ -138,6 +138,12 @@ export class AppleSignInDto {
   @Matches(/^[A-Za-z0-9_-]{32,128}$/, { message: 'Invalid nonce' })
   nonce: string;
 
+  @ApiPropertyOptional({ description: "Apple's one-time authorisation code, so the sign-in can be revoked when the account is deleted." })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  authorizationCode?: string;
+
   @ApiPropertyOptional({ example: 'iPhone · Alárinà app' })
   @IsOptional()
   @IsString()

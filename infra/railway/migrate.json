@@ -1,0 +1,12 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "apps/api/Dockerfile",
+    "watchPatterns": ["apps/api/prisma/**", "infra/railway/migrate.json"]
+  },
+  "deploy": {
+    "startCommand": "node prisma/release.mjs",
+    "restartPolicyType": "NEVER"
+  }
+}

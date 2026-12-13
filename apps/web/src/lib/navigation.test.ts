@@ -4,7 +4,7 @@ import { safeNext } from './navigation';
 describe('safeNext', () => {
   it('keeps same-site paths', () => {
     expect(safeNext('/t/abc')).toBe('/t/abc');
-    expect(safeNext('/onboarding?step=3')).toBe('/onboarding?step=3');
+    expect(safeNext('/review?case=3')).toBe('/review?case=3');
   });
   it('rejects anything that could leave the site', () => {
     for (const bad of [

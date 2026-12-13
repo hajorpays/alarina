@@ -15,10 +15,12 @@ import { haptic, Text } from '@/ui/primitives';
 
 /**
  * The app tour (ADR 0035): a spotlight on the real screens, one short step at a time, moving
- * across the tabs. Shown once, the first time someone reaches Discover with people to see, and
- * again from the You tab. Pointing at things, never collecting anything.
+ * across the tabs. Shown once, the first time someone reaches Discover, and again from the You
+ * tab. It fits who you are: a single with people to see, a single still getting set up, or
+ * someone who's here to help friends (married, engaged, in a relationship). Pointing at things,
+ * never collecting anything.
  */
-type TargetId = 'discover.deck' | 'discover.actions' | 'circles.header' | 'chats.header' | 'you.open';
+type TargetId = 'discover.deck' | 'discover.actions' | 'discover.pulse' | 'discover.quick' | 'circles.header' | 'chats.header' | 'you.open';
 
 interface Step {
   route: Href;
@@ -28,14 +30,43 @@ interface Step {
   body: string;
 }
 
-const STEPS: Step[] = [
-  { route: '/discover', target: 'discover.deck', icon: 'heart', title: 'Swipe to meet', body: 'Right if you’re interested, left for not now. Nobody ever sees a not now.' },
-  { route: '/discover', target: 'discover.actions', icon: 'clock', title: 'Or just tap', body: 'The heart says interested. The clock saves them for later.' },
-  { route: '/circles', target: 'circles.header', icon: 'people', title: 'Circles', body: 'Single friends of people you know. Join one or start your own.' },
-  { route: '/chats', target: 'chats.header', icon: 'bubble', title: 'Chats', body: 'A chat opens when you both say yes. Only the two of you can read it.' },
-  { route: '/profile', target: 'you.open', icon: 'sparkles', title: 'Be open', body: 'Meet singles who fit, no friends needed. Off anytime.' },
-  { route: '/discover', icon: 'check', title: 'You’re all set', body: 'Love finds you through your people.' },
-];
+/** Who the tour is for, from what the person can do today. */
+export interface TourFor {
+  /** Not single: here to help friends, never browsed or matched (ADR 0048). */
+  helper: boolean;
+  /** People are waiting in Discover right now. */
+  people?: boolean;
+  /** Set up and in matchmaking, so "Be open" is on the You tab. */
+  active?: boolean;
+}
+
+function stepsFor(who: TourFor): Step[] {
+  const done: Step = { route: '/discover', icon: 'checkCircle', title: 'You’re all set', body: 'Replay this tour anytime from the You tab.' };
+  const chats: Step = { route: '/chats', target: 'chats.header', icon: 'bubble', title: 'Chats', body: who.helper ? 'Talk with friends here. Only the people in a chat can read it.' : 'When you both say yes, a private chat opens here.' };
+  if (who.helper) {
+    return [
+      { route: '/discover', icon: 'heartHand', title: 'Welcome, matchmaker', body: 'You’re here to help single friends meet. Nobody can browse you or match with you.' },
+      { route: '/discover', target: 'discover.pulse', icon: 'people', title: 'Your friends', body: 'See your friends and how your circles are doing. Tap + to add a friend.' },
+      { route: '/discover', target: 'discover.quick', icon: 'sparkles', title: 'Quick actions', body: 'Add friends, match two singles, or ask another matchmaker for help.' },
+      { route: '/circles', target: 'circles.header', icon: 'people', title: 'Your circles', body: 'A circle is a group of your single friends. Bring people in and answer requests here.' },
+      chats,
+      done,
+    ];
+  }
+  return [
+    { route: '/discover', icon: 'heart', title: 'Welcome to Alárinà', body: 'You meet people through friends, not strangers. Here’s a 30-second look around.' },
+    ...(who.people
+      ? [
+          { route: '/discover', target: 'discover.deck', icon: 'heart', title: 'Swipe to meet', body: 'Swipe right if you’re interested, left to pass. Nobody is ever told you passed.' } as Step,
+          { route: '/discover', target: 'discover.actions', icon: 'hand', title: 'Or tap a button', body: 'Interested, Not Now, or Later to save them. Changed your mind? Tap Undo.' } as Step,
+        ]
+      : [{ route: '/discover', icon: 'search', title: 'Discover', body: 'People from your circles show up here, one at a time. Join a circle to start.' } as Step]),
+    { route: '/circles', target: 'circles.header', icon: 'people', title: 'Circles', body: 'Groups of single friends run by someone you know. Join one or start your own.' },
+    chats,
+    ...(who.active ? [{ route: '/profile', target: 'you.open', icon: 'eye', title: 'Be open', body: 'Also meet singles who fit you outside your circles. Turn it off anytime.' } as Step] : []),
+    done,
+  ];
+}
 
 const DONE_KEY = 'alarina.tour.v1';
 const PAD = 10;
@@ -57,9 +88,9 @@ interface Target {
 
 interface TourValue {
   register: (id: TargetId, view: Box | null, scroll?: Scroller) => void;
-  start: () => void;
+  start: (who: TourFor) => void;
   /** Starts the tour once, the first time this is called on this phone. */
-  offer: () => void;
+  offer: (who: TourFor) => void;
 }
 
 const TourContext = createContext<TourValue | undefined>(undefined);
@@ -69,6 +100,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { height } = useScreen();
   const [step, setStep] = useState<number | null>(null);
+  const [steps, setSteps] = useState<Step[]>([]);
   const [rect, setRect] = useState<Rect4 | null>(null);
   /** The step's target never showed up: the card is shown on its own, centred. */
   const [lost, setLost] = useState(false);
@@ -85,14 +117,23 @@ export function TourProvider({ children }: { children: ReactNode }) {
     setLost(false);
     setStep(n);
   }, []);
-  const start = useCallback(() => go(0), [go]);
-  const offer = useCallback(() => {
-    if (offered.current) return;
-    offered.current = true;
-    void prefs.get(DONE_KEY).then((done) => {
-      if (done !== '1') setTimeout(start, 900);
-    });
-  }, [start]);
+  const start = useCallback(
+    (who: TourFor) => {
+      setSteps(stepsFor(who));
+      go(0);
+    },
+    [go],
+  );
+  const offer = useCallback(
+    (who: TourFor) => {
+      if (offered.current) return;
+      offered.current = true;
+      void prefs.get(DONE_KEY).then((done) => {
+        if (done !== '1') setTimeout(() => start(who), 900);
+      });
+    },
+    [start],
+  );
 
   const finish = useCallback(() => {
     setStep(null);
@@ -105,7 +146,8 @@ export function TourProvider({ children }: { children: ReactNode }) {
   // into view if it's scrolled away, then keep following it while the screen settles.
   useEffect(() => {
     if (step === null) return;
-    const s = STEPS[step]!;
+    const s = steps[step];
+    if (!s) return;
     router.navigate(s.route);
     if (!s.target) return;
     let tries = 0;
@@ -155,8 +197,8 @@ export function TourProvider({ children }: { children: ReactNode }) {
     const find = () =>
       measure((r) => {
         if (r) place(r, false);
-        // Screens may still be loading their data; give them up to six seconds.
-        else if (tries++ < 60) later(find, 100);
+        // Screens may still be loading their data; give them a moment, then show the card alone.
+        else if (tries++ < 25) later(find, 100);
         else setLost(true);
       });
     later(find, 380);
@@ -164,19 +206,20 @@ export function TourProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [step, insets.top, insets.bottom, height]);
+  }, [step, steps, insets.top, insets.bottom, height]);
 
   const value = useMemo(() => ({ register, start, offer }), [register, start, offer]);
   return (
     <TourContext.Provider value={value}>
       {children}
-      {step !== null ? (
+      {step !== null && steps[step] ? (
         <Overlay
           key={step}
+          steps={steps}
           step={step}
           rect={rect}
           lost={lost}
-          onNext={() => (step + 1 < STEPS.length ? go(step + 1) : finish())}
+          onNext={() => (step + 1 < steps.length ? go(step + 1) : finish())}
           onSkip={finish}
         />
       ) : null}
@@ -202,14 +245,14 @@ export function TourTarget({ id, scroll, children }: { id: TargetId; /** The pag
   );
 }
 
-function Overlay({ step, rect, lost, onNext, onSkip }: { step: number; rect: Rect4 | null; lost: boolean; onNext: () => void; onSkip: () => void }) {
+function Overlay({ steps, step, rect, lost, onNext, onSkip }: { steps: Step[]; step: number; rect: Rect4 | null; lost: boolean; onNext: () => void; onSkip: () => void }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { width, height } = useScreen();
   const reduce = useReducedMotion();
   const push = usePush();
-  const s = STEPS[step]!;
-  const last = step === STEPS.length - 1;
+  const s = steps[step]!;
+  const last = step === steps.length - 1;
   const waiting = !!s.target && !rect && !lost;
 
   // The pulse around the spotlight.
@@ -264,7 +307,7 @@ function Overlay({ step, rect, lost, onNext, onSkip }: { step: number; rect: Rec
                 <Text variant="title3" weight="800">
                   {s.title}
                 </Text>
-                <Dots at={step} />
+                <Dots at={step} of={steps.length} />
               </View>
               {last ? null : (
                 <Pressable onPress={onSkip} hitSlop={10} accessibilityRole="button" accessibilityLabel="Skip the tour">
@@ -303,7 +346,7 @@ function Overlay({ step, rect, lost, onNext, onSkip }: { step: number; rect: Rec
               style={({ pressed }) => ({ height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, backgroundColor: c.tint, opacity: pressed ? 0.85 : 1 })}
             >
               <Text variant="headline" weight="800" style={{ color: '#FFFFFF' }}>
-                {last ? 'Start Exploring' : 'Next'}
+                {last ? 'Got It' : step === 0 ? 'Show Me' : 'Next'}
               </Text>
               {last ? null : <Icon name="arrowRight" size={14} color="#FFFFFF" />}
             </Pressable>
@@ -314,11 +357,11 @@ function Overlay({ step, rect, lost, onNext, onSkip }: { step: number; rect: Rec
   );
 }
 
-function Dots({ at }: { at: number }) {
+function Dots({ at, of }: { at: number; of: number }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', gap: 5, marginTop: 5 }} accessibilityLabel={`Step ${at + 1} of ${STEPS.length}`}>
-      {STEPS.map((_, i) => (
+    <View style={{ flexDirection: 'row', gap: 5, marginTop: 5 }} accessibilityLabel={`Step ${at + 1} of ${of}`}>
+      {Array.from({ length: of }, (_, i) => (
         <View key={i} style={{ width: i === at ? 18 : 6, height: 6, borderRadius: 3, backgroundColor: i <= at ? c.tint : c.fillStrong, opacity: i < at ? 0.5 : 1 }} />
       ))}
     </View>

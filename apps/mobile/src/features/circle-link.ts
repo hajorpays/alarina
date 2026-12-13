@@ -7,14 +7,14 @@ import { haptic } from '@/ui/primitives';
 import { toast } from '@/ui/toast-store';
 
 /**
- * Share a link to join a circle (ADR 0041). It opens the app, or the app store page for someone
- * new. The coordinator's link brings people straight in; a member's goes to the coordinator.
+ * Share a link to a circle (ADR 0041, 0056). It opens the app, or the app store page for someone
+ * new. Opening it makes them your friend, and the circle invite then waits for their yes.
  */
 export async function shareCircleLink(circleId: string): Promise<void> {
   try {
     const link = await api<CircleLinkView>(`/circles/${circleId}/link`, { method: 'POST' });
     const url = `${WEB_URL}/c/${link.token}`;
-    const r = await shareMessage(`Join my circle on Alárinà: ${url}`);
+    const r = await shareMessage(`Be my friend on Alárinà and join my circle: ${url}`);
     if (r === 'copied') toast.success('Link copied. Paste it to a friend.');
   } catch (e) {
     toast.error(errorMessage(e));

@@ -129,7 +129,7 @@ export default function OfferPass() {
               {outside.length ? <SearchField value={q} onChange={setQ} placeholder="Search friends" style={{ marginHorizontal: space.lg }} /> : null}
               {outside.length && !shown.length ? <NoResults query={q} /> : null}
               {!outside.length ? (
-                <EmptyState icon="personAdd" title="No friends outside your circle" message="Add friends with your friend code, or share a pass link below." />
+                <EmptyState icon="personAdd" title="Your friends are all in" message="Add friends with your friend code, or share a pass link below." />
               ) : (
                 <View style={{ marginHorizontal: space.lg, borderRadius: radius.card - 4, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.surface }}>
                   {shown.map((f, i) => {

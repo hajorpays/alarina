@@ -48,7 +48,7 @@
    - Rotate exposed secrets (`deployment.md` → Secrets). Rotating `LOOKUP_HMAC_SECRET` or `FIELD_ENCRYPTION_KEY` needs the re-hash/re-encrypt migration, so plan that before rotating unless the key itself leaked.
    - Take the affected surface offline: an operations admin uses the **pause switches** (`/operations`; nominations, introductions and referrals, matching runs, messaging, text alerts). They apply within 10 seconds and are audited. For anything else, block the route at the load balancer or WAF, or scale the API to zero behind a maintenance page.
    - Block abusive IPs at the load balancer or WAF.
-   - Take snapshots (RDS snapshot, log export) **before** cleaning anything.
+   - Take snapshots (a Railway database backup, a log export) **before** cleaning anything.
 3. **Scope** using audit logs, which are append-only and record privileged access and state changes, and request logs, searched by request id and route:
    - which data categories (`docs/compliance/data-inventory.md`);
    - how many people;
@@ -63,7 +63,7 @@
 | +24 h     | DPO and counsel decide whether the breach is notifiable (likely risk to rights and freedoms) and whether affected people must be told (high risk)                                                                                                                                                           |
 | **+72 h** | **Notify the NDPC** if notifiable, through the channel counsel confirms. Include: nature of the breach, categories and approximate numbers of people and records, likely consequences, measures taken and proposed, DPO contact. If facts are incomplete, notify with what is known and follow up in phases |
 | ASAP      | **Tell affected people** where the risk is high. Use plain, discreet wording: no dating terms in the SMS or lock-screen text. Explain what happened, what we did and what they can do (sign out of all devices, watch for impersonation)                                                                    |
-| ASAP      | Notify processors or controllers as contracts require: SMS (Termii), identity (Smile ID), email (Resend), AWS                                                                                                                                                                                               |
+| ASAP      | Notify processors or controllers as contracts require: SMS (Termii), identity (Smile ID), email (Brevo), hosting (Railway)                                                                                                                                                                                               |
 | +30 days  | Post-incident review: root cause, timeline, what worked, actions with owners. Record every breach, notifiable or not, in the breach register                                                                                                                                                                |
 
 **Never** in public statements, notices or tickets:

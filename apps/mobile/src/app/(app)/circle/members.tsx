@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, Stack, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -16,6 +16,9 @@ import type { MyCircleView, OwnerMemberView, RemoveReason } from '@alarina/share
 import { minePath } from '@/features/active-circle';
 import { MemberSheet, type MemberActions } from '@/features/member-sheet';
 import { RemoveSheet } from '@/features/remove-sheet';
+import { FULL_SCREEN_TIP } from '@/features/circle-people';
+import { takeMemberOptions } from '@/lib/member-options';
+import { CoachTip, tipSeen } from '@/ui/coach-tip';
 import { PillButton } from '@/ui/pill-button';
 import { prefs } from '@/lib/storage';
 import { api, errorMessage } from '@/lib/api';
@@ -49,6 +52,7 @@ export default function Members() {
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<OwnerMemberView | null>(null);
+  const [tipped, setTipped] = useState(false);
   const [removing, setRemoving] = useState<OwnerMemberView | null>(null);
   // Tiles or a list, remembered on this phone. Long-press either to start removing (iOS-style).
   const [view, setView] = useState<'grid' | 'list'>('grid');
@@ -69,6 +73,24 @@ export default function Members() {
     haptic.impact();
     setEditing(true);
   };
+
+  /** A member with a profile opens full screen; anyone else (not set up yet) opens their options. */
+  function tap(m: OwnerMemberView) {
+    if (!m.person) return setOpen(m);
+    haptic.tap();
+    tipSeen(FULL_SCREEN_TIP);
+    setTipped(true);
+    router.push({ pathname: '/circle/people', params: { mine: '1', circleId: data?.circle.id, start: m.userId } });
+  }
+
+  // Back from full screen with "Member Options": open them here, where they live.
+  useFocusEffect(
+    useCallback(() => {
+      const id = takeMemberOptions();
+      const m = id ? data?.members.find((x) => x.userId === id) : undefined;
+      if (m) setOpen(m);
+    }, [data]),
+  );
 
   async function run(fn: () => Promise<MyCircleView>, done?: string) {
     try {
@@ -111,7 +133,7 @@ export default function Members() {
         // That was the last person: a circle never exists without people (ADR 0036).
         if (!next || next.circle.id !== data?.circle.id) {
           toast.success(
-            `${m.name.split(' ')[0]} was removed. Nobody was left, so the circle closed.`,
+            `${m.name.split(' ')[0]} was removed. The circle has closed. You can start a new one anytime.`,
           );
           router.back();
           return;
@@ -124,7 +146,7 @@ export default function Members() {
     })();
 
   if (data === undefined)
-    return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="people" />;
+    return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="members" />;
   const all = data?.members ?? [];
   // Passes only matter when members can't browse freely; otherwise hide that filter.
   const browse = data?.circle.membersBrowse ?? true;
@@ -156,7 +178,7 @@ export default function Members() {
               {all.length} {all.length === 1 ? 'member' : 'members'}
             </Text>
             <Text variant="footnote" color="secondaryLabel">
-              {editing ? 'Tap − to remove someone' : 'Tap for options · hold to remove'}
+              {editing ? 'Tap − to remove someone' : 'Tap to see full screen · hold to remove'}
             </Text>
           </View>
           {editing ? (
@@ -229,9 +251,25 @@ export default function Members() {
               );
             })}
           </ScrollView>
-          <ViewToggle view={view} onChange={switchView} />
+          <ViewToggle
+            view={view}
+            onChange={switchView}
+            onFull={
+              all.some((m) => m.person)
+                ? () => {
+                    haptic.tap();
+                    router.push({ pathname: '/circle/people', params: { mine: '1', circleId: data?.circle.id } });
+                  }
+                : undefined
+            }
+          />
         </View>
 
+        {list.some((m) => m.person) && !editing ? (
+          <View style={{ marginHorizontal: space.lg }}>
+            <CoachTip id={FULL_SCREEN_TIP} icon="expand" text="Tap anyone to see them full screen. Swipe for the next." show={!tipped} />
+          </View>
+        ) : null}
         {list.length ? (
           view === 'grid' ? (
             <View
@@ -252,7 +290,7 @@ export default function Members() {
                     <MemberCard
                       m={m}
                       editing={editing}
-                      onPress={() => (editing ? undefined : setOpen(m))}
+                      onPress={() => (editing ? undefined : tap(m))}
                       onLongPress={startEditing}
                     />
                     {editing ? <RemoveBadge name={m.name} onPress={() => setRemoving(m)} /> : null}
@@ -276,7 +314,7 @@ export default function Members() {
                   m={m}
                   top={i === 0}
                   editing={editing}
-                  onPress={() => (editing ? undefined : setOpen(m))}
+                  onPress={() => (editing ? undefined : tap(m))}
                   onLongPress={startEditing}
                   onRemove={() => setRemoving(m)}
                 />
@@ -288,8 +326,8 @@ export default function Members() {
         ) : (
           <EmptyState
             icon={all.length ? 'search' : 'people'}
-            title={all.length ? 'Nobody here' : 'No members yet'}
-            message={all.length ? 'Try another filter.' : 'Add a single friend to start.'}
+            title={all.length ? 'Try another filter' : 'Ready for its first member'}
+            message={all.length ? 'Everyone else is a tap away.' : 'Add a single friend to get it going.'}
             action={
               all.length ? undefined : (
                 <Button
@@ -335,9 +373,12 @@ const status = (m: OwnerMemberView) =>
 function ViewToggle({
   view,
   onChange,
+  onFull,
 }: {
   view: 'grid' | 'list';
   onChange: (v: 'grid' | 'list') => void;
+  /** Look through members one at a time, full screen. */
+  onFull?: () => void;
 }) {
   const c = useColors();
   return (
@@ -372,6 +413,23 @@ function ViewToggle({
           </Pressable>
         );
       })}
+      {onFull ? (
+        <Pressable
+          onPress={onFull}
+          accessibilityRole="button"
+          accessibilityLabel="Full screen"
+          style={({ pressed }) => ({
+            width: 34,
+            height: 30,
+            borderRadius: 15,
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: pressed ? 0.5 : 1,
+          })}
+        >
+          <Icon name="expand" size={13} color={c.secondaryLabel} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }

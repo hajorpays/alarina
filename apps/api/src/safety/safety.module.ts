@@ -13,6 +13,8 @@ import {
 } from './safety.controller';
 
 /** Phase 6: messaging endpoints, reports, the safety console and privacy rights (ADR 0016). */
+import { AppleTokensService } from '../auth/apple/apple-tokens.service';
+
 @Module({
   imports: [IntroductionsModule, ParticipantsModule],
   controllers: [
@@ -22,7 +24,7 @@ import {
     SafetyAdminController,
     PrivacyAdminController,
   ],
-  providers: [ReportsService, SafetyReviewService, PrivacyService],
+  providers: [ReportsService, SafetyReviewService, PrivacyService, AppleTokensService],
   exports: [SafetyReviewService],
 })
 export class SafetyModule {}

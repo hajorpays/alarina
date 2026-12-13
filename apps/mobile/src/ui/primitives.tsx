@@ -589,7 +589,7 @@ export function ErrorState({ title, message, onRetry, actionLabel }: { title?: s
       {onRetry ? (
         <View style={{ marginTop: space.md, width: '100%', maxWidth: 280 }}>
           <Button
-            title={actionLabel ?? 'Try again'}
+            title={actionLabel ?? 'Try Again'}
             icon={actionLabel ? undefined : 'undo'}
             onPress={() => {
               haptic.tap();

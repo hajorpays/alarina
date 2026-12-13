@@ -202,4 +202,21 @@ describe('Open singles', () => {
     // With the old one closed, they still find each other in Discover.
     expect((await discover(w)).cards.map((c) => c.userId)).toEqual([m.id]);
   });
+
+  it('the App Store review world and real members never see or befriend each other', async () => {
+    const w = await single(W, 'WOMAN');
+    const m = await single(M, 'MAN');
+    const demoMan = await single(M2, 'MAN');
+    const demoWoman = await single(W2, 'WOMAN');
+    await ctx.prisma.user.updateMany({ where: { id: { in: [demoMan.id, demoWoman.id] } }, data: { reviewDemo: true } });
+
+    expect((await discover(w)).cards.map((c) => c.userId)).toEqual([m.id]);
+    expect((await discover(demoWoman)).cards.map((c) => c.userId)).toEqual([demoMan.id]);
+    expect((await discover(m)).cards.map((c) => c.userId)).toEqual([w.id]);
+
+    // A friend code doesn't cross between them: it reads like a code that doesn't exist.
+    const code = (await w.a.get('/friends/code').expect(200)).body.code as string;
+    await demoWoman.a.post('/friends/requests', { code }).expect(404);
+    expect(await ctx.prisma.friendship.count()).toBe(0);
+  });
 });

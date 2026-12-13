@@ -26,6 +26,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   // Only this site's own files. The API (another origin) always goes straight to the network.
   if (url.origin !== self.location.origin) return;
+  // When the API is served under this site's own /api (Railway, docs/railway.md), never touch it.
+  if (url.pathname.startsWith('/api/')) return;
 
   // Pages: always the newest version when online; the saved copy only when offline.
   if (req.mode === 'navigate') {

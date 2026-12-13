@@ -6,6 +6,7 @@ import { AuthService } from './auth.service';
 import { AppleAuthController } from './apple.controller';
 import { APPLE_PROVIDER } from './apple/apple-provider';
 import { AppleIdTokenProvider } from './apple/apple-id-token.provider';
+import { AppleTokensService } from './apple/apple-tokens.service';
 import { MockAppleProvider } from './apple/mock-apple.provider';
 import { GoogleAuthController } from './google.controller';
 import { GOOGLE_PROVIDER } from './google/google-provider';
@@ -20,6 +21,7 @@ import { StaffTwoFactorService } from './staff-two-factor.service';
   controllers: [AuthController, GoogleAuthController, AppleAuthController, StaffTwoFactorController, StaffTwoFactorAdminController],
   providers: [
     AuthService,
+    AppleTokensService,
     GuestIdentityService,
     OtpService,
     SessionService,

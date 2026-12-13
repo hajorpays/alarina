@@ -67,7 +67,12 @@ describe('Circle links', () => {
 
   const status = async (circleId: string, userId: string) => (await ctx.prisma.circleMember.findUnique({ where: { circleId_userId: { circleId, userId } } }))?.status;
 
-  it("the coordinator's link puts someone set up straight in", async () => {
+  const friends = async (a: string, b: string) => {
+    const [lowId, highId] = [a, b].sort();
+    return (await ctx.prisma.friendship.findUnique({ where: { lowId_highId: { lowId: lowId!, highId: highId! } } }))?.status ?? null;
+  };
+
+  it("the coordinator's link makes you friends first; you're in once you say yes (ADR 0056)", async () => {
     const { r, circleId } = await coordinator();
     const link = (await r.a.post(`/circles/${circleId}/link`).expect(200)).body;
     expect(link).toEqual({ token: expect.any(String), expiresAt: expect.any(String), coordinator: true });
@@ -76,7 +81,10 @@ describe('Circle links', () => {
 
     const t = await named(p(10, 'Tola'));
     await finishSetup(t);
-    expect((await t.a.post('/circles/links/claim', { token: link.token }).expect(200)).body).toEqual({ circleId, status: 'JOINED' });
+    expect((await t.a.post('/circles/links/claim', { token: link.token }).expect(200)).body).toEqual({ circleId, status: 'INVITED' });
+    expect(await friends(r.id, t.id)).toBe('ACCEPTED');
+    expect(await status(circleId, t.id)).toBe('INVITED');
+    await t.a.post(`/circles/${circleId}/invite/accept`, {}).expect(200);
     expect(await status(circleId, t.id)).toBe('ACTIVE');
   });
 
@@ -90,16 +98,23 @@ describe('Circle links', () => {
     expect(await status(circleId, t.id)).toBe('ACTIVE');
   });
 
-  it("a member's link puts the person forward; the coordinator decides", async () => {
+  it("a member's link makes you the member's friend; the coordinator decides, and letting you in makes you theirs", async () => {
     const { r, amaka, circleId } = await coordinator();
     const link = (await amaka.a.post(`/circles/${circleId}/link`).expect(200)).body;
     expect(link.coordinator).toBe(false);
     const t = await named(p(12, 'Kemi'));
     await finishSetup(t);
-    expect((await t.a.post('/circles/links/claim', { token: link.token }).expect(200)).body).toEqual({ circleId, status: 'ASKED' });
+    expect((await t.a.post('/circles/links/claim', { token: link.token }).expect(200)).body).toEqual({ circleId, status: 'INVITED' });
+    expect(await friends(amaka.id, t.id)).toBe('ACCEPTED');
+    expect(await friends(r.id, t.id)).toBeNull();
+    await t.a.post(`/circles/${circleId}/invite/accept`, {}).expect(200);
     expect(await status(circleId, t.id)).toBe('REQUESTED');
     const requests = (await r.a.get('/circles/mine').expect(200)).body.circle.requests;
-    expect(requests.map((x: { userId: string }) => x.userId)).toContain(t.id);
+    const request = requests.find((x: { userId: string }) => x.userId === t.id);
+    expect(request).toBeDefined();
+    await r.a.post(`/circles/mine/requests/${request.memberId}`, { decision: 'APPROVE', vouch: 'KNOWN_PERSONALLY' }).expect(200);
+    expect(await status(circleId, t.id)).toBe('ACTIVE');
+    expect(await friends(r.id, t.id)).toBe('ACCEPTED');
   });
 
   it('stopping your links ends all of them; strangers get the same dead-link answer', async () => {

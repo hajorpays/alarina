@@ -166,6 +166,13 @@ export class ParticipantsController {
     return this.participants.start(auth.userId, requestIdOf(req), dto.relationshipStatus);
   }
 
+  @Post('standards')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Agree to the community standards (once; recorded with the time).' })
+  agreeStandards(@CurrentAuth() auth: AuthContext, @Req() req: AppRequest): Promise<ParticipantView> {
+    return this.participants.agreeStandards(auth.userId, requestIdOf(req));
+  }
+
   @Put('relationship-status')
   @ApiOperation({
     summary: 'Your relationship status (ADR 0048). Anything but SINGLE leaves matchmaking: you help friends as a recommender.',

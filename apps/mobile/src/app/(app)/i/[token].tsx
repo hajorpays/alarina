@@ -25,7 +25,7 @@ export default function InviteLink() {
       .catch((e: unknown) => setError(errorMessage(e)));
   }, [token, valid]);
 
-  if (!error) return <Loading />;
+  if (!error) return <Loading kind="hero" />;
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg, padding: space.xl, backgroundColor: c.background }}>
       <Icon name="link" size={30} color={c.secondaryLabel} />

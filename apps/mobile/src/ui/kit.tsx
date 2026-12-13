@@ -167,6 +167,7 @@ export function PersonPhoto({
   style,
   local,
   path: explicitPath,
+  blur,
 }: {
   userId?: string;
   position?: number;
@@ -178,6 +179,8 @@ export function PersonPhoto({
   local?: number;
   /** Any other protected photo route, e.g. `/introductions/:id/photo`. */
   path?: string | null;
+  /** Blur so strong nobody can be recognised (the Best fit shuffle). */
+  blur?: number;
 }) {
   const c = useColors();
   const path = local ? null : explicitPath !== undefined ? explicitPath : own ? `/participants/me/photos/${position}` : userId ? `/people/${userId}/photos/${position}` : null;
@@ -191,6 +194,7 @@ export function PersonPhoto({
           contentFit="cover"
           contentPosition="top"
           transition={180}
+          blurRadius={blur}
           style={StyleSheet.absoluteFill}
           accessible={false}
         />

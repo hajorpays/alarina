@@ -18,3 +18,4 @@ export * from './operations';
 export * from './circles';
 export * from './companion';
 export * from './help';
+export * from './admin';

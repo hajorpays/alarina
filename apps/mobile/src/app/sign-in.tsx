@@ -260,7 +260,7 @@ export default function SignIn() {
       if (!credential.identityToken) throw new ApiError(0, undefined, "Apple sign-in didn't finish. Please try again.");
       const res = await api<AppleSignInResponse>('/auth/apple/native', {
         method: 'POST',
-        body: { identityToken: credential.identityToken, nonce, deviceLabel },
+        body: { identityToken: credential.identityToken, nonce, deviceLabel, ...(credential.authorizationCode ? { authorizationCode: credential.authorizationCode } : {}) },
       });
       if (res.status === 'pending') {
         setApplePending(res.pendingToken);
@@ -389,7 +389,7 @@ export default function SignIn() {
     const primary = apple ? (
       <AppleButton onPress={() => void continueWithApple()} disabled={busy} />
     ) : (
-      <AuthButton kind="white" title="Continue with email" arrow onPress={openForm} />
+      <AuthButton kind="white" title="Continue with Email" arrow onPress={openForm} />
     );
     return (
       <ForceScheme scheme="dark">
@@ -503,7 +503,7 @@ export default function SignIn() {
               <>
                 <Promises />
                 {emailField}
-                <AuthButton title="Email me a code" arrow onPress={() => void requestCode()} busy={busy} disabled={!email.trim()} />
+                <AuthButton title="Email Me a Code" arrow onPress={() => void requestCode()} busy={busy} disabled={!email.trim()} />
                 {googleButton ? (
                   <>
                     <Divider label="or" />
@@ -547,7 +547,7 @@ export default function SignIn() {
                 <SwitchCard label="I'm 18 or older" value={adult} onChange={setAdult} />
                 <SwitchCard label="I agree to the Terms and Privacy Notice" value={terms} onChange={setTerms} />
                 <View style={{ height: space.sm }} />
-                <AuthButton title="Create my account" arrow onPress={submitConsent} busy={busy} disabled={!adult || !terms} />
+                <AuthButton title="Create My Account" arrow onPress={submitConsent} busy={busy} disabled={!adult || !terms} />
                 <SwitchLink lead="" action="Read the Terms and Privacy Notice" onPress={openLegal} />
               </>
             ) : null}

@@ -1,0 +1,281 @@
+@import 'tailwindcss';
+
+/*
+ * Alárinà Admin — smoky glass on a dark room by default, with a light theme.
+ * Every colour the UI uses is a CSS variable, so Settings can swap the theme, the accent palette,
+ * the glass tint and the corner roundness live (src/lib/appearance.tsx).
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-fg: var(--fg);
+  --color-fg-soft: var(--fg-soft);
+  --color-fg-faint: var(--fg-faint);
+  --color-edge: var(--edge);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-tile-mint: var(--tile-mint);
+  --color-tile-coral: var(--tile-coral);
+  --color-tile-sand: var(--tile-sand);
+  --color-tile-sky: var(--tile-sky);
+  --color-tile-ink: var(--tile-ink);
+  --color-tile-fg: var(--tile-fg);
+  --color-hue-coral: var(--hue-coral);
+  --color-hue-sand: var(--hue-sand);
+  --color-hue-mint: var(--hue-mint);
+  --color-hue-sky: var(--hue-sky);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+
+  --radius-tile: calc(28px * var(--round));
+  --radius-card: calc(22px * var(--round));
+  --radius-ctl: calc(14px * var(--round));
+  --radius-pill: 999px;
+
+  --font-sans: var(--font-jakarta), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: var(--font-headline), var(--font-jakarta), -apple-system, sans-serif;
+
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root {
+  --round: 1;
+  /* Light: frosted white glass over a soft warm room. */
+  --bg: #e9e7e4;
+  --fg: #16121c;
+  --fg-soft: #5d5866;
+  --fg-faint: #8f8a97;
+  --edge: rgb(255 255 255 / 0.7);
+  --glass: rgb(255 255 255 / 0.62);
+  --glass-strong: rgb(255 255 255 / 0.78);
+  --glass-hover: rgb(255 255 255 / 0.7);
+  --shadow: 0 18px 50px -24px rgb(22 18 28 / 0.35);
+  --room-1: #d9d2c9;
+  --room-2: #c7cfd1;
+  --room-3: #e6ddd3;
+  --tile-ink: #1d1a20;
+
+  /* Accent palette: "Alárinà" coral (the logo colour) by default. */
+  --accent: #e5484d;
+  --accent-fg: #ffffff;
+  --accent-soft: color-mix(in oklab, var(--accent) 14%, transparent);
+
+  /*
+   * One colour family. Everything sits around the accent: low-chroma, warm neutrals for solid
+   * tiles, and muted earthy hues (sage, ochre, slate) for charts and states. Light mode uses
+   * deeper hues on pale surfaces; dark mode uses softer hues on deep surfaces (see .dark).
+   */
+  --tile-fg: #1d1a20;
+  --tile-coral: color-mix(in oklab, var(--accent) 20%, #f4ece6);
+  --tile-sand: #ece3d8;
+  --tile-mint: #e1e6dd;
+  --tile-sky: #dfe4ea;
+
+  --hue-coral: var(--accent);
+  --hue-sand: #9a733d;
+  --hue-mint: #5c7d69;
+  --hue-sky: #5d728c;
+
+  --ok: #3b664c;
+  --warn: #80551d;
+  --bad: #a8323a;
+}
+
+.dark {
+  /* Dark: smoky glass in a dim room, as in the reference. */
+  --bg: #1b1a1c;
+  --fg: #f4f2ef;
+  --fg-soft: #b3aeb8;
+  --fg-faint: #7d7883;
+  --edge: rgb(255 255 255 / 0.09);
+  --glass: rgb(48 46 50 / 0.62);
+  --glass-strong: rgb(40 38 42 / 0.82);
+  --glass-hover: rgb(64 62 66 / 0.62);
+  --shadow: 0 24px 60px -28px rgb(0 0 0 / 0.8);
+  --room-1: #3a3330;
+  --room-2: #2a3033;
+  --room-3: #3b3a35;
+  --tile-ink: #121014;
+  --accent: #ec5a5f;
+  --accent-soft: color-mix(in oklab, var(--accent) 22%, transparent);
+
+  --tile-fg: #f4f2ef;
+  --tile-coral: color-mix(in oklab, var(--accent) 26%, #2a2224);
+  --tile-sand: #35302b;
+  --tile-mint: #2d322e;
+  --tile-sky: #2c3137;
+
+  --hue-coral: var(--accent);
+  --hue-sand: #d6b07c;
+  --hue-mint: #9fc0aa;
+  --hue-sky: #a2b4c9;
+
+  --ok: #9cc7aa;
+  --warn: #dfb878;
+  --bad: #f08480;
+}
+
+/* Accent palettes (Settings › Palette). Only the accent changes; the blush tile, charts and
+   highlights follow it through color-mix, so every palette stays one family. */
+[data-palette='harbour'] {
+  --accent: #2a97ab;
+}
+[data-palette='grove'] {
+  --accent: #3f9a66;
+}
+[data-palette='ember'] {
+  --accent: #d9722e;
+}
+[data-palette='slate'] {
+  --accent: #6574e0;
+}
+
+/* Glass tint (Settings › Glass tint). */
+[data-tint='cool'] {
+  --glass: rgb(56 64 74 / 0.55);
+  --glass-strong: rgb(44 52 60 / 0.84);
+}
+:root[data-tint='cool']:not(.dark) {
+  --glass: rgb(236 244 250 / 0.58);
+  --glass-strong: rgb(240 247 252 / 0.82);
+}
+[data-tint='warm'] {
+  --glass: rgb(66 56 48 / 0.55);
+  --glass-strong: rgb(56 46 40 / 0.84);
+}
+:root[data-tint='warm']:not(.dark) {
+  --glass: rgb(255 246 236 / 0.6);
+  --glass-strong: rgb(255 248 240 / 0.84);
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The "room" behind the glass: blurred warm and cool light, so glass has something to refract. */
+.room {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(60% 50% at 15% 10%, var(--room-1), transparent 70%),
+    radial-gradient(50% 60% at 85% 20%, var(--room-2), transparent 70%),
+    radial-gradient(70% 60% at 50% 100%, var(--room-3), transparent 70%),
+    var(--bg);
+  filter: saturate(1.05);
+}
+
+/*
+ * Performance: tiles sit on the room's soft gradients, which are already smooth, so a backdrop
+ * blur there cost a lot (re-blurred every frame, compounding when glass sat on glass) for almost
+ * no visible change. Tiles are now a translucent fill with the same edge and sheen; real blur is
+ * kept only where glass floats over moving content (`glass-strong`: panels, bars, menus).
+ * `contain: paint` keeps each tile's repaints to itself.
+ */
+@utility glass {
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+@utility glass-blur {
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+}
+@utility glass-strong {
+  background: var(--glass-strong);
+  border: 1px solid var(--edge);
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 rgb(255 255 255 / 0.1);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+}
+
+/* Solid colour tiles always carry dark text, in both themes. */
+@utility tile-solid {
+  color: var(--tile-fg);
+  border: 1px solid var(--edge);
+  box-shadow: var(--shadow);
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+/* Keyboard focus ring. In the base layer so a component can opt out with `outline-none`
+   (e.g. the ⌘K search box, which sits in its own glass panel). */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Thin scrollbars inside glass panels. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(127 127 127 / 0.35) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ─── Phones: Apple's iOS design system (HIG) ─────────────────────────────────────────────
+   Only below `md`. System font (SF Pro), iOS system fills and materials, 17pt inputs (iOS zooms
+   into anything smaller), no grey tap flash. Tablets and desktops keep the dashboard look. */
+:root {
+  --ios-fill: rgb(118 118 128 / 0.12);
+  --ios-fill-strong: rgb(120 120 128 / 0.16);
+  --ios-thumb: #ffffff;
+  --ios-separator: rgb(60 60 67 / 0.29);
+  --ios-bar: rgb(249 249 249 / 0.78);
+  --ios-gray: #8e8e93;
+  --ios-green: #34c759;
+  --ios-grouped: rgb(255 255 255 / 0.72);
+}
+.dark {
+  --ios-fill: rgb(118 118 128 / 0.24);
+  --ios-fill-strong: rgb(120 120 128 / 0.32);
+  --ios-thumb: #636366;
+  --ios-separator: rgb(84 84 88 / 0.65);
+  --ios-bar: rgb(22 22 24 / 0.78);
+  --ios-gray: #8e8e93;
+  --ios-green: #30d158;
+  --ios-grouped: rgb(44 44 46 / 0.72);
+}
+@media (max-width: 767.98px) {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, var(--font-jakarta), sans-serif;
+    letter-spacing: -0.008em;
+  }
+  .font-display {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, var(--font-headline), sans-serif;
+  }
+  input:not([inputmode='numeric']):not([type='checkbox']):not([type='radio']),
+  textarea,
+  select {
+    font-size: 17px;
+  }
+}
+

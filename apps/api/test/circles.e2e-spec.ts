@@ -249,6 +249,27 @@ describe('Circles', () => {
     expect(checks.find((x) => x.checkIn?.kind !== 'CARE')?.checkIn).toMatchObject({ kind: 'NEW_IN_YOUR_CIRCLE', action: { href: '/introduce' } });
   }, 180_000);
 
+  it('introduces Spotlight and passes once the circle opens, until the coordinator tries each', async () => {
+    const s = await setup();
+    const companion = ctx.app.get(CompanionService);
+    // Look past the twice-weekly "how are you?" check-in (ADR 0053), as above.
+    const days = [0, 1, -1].map((d) => new Date(Date.now() + d * 86_400_000));
+    const tip = async () => (await Promise.all(days.map((d) => companion.checkIn(s.r.id, d)))).find((x) => x.checkIn && x.checkIn.kind !== 'CARE')?.checkIn ?? null;
+    // Nobody is new any more, so "someone just joined" doesn't come first.
+    await ctx.prisma.circleMember.updateMany({ where: { circleId: s.circleId }, data: { joinedAt: new Date(Date.now() - 30 * 86_400_000) } });
+
+    // Nobody has agreed to a Spotlight yet: the pass comes first.
+    expect(await tip()).toMatchObject({ kind: 'PASS_TIP', action: { href: `/circle/offer-pass?circle=${s.circleId}` } });
+    // A member agrees: now Spotlight is suggested, by circle, never naming anyone.
+    await s.m1.a.patch(`/circles/${s.circleId}/membership`, { spotlightOptIn: true }).expect(200);
+    const spot = await tip();
+    expect(spot).toMatchObject({ kind: 'SPOTLIGHT_TIP', action: { href: `/circle/pick?action=spotlight&circle=${s.circleId}` } });
+    expect(JSON.stringify(spot)).not.toMatch(/Musa|Wunmi|Kunle|Zara/);
+    // Once tried, it stops, and the pass suggestion follows.
+    await s.r.a.post('/circles/mine/spotlights', { memberId: s.ids.m1 }).expect(200);
+    expect((await tip())?.kind).toBe('PASS_TIP');
+  }, 180_000);
+
   it('lets a member ask for a pass; "Not now" is never shown to them', async () => {
     const s = await setup();
     // Only members can ask.
@@ -353,7 +374,11 @@ describe('Circles', () => {
     // A few days on, the companion asks how it went: a rating only, never naming him (ADR 0044).
     expect((await s.w.a.get('/companion/check-in').expect(200)).body.checkIn?.kind).not.toBe('MATCH_FOLLOW_UP');
     await ctx.prisma.conversation.update({ where: { id: yes.conversationId as string }, data: { createdAt: new Date(Date.now() - 4 * 86_400_000) } });
-    const ci = (await s.w.a.get('/companion/check-in').expect(200)).body.checkIn;
+    // Twice a week the companion's "how are you finding things?" comes first (ADR 0053): look on
+    // a day that isn't one of those.
+    const companion = ctx.app.get(CompanionService);
+    const days = [0, 1, -1].map((d) => new Date(Date.now() + d * 86_400_000));
+    const ci = (await Promise.all(days.map((d) => companion.checkIn(s.w.id, d)))).find((x) => x.checkIn?.kind !== 'CARE')?.checkIn;
     expect(ci).toMatchObject({ kind: 'MATCH_FOLLOW_UP', action: null });
     expect(JSON.stringify(ci)).not.toContain('Musa');
   }, 180_000);
@@ -727,6 +752,11 @@ describe('Circles', () => {
     await t.a.post(`/circles/${s.circleId}/join`, { shareProfile: true, single: true }).expect(200);
     const req = (await s.r.a.get('/circles/mine').expect(200)).body.circle.requests[0];
     expect(req).toMatchObject({ userId: t.id, broughtBy: null, relation: 'NOT_MET', note: 'Hello from Yaba' });
+    // Their words are stored encrypted, never in plain text.
+    const stored = await ctx.prisma.circleMember.findUniqueOrThrow({ where: { id: req.memberId }, select: { noteEncrypted: true } });
+    expect(stored.noteEncrypted).toBeTruthy();
+    expect(stored.noteEncrypted).not.toContain('Yaba');
+    expect(ctx.app.get(CryptoService).decrypt(stored.noteEncrypted!)).toBe('Hello from Yaba');
     // Not now: she never finds out, and asking again doesn't reach the coordinator.
     await s.r.a.post(`/circles/mine/requests/${req.memberId}`, { decision: 'DECLINE' }).expect(200);
     expect((await t.a.get('/circles/memberships').expect(200)).body[0]).toMatchObject({ circleId: s.circleId, status: 'REQUESTED' });

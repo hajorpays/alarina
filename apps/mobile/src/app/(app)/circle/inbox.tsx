@@ -183,7 +183,7 @@ function InviteItem({ m, index, onDone }: { m: MembershipView; index: number; on
   const join = () =>
     showActionSheet(broughtBy ? `Say yes to ${m.circleName}?` : `Join ${m.circleName}?`, broughtBy ? `${owner} will see your profile and decide.` : 'New members are shown first for 3 days.', [
       { label: broughtBy ? 'Yes, Ask to Join' : 'Join', onPress: () => void send('yes', 'invite/accept', {}) },
-      { label: 'Join Quietly (No Entrance)', onPress: () => void send('yes', 'invite/accept', { quietEntrance: true }) },
+      { label: 'Join Without an Announcement', onPress: () => void send('yes', 'invite/accept', { quietEntrance: true }) },
     ]);
   return (
     <Item
@@ -192,12 +192,12 @@ function InviteItem({ m, index, onDone }: { m: MembershipView; index: number; on
       badge="personAdd"
       accent={c.tint}
       title={broughtBy ? `${broughtBy} wants you in ${m.circleName}` : `${owner} added you to ${m.circleName}`}
-      subtitle={broughtBy ? `Say yes and ${owner} decides.` : `${owner} vouched for you.`}
+      subtitle={broughtBy ? `Say yes and ${owner} decides.` : `${owner} knows you personally.`}
       onOpen={() => router.push({ pathname: '/circle/[id]', params: { id: m.circleId } })}
       error={error}
     >
-      <QuietButton label="Not now" disabled={!!busy} onPress={() => void send('no', 'invite/decline')} />
-      <QuietButton label={busy === 'yes' ? 'Joining…' : broughtBy ? 'Say yes' : 'Join'} icon="check" accent disabled={!!busy} onPress={join} />
+      <QuietButton label="Not Now" disabled={!!busy} onPress={() => void send('no', 'invite/decline')} />
+      <QuietButton label={busy === 'yes' ? 'Joining…' : broughtBy ? 'Say Yes' : 'Join'} icon="check" accent disabled={!!busy} onPress={join} />
     </Item>
   );
 }
@@ -223,8 +223,8 @@ function PassItem({ o, index, onDone }: { o: IncomingPassOffer; index: number; o
       meta={`Offer ends ${untilDate(o.expiresAt)}`}
       error={error}
     >
-      <QuietButton label="Not now" disabled={!!busy} onPress={() => void respond(false)} />
-      <QuietButton label={busy === 'yes' ? 'Starting…' : 'Start my pass'} icon="ticket" accent disabled={!!busy} onPress={() => void respond(true)} />
+      <QuietButton label="Not Now" disabled={!!busy} onPress={() => void respond(false)} />
+      <QuietButton label={busy === 'yes' ? 'Starting…' : 'Start My Pass'} icon="ticket" accent disabled={!!busy} onPress={() => void respond(true)} />
     </Item>
   );
 }
@@ -239,11 +239,11 @@ function SpotlightItem({ m, index, onDone }: { m: MembershipView; index: number;
       badge="sparkles"
       accent={VIOLET}
       title={`${m.ownerName.split(' ')[0]} wants to Spotlight you`}
-      subtitle={`Up to 10 people in ${m.circleName} see your card.`}
+      subtitle={`Your card goes to up to 10 people in ${m.circleName} who fit you, as an Interested. Only if you say yes.`}
       meta={`Ends ${untilDate(m.spotlightOffer!.expiresAt)}`}
       error={error}
     >
-      <QuietButton label="Not now" disabled={!!busy} onPress={() => void run('off', () => api(`/circles/spotlights/${id}/decline`, { method: 'POST' }))} />
+      <QuietButton label="Not Now" disabled={!!busy} onPress={() => void run('off', () => api(`/circles/spotlights/${id}/decline`, { method: 'POST' }))} />
       <Pressable
         onPress={() => {
           haptic.tap();
@@ -255,7 +255,7 @@ function SpotlightItem({ m, index, onDone }: { m: MembershipView; index: number;
       >
         <Icon name="sparkles" size={12} color={VIOLET} />
         <Text variant="subheadline" weight="700" style={{ color: VIOLET }}>
-          {busy === 'on' ? 'Sending…' : 'Spotlight me'}
+          {busy === 'on' ? 'Sending…' : 'Spotlight Me'}
         </Text>
       </Pressable>
     </Item>

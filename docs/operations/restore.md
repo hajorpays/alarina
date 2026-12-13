@@ -1,6 +1,6 @@
 # Backup, restore and the deletion replay
 
-Backups: RDS automated backups with point-in-time recovery: at least 7 days, proposed 14, encrypted at rest (`deployment.md`).
+Backups: Railway Postgres point-in-time recovery (Pro plan; ADR 0059, `deployment.md`).
 
 ## Why a replay is needed
 
@@ -18,17 +18,17 @@ So every deletion also writes one log line, _after_ the deletion commits. This i
 }
 ```
 
-Application logs go to CloudWatch, outside the database, so they survive the restore. Keep the log group's retention **at least as long as backup retention plus 30 days**.
+Application logs live outside the database (Railway's logs, or a log service they're shipped to), so they survive the restore. Keep their retention **at least as long as backup retention plus 30 days**.
 
 ## Restore procedure
 
 1. **Decide the restore point** (time _T_). Keep traffic blocked: maintenance page, or API scaled to 0.
-2. Restore RDS to a **new** instance at _T_. Never restore over the live instance.
+2. Restore with Railway's point-in-time recovery to _T_. It creates a **new** Postgres service beside the live one; never restore over the live database.
 3. Run `prisma migrate deploy` against it, in case _T_ predates a migration.
 4. **Build the replay list:** every `account.deleted` ledger entry from _T − 1 hour_ to now. The hour of overlap is harmless, because the replay is idempotent.
 
    ```
-   fields userId | filter event = "account.deleted" and @timestamp >= "<T-1h>"
+   search the logs for: "account.deleted" from <T-1h> to now
    ```
 
    Export **only the ids** to a file, one per line, on the operator's machine. Delete the file afterwards.

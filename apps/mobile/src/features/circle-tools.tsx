@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useScreen } from '@/lib/screen';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
-import type { MyCircleView, OwnerMemberView } from '@alarina/shared';
+import { CIRCLE_OPENS_AT, type MyCircleView, type OwnerMemberView } from '@alarina/shared';
 import { rounded, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
@@ -35,21 +35,24 @@ export function CircleTools({ circle }: { circle: MyCircleView }) {
   const ready = members.filter((m) => m.ready).length;
   const inSpot = members.find((m) => m.spotlight);
   const firstName = (n: string) => n.split(' ')[0];
+  // Spotlight and passes only make sense once there are people to show: they appear when the
+  // circle opens (ADR 0036), or while one is already running. Fewer ideas for a brand-new circle.
+  const opened = ready >= CIRCLE_OPENS_AT;
   const tools: Tool[] = [
     {
       key: 'match',
       icon: 'heartOutline',
-      title: 'Match two',
+      title: 'Match Two',
       status: 'Each says yes first',
       go: () => router.push('/introduce'),
     },
-    {
+    ...(opened || inSpot ? [{
       key: 'spotlight',
       icon: 'starOutline',
       title: 'Spotlight',
       status: inSpot ? (inSpot.spotlight!.status === 'SENT' ? `${firstName(inSpot.name)} is live` : `Waiting for ${firstName(inSpot.name)}`) : circle.nextSpotlightAt ? `Next in ${daysUntil(circle.nextSpotlightAt)}d` : 'Show a member to a few who fit',
       go: () => router.push({ pathname: '/circle/pick', params: { action: 'spotlight' } }),
-    },
+    } as Tool] : []),
     {
       key: 'ask',
       icon: 'chatsOutline',
@@ -57,14 +60,32 @@ export function CircleTools({ circle }: { circle: MyCircleView }) {
       status: 'Through another matchmaker',
       go: () => router.push('/refer'),
     },
-    {
+    ...(opened || circle.passOffers.length ? [{
       key: 'offer',
       icon: 'ticketOutline',
       title: 'Pass for a friend',
       status: circle.passOffers.length ? `${circle.passOffers.length} offered` : 'Browse for a few days',
       go: () => router.push('/circle/offer-pass'),
-    },
-    ...(!circle.circle.membersBrowse || onPass
+    } as Tool] : []),
+    ...(opened || circle.sister
+      ? [
+          {
+            key: 'sister',
+            icon: 'peopleLine' as const,
+            title: 'Sister circle',
+            status: !circle.sister
+              ? 'Link with a friend’s circle'
+              : circle.sister.status === 'ACTIVE'
+                ? `With ${circle.sister.circleName} · ${daysUntil(circle.sister.expiresAt)}d left`
+                : circle.sister.status === 'WAITING'
+                  ? `Waiting for ${firstName(circle.sister.ownerName)}`
+                  : `${firstName(circle.sister.ownerName)} asked you`,
+            count: circle.sister?.status === 'INCOMING' ? 1 : undefined,
+            go: () => router.push('/circle/sister'),
+          },
+        ]
+      : []),
+    ...((opened && !circle.circle.membersBrowse) || onPass
       ? [
           {
             key: 'pass',

@@ -6,6 +6,7 @@ import { lockKey } from '../common/db-lock';
 import { CryptoService } from '../crypto/crypto.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { befriend, sameWorld } from '../friends/friends.service';
 import { CirclesService } from './circles.service';
 
 const DAY = 86_400_000;
@@ -21,9 +22,9 @@ const LINK_NOT_VALID = () =>
   new AppError(HttpStatus.NOT_FOUND, 'INVITATION_NOT_FOUND', "This link isn't working any more. Ask your friend for a new one.");
 
 /**
- * Shareable circle links (ADR 0041). The coordinator's link brings whoever opens it into the
- * circle; a member's link brings them in as a suggestion the coordinator decides. Opening the
- * link yourself is your yes, so nobody is ever added without acting. The usual rules still
+ * Shareable circle links (ADR 0041, 0056). Opening one makes you friends with whoever shared it
+ * (friends first), and the circle invite then waits for your own yes. A coordinator's invite puts
+ * you in once you say yes; a member's goes to the coordinator, who decides. The usual rules still
  * apply: singles only, with a finished profile, and the circle's own requirements.
  *
  * Every refusal (removed, said no lately, blocked, link used up) gets the same answer as a dead
@@ -67,9 +68,8 @@ export class CircleLinksService {
   }
 
   /**
-   * Someone signed in opened a link. They're put in the circle (coordinator's link) or put
-   * forward to the coordinator (member's link). If their profile isn't finished yet, the invite
-   * waits for them, and they say yes once it is.
+   * Someone signed in opened a link. They become friends with the person who shared it, and the
+   * circle invite waits in their Circles inbox until they say yes (ADR 0056).
    */
   async claim(userId: string, token: string, requestId?: string): Promise<CircleLinkClaim> {
     const now = new Date();
@@ -103,7 +103,9 @@ export class CircleLinksService {
           ],
         },
       });
-      if (blocked) throw LINK_NOT_VALID();
+      if (blocked || !(await sameWorld(tx, userId, circle.ownerId))) throw LINK_NOT_VALID();
+      // Friends first (ADR 0056): they chose to open a link a friend sent them.
+      await befriend(tx, link.createdById, userId, now);
       const row = await tx.circleMember.findUnique({ where: { circleId_userId: { circleId: circle.id, userId } } });
       if (row?.status === 'INVITED') return row;
       if (row && (row.status === 'REMOVED' || (row.status === 'DECLINED' && this.recent(row.decidedAt, now)))) throw LINK_NOT_VALID();
@@ -127,18 +129,9 @@ export class CircleLinksService {
       return saved;
     });
 
-    // Opening the link was their yes: say it for them now, if their profile is ready.
-    try {
-      await this.circles.acceptInvite(userId, circle.id, {}, requestId);
-      return { circleId: circle.id, status: fromCoordinator ? 'JOINED' : 'ASKED' };
-    } catch (e) {
-      // Not ready yet (no finished profile, or the circle's requirements): the invite waits.
-      if (e instanceof AppError && (e.code === 'NOT_READY' || e.code === 'REQUIREMENTS_NOT_MET')) {
-        await this.prisma.$transaction((tx) => this.notifications.record(tx, [userId], 'CIRCLE_UPDATE', invited.id));
-        return { circleId: circle.id, status: 'INVITED' };
-      }
-      throw e;
-    }
+    // The invite waits for their own yes, on the circle's page or in their Circles inbox.
+    await this.prisma.$transaction((tx) => this.notifications.record(tx, [userId], 'CIRCLE_UPDATE', invited.id));
+    return { circleId: circle.id, status: 'INVITED' };
   }
 
   // ─── Pass links (ADR 0049) ────────────────────────────────────────────────
@@ -205,6 +198,7 @@ export class CircleLinksService {
         await this.audit.record({ actorType: 'USER', actorUserId: userId, action: 'circle.pass_link_opened', targetType: 'circle', targetId: circle.id, requestId }, tx);
       }
       // They were sent the link by the coordinator and chose to open it: they're friends.
+      if (!(await sameWorld(tx, userId, circle.ownerId))) throw LINK_NOT_VALID();
       const [lowId, highId] = [userId, circle.ownerId].sort();
       await tx.friendship.upsert({
         where: { lowId_highId: { lowId: lowId!, highId: highId! } },

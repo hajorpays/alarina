@@ -14,7 +14,7 @@ export default function Photos() {
   const c = useColors();
   const { data, setData, error, refresh, refreshing, reload } = useLoad(() => api<ParticipantView>('/participants/me'));
   const [photoError, setPhotoError] = useState<string>();
-  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
+  if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="photos" />;
   return (
     <Screen onRefresh={refresh} refreshing={refreshing}>
       {photoError ? <Banner message={photoError} /> : null}

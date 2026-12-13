@@ -14,6 +14,8 @@ import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
 import { MODELS, PersonPhoto } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
+import { useSession } from '@/lib/session';
+import { TourTarget } from '@/features/tour';
 
 /**
  * Discover for someone who isn't single (ADR 0048): they're here for their friends, so there's
@@ -28,9 +30,11 @@ export function RecommenderHome() {
   const reduce = useReducedMotion();
   const { data } = useLoad(async () => {
     const [owned, friends] = await Promise.all([api<OwnedCircleSummary[]>('/circles/owned'), api<FriendView[]>('/circles/friends')]);
-    return { owned, friends: friends.length };
+    return { owned, friends };
   });
+  const { me } = useSession();
   const owned = data?.owned ?? [];
+  const friends = data?.friends ?? [];
   const singles = owned.reduce((n, k) => n + k.members, 0);
   const waiting = owned.reduce((n, k) => n + k.waiting, 0);
   const hello = greeting();
@@ -50,44 +54,50 @@ export function RecommenderHome() {
     // Its details, under Circles › Mine (editing is one tap further, from there).
     router.navigate({ pathname: '/circles', params: { tab: 'mine', at: String(++opened) } });
   };
+  // Straight to who's waiting: Circles › your circle, where the requests are.
+  const waitingFor = () => {
+    haptic.tap();
+    const first = owned.find((k) => k.waiting > 0);
+    if (first) setActiveCircle(first.id);
+    router.navigate({ pathname: '/circles', params: { tab: 'mine', at: String(++opened) } });
+  };
   const enter = (i: number) => (reduce ? undefined : FadeInDown.delay(60 * i).duration(380));
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 140, gap: space.xl }} showsVerticalScrollIndicator={false}>
       {/* Hello */}
-      <Animated.View entering={enter(0)} style={{ paddingHorizontal: space.xl, gap: 6 }}>
+      <Animated.View entering={enter(0)} style={{ paddingHorizontal: space.xl, gap: 4 }}>
         <Text variant="subheadline" weight="700" style={{ color: c.tint }}>
           {`${hello.local} · ${hello.en}`}
         </Text>
         <Text weight="800" style={{ fontFamily: rounded, fontSize: 30, lineHeight: 35, letterSpacing: -0.6 }}>
-          Help your friends find love
-        </Text>
-        <Text variant="subheadline" color="secondaryLabel">
-          You’re here as a recommender. Nobody browses or matches with you.
+          {me?.preferredName ? `${me.preferredName.split(' ')[0]}, who’s next?` : 'Who’s next?'}
         </Text>
       </Animated.View>
 
-      {/* How it's going */}
-      <Animated.View entering={enter(1)} style={{ flexDirection: 'row', gap: space.sm, paddingHorizontal: space.lg }}>
-        <Stat value={singles} label={singles === 1 ? 'Single in your circles' : 'Singles in your circles'} />
-        <Stat value={data?.friends ?? 0} label={data?.friends === 1 ? 'Friend' : 'Friends'} onPress={() => go('/circles')} />
-        <Stat value={waiting} label="Waiting for you" accent={waiting > 0} onPress={waiting ? () => go('/circles') : undefined} />
+      {/* How it's going: faces and a sentence, not a row of numbers */}
+      <Animated.View entering={enter(1)} style={{ paddingHorizontal: space.lg }}>
+        <TourTarget id="discover.pulse">
+        <Pulse friends={friends} singles={singles} circles={owned.length} waiting={waiting} loaded={!!data} onFriends={() => go('/friends/add')} onWaiting={waitingFor} />
+        </TourTarget>
       </Animated.View>
 
       {/* The things they do most */}
       <Animated.View entering={enter(2)} style={{ gap: space.sm }}>
         <Section title="Quick actions" />
+        <TourTarget id="discover.quick">
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, paddingHorizontal: space.lg }}>
           <Action icon="personAdd" title="Add friends" body="Share your code" onPress={() => go('/friends/add')} />
-          <Action icon="heartOutline" title="Match two" body={owned.length ? 'From your circle' : 'Start a circle first'} disabled={!owned.length} onPress={() => go('/introduce')} />
-          <Action icon="chatsOutline" title="Ask around" body="Another matchmaker" onPress={() => go('/refer')} />
+          <Action icon="heartOutline" title="Match Two" body={owned.length ? 'From your circle' : 'Start a circle first'} disabled={!owned.length} onPress={() => go('/introduce')} />
+          <Action icon="chatsOutline" title="Ask around" body={friends.some((f) => f.circles.length) ? 'Another matchmaker' : 'Add a matchmaker friend'} onPress={() => go('/refer')} />
           <Action icon="plus" title="New circle" body="Name it, pick friends" onPress={start} />
         </View>
+        </TourTarget>
       </Animated.View>
 
       {/* Their circles */}
       <Animated.View entering={enter(3)} style={{ gap: space.sm }}>
-        <Section title={owned.length > 1 ? 'Your circles' : 'Your circle'} action={owned.length ? { label: 'See all', onPress: () => go('/circles') } : undefined} />
+        <Section title={owned.length > 1 ? 'Your circles' : 'Your circle'} action={owned.length ? { label: 'See All', onPress: () => go('/circles') } : undefined} />
         {owned.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingHorizontal: space.lg }}>
             {owned.map((k) => (
@@ -128,31 +138,106 @@ function Section({ title, action }: { title: string; action?: { label: string; o
   );
 }
 
-/** A number and what it counts. The "waiting" one turns coral when someone is. */
-function Stat({ value, label, accent, onPress }: { value: number; label: string; accent?: boolean; onPress?: () => void }) {
+/**
+ * The top of the page: your friends' faces, one plain sentence about your circles, and, when
+ * someone is waiting on you, one coral line to act on. Never a grid of numbers.
+ */
+function Pulse({
+  friends,
+  singles,
+  circles,
+  waiting,
+  loaded,
+  onFriends,
+  onWaiting,
+}: {
+  friends: FriendView[];
+  singles: number;
+  circles: number;
+  waiting: number;
+  loaded: boolean;
+  onFriends: () => void;
+  onWaiting: () => void;
+}) {
   const c = useColors();
+  const faces = [...friends.filter((f) => f.photo), ...friends.filter((f) => !f.photo)].slice(0, 5);
+  const more = friends.length - faces.length;
+  const line = !loaded
+    ? ' '
+    : circles
+      ? `${singles} ${singles === 1 ? 'single' : 'singles'} in your ${circles === 1 ? 'circle' : `${circles} circles`}`
+      : 'Start a circle when you’re ready';
   return (
-    <Pressable
-      onPress={
-        onPress
-          ? () => {
-              haptic.tap();
-              onPress();
-            }
-          : undefined
-      }
-      disabled={!onPress}
-      accessibilityRole={onPress ? 'button' : 'text'}
-      accessibilityLabel={`${value} ${label}`}
-      style={({ pressed }) => ({ flex: 1, minHeight: 96, padding: space.md, justifyContent: 'space-between', borderRadius: 20, borderCurve: 'continuous', backgroundColor: accent ? c.tint : pressed ? c.surfacePressed : c.surface })}
-    >
-      <Text weight="800" style={{ fontFamily: rounded, fontSize: 30, lineHeight: 34, color: accent ? '#FFFFFF' : c.label }}>
-        {value}
-      </Text>
-      <Text variant="caption1" weight="600" numberOfLines={2} style={{ color: accent ? 'rgba(255,255,255,0.9)' : c.secondaryLabel }}>
-        {label}
-      </Text>
-    </Pressable>
+    <View style={{ borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface, overflow: 'hidden' }}>
+      <Pressable
+        onPress={() => {
+          haptic.tap();
+          onFriends();
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`${line}. ${friends.length} ${friends.length === 1 ? 'friend' : 'friends'}. Add friends`}
+        style={({ pressed }) => ({ padding: space.lg, gap: space.md, backgroundColor: pressed ? c.surfacePressed : 'transparent' })}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {faces.map((f, i) => (
+            <View key={f.userId} style={{ marginLeft: i ? -12 : 0, zIndex: 10 - i, width: 46, height: 46, borderRadius: 23, borderWidth: 3, borderColor: c.surface, overflow: 'hidden' }}>
+              {f.photo ? (
+                <PersonPhoto userId={f.userId} style={{ width: '100%', height: '100%' }} />
+              ) : (
+                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tintedFill }}>
+                  <Text variant="subheadline" weight="800" style={{ color: c.tint }}>
+                    {f.name.slice(0, 1).toUpperCase()}
+                  </Text>
+                </View>
+              )}
+            </View>
+          ))}
+          {more > 0 ? (
+            <View style={{ marginLeft: -12, width: 46, height: 46, borderRadius: 23, borderWidth: 3, borderColor: c.surface, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fillStrong }}>
+              <Text variant="caption1" weight="800">{`+${more}`}</Text>
+            </View>
+          ) : null}
+          <View style={{ marginLeft: faces.length ? 6 : 0, width: 40, height: 40, borderRadius: 20, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.tint, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="plus" size={16} color={c.tint} />
+          </View>
+        </View>
+        <View style={{ gap: 2 }}>
+          <Text weight="800" style={{ fontFamily: rounded, fontSize: 22, lineHeight: 27, letterSpacing: -0.3 }}>
+            {line}
+          </Text>
+          <Text variant="subheadline" color="secondaryLabel">
+            {loaded ? `${friends.length} ${friends.length === 1 ? 'friend' : 'friends'} on Alárinà · You help, you don’t date` : ' '}
+          </Text>
+        </View>
+      </Pressable>
+      {waiting > 0 ? (
+        <Pressable
+          onPress={() => {
+            haptic.tap();
+            onWaiting();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`${waiting} waiting for you. Review`}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md, backgroundColor: c.tint, opacity: pressed ? 0.85 : 1 })}
+        >
+          <Icon name="bellBadge" size={17} color="#FFFFFF" />
+          <Text variant="body" weight="700" style={{ flex: 1, color: '#FFFFFF' }}>
+            {waiting === 1 ? '1 person is waiting for you' : `${waiting} people are waiting for you`}
+          </Text>
+          <Text variant="subheadline" weight="800" style={{ color: '#FFFFFF' }}>
+            Review
+          </Text>
+          <Icon name="chevron" size={11} color="#FFFFFF" />
+        </Pressable>
+      ) : loaded && circles ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }}>
+          <Icon name="checkCircle" size={16} color={c.green} />
+          <Text variant="subheadline" weight="600" color="secondaryLabel">
+            All caught up. Lovely work!
+          </Text>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -236,12 +321,12 @@ function NewTile({ onPress }: { onPress: () => void }) {
 /** Nobody's circle yet: one inviting card with a real photo (models, not members). */
 function StartCard({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Start a Singles Circle" style={({ pressed }) => ({ marginHorizontal: space.lg, height: 220, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Start a circle" style={({ pressed }) => ({ marginHorizontal: space.lg, height: 220, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', transform: [{ scale: pressed ? 0.98 : 1 }] })}>
       <PersonPhoto local={MODELS[0]} style={StyleSheet.absoluteFill} />
       <LinearGradient colors={['transparent', 'rgba(0,0,0,0.7)']} locations={[0.3, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
       <View style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: space.lg, gap: space.sm }}>
         <Text variant="title2" weight="800" style={{ color: '#FFFFFF' }}>
-          Start a Singles Circle
+          Start a Circle
         </Text>
         <Text variant="subheadline" style={{ color: 'rgba(255,255,255,0.9)' }}>
           Bring your single friends together to meet each other.

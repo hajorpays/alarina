@@ -156,7 +156,7 @@ export default function Chats() {
             trailing={
               <View style={{ flexDirection: 'row', gap: space.sm, marginBottom: 6 }}>
                 <HeaderButton icon={selected ? 'close' : 'selectCircle'} label={selected ? 'Done' : 'Select chats'} onPress={() => setSelected(selected ? null : new Set())} />
-                <HeaderButton icon="star" label="Starred messages" onPress={() => router.push('/chats/starred')} />
+                <HeaderButton icon="star" label="Starred Messages" onPress={() => router.push('/chats/starred')} />
               </View>
             }
           />
@@ -267,8 +267,8 @@ export default function Chats() {
       ) : (
         <EmptyState
           icon="bubble"
-          title={chats.length ? 'Nothing here' : folder === 'main' ? 'No chats yet' : 'Nothing here'}
-          message={chats.length ? 'Try another filter.' : folder === 'archived' ? 'Archived chats show up here.' : folder === 'ended' ? 'Check-ins that have ended show up here.' : 'Your matches and friends you message show up here.'}
+          title={chats.length ? 'Try another filter' : folder === 'main' ? 'Your chats will live here' : 'All clear'}
+          message={chats.length ? 'Your other chats are a tap away.' : folder === 'archived' ? 'Archived chats show up here.' : folder === 'ended' ? 'Check-ins that have ended show up here.' : 'Your matches and friends you message show up here.'}
         />
       )}
 
@@ -311,7 +311,7 @@ function NewCard({ name, kind, index, onPress, children }: { name: string; kind:
           onPress();
         }}
         accessibilityRole="button"
-        accessibilityLabel={like ? `${name} likes you` : `New match: ${name}. Say hello`}
+        accessibilityLabel={like ? `${name} is interested in you` : `New match: ${name}. Say hello`}
         style={({ pressed }) => ({ width: 112, height: 150, borderRadius: 24, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.fill, transform: [{ scale: pressed ? 0.96 : 1 }] })}
       >
         {children}
@@ -320,7 +320,7 @@ function NewCard({ name, kind, index, onPress, children }: { name: string; kind:
           <View style={[StyleSheet.absoluteFill, { backgroundColor: c.tint }]} />
           <Icon name={like ? 'heart' : 'sparkles'} size={10} color="#FFFFFF" />
           <Text variant="caption2" weight="800" style={{ color: '#FFFFFF' }}>
-            {like ? 'Likes you' : 'New'}
+            {like ? 'Interested in you' : 'New'}
           </Text>
         </View>
         <Text variant="headline" weight="800" numberOfLines={1} style={{ position: 'absolute', left: 10, right: 10, bottom: 10, color: '#FFFFFF' }}>
@@ -370,7 +370,7 @@ function ChatRow({
         delayLongPress={300}
         accessibilityRole="button"
         accessibilityState={selecting ? { selected } : undefined}
-        accessibilityLabel={`${cv.name ?? 'Conversation'}${cv.favourite ? ', favourite' : ''}. ${typing ? 'typing' : preview}${unread ? `. ${cv.unread} unread` : ''}`}
+        accessibilityLabel={`${cv.name ?? 'Conversation'}${cv.favourite ? ', favourite' : ''}${cv.streak ? `, ${cv.streak} day streak` : ''}${cv.mutedUntil ? ', muted' : ''}. ${typing ? 'typing' : preview}${unread ? `. ${cv.unread} unread` : ''}`}
         style={({ pressed }) => ({
           flexDirection: 'row',
           alignItems: 'center',
@@ -388,8 +388,8 @@ function ChatRow({
         {selecting ? <Icon name={selected ? 'checkCircle' : 'selectCircle'} size={22} color={selected ? c.tint : c.tertiaryLabel} /> : null}
         <View style={{ opacity: open ? 1 : 0.45 }}>
           {group ? (
-            <View style={{ width: 58, height: 58, borderRadius: 20, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: c.tintedFill }}>
-              <Icon name="people" size={22} color={c.tint} />
+            <View style={{ width: 58, height: 58, borderRadius: 20, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill }}>
+              <Icon name="people" size={24} color={c.secondaryLabel} weight="regular" />
             </View>
           ) : (
             <PersonPhoto path={photoOf(cv)} style={{ width: 58, height: 58, borderRadius: 20, borderCurve: 'continuous' }} />
@@ -404,6 +404,17 @@ function ChatRow({
               {cv.name ?? 'Conversation unavailable'}
             </Text>
             {cv.favourite ? <Icon name="star" size={11} color={c.tint} /> : null}
+            {/* Streak (ADR 0057), with an hourglass when it ends tonight. */}
+            {cv.streak && open ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                <Icon name="flame" size={11} color={c.tint} />
+                <Text variant="caption1" weight="800" style={{ color: c.tint }}>
+                  {cv.streak}
+                </Text>
+                {cv.streakEnding ? <Icon name="hourglass" size={10} color={c.secondaryLabel} /> : null}
+              </View>
+            ) : null}
+            {cv.mutedUntil ? <Icon name="bellSlash" size={11} color={c.tertiaryLabel} /> : null}
             {cv.disappearSeconds && open ? <Icon name="timer" size={11} color={c.tertiaryLabel} /> : null}
             <View style={{ flex: 1 }} />
             {(cv.kind === 'FRIEND' || cv.kind === 'CIRCLE' || group) && open ? (
@@ -482,7 +493,7 @@ function FolderHeader({ title, onBack }: { title: string; onBack: () => void }) 
   const insets = useSafeAreaInsets();
   return (
     <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.sm }}>
-      <HeaderButton icon="back" label="Back to chats" onPress={onBack} />
+      <HeaderButton icon="back" label="Back to Chats" onPress={onBack} />
       <Text variant="largeTitle" weight="800" style={{ marginHorizontal: space.sm }}>
         {title}
       </Text>

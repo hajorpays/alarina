@@ -48,10 +48,10 @@ export function NoResults({ query }: { query: string }) {
     <View style={{ alignItems: 'center', gap: 4, paddingVertical: space.xl }}>
       <Icon name="search" size={26} color="#8E8E93" />
       <Text variant="headline" weight="700" align="center">
-        No results for “{query.trim()}”
+        Let’s try that again
       </Text>
       <Text variant="footnote" color="secondaryLabel" align="center">
-        Check the spelling, or try a first name.
+        {`Check the spelling of “${query.trim()}”, or try a first name.`}
       </Text>
     </View>
   );

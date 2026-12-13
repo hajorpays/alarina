@@ -31,6 +31,9 @@ import {
   type WithdrawableConsent,
   DISAPPEAR_OPTIONS,
   MESSAGE_REACTIONS,
+  MUTE_OPTIONS,
+  STICKER_KEYS,
+  type MuteOption,
 } from '@alarina/shared';
 
 export class SendMessageDto {
@@ -92,6 +95,46 @@ export class ConversationPrefsDto {
   @IsOptional()
   @IsBoolean()
   favourite?: boolean;
+
+  @ApiPropertyOptional({ enum: [...Object.keys(MUTE_OPTIONS), 'OFF'], description: 'Mute notifications (ADR 0057).' })
+  @IsOptional()
+  @IsIn([...Object.keys(MUTE_OPTIONS), 'OFF'])
+  mute?: MuteOption;
+}
+
+/** ADR 0057: change a sent text within a few minutes. */
+export class EditMessageDto {
+  @ApiProperty({ maxLength: MAX_MESSAGE_LENGTH })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_MESSAGE_LENGTH + 200)
+  text!: string;
+}
+
+/** ADR 0057: save a message in the chat (it stays), or unsave it. */
+export class SaveMessageDto {
+  @ApiProperty()
+  @IsBoolean()
+  saved!: boolean;
+}
+
+/** Match and circle chats: your yes to photos and videos. */
+export class PhotosDto {
+  @ApiProperty()
+  @IsBoolean()
+  allow!: boolean;
+}
+
+/** ADR 0057: one of our own stickers. */
+export class StickerDto {
+  @ApiProperty({ enum: STICKER_KEYS })
+  @IsIn(STICKER_KEYS)
+  sticker!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  replyToId?: string;
 }
 
 export class MediaQueryDto {

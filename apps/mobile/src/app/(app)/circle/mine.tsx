@@ -27,6 +27,42 @@ const MIN_FRIENDS = 2;
  * Your circle (ADR 0031): approve join requests with a vouch, give a friend a 7-day pass to see
  * the others, offer a Spotlight (they must agree), or remove someone.
  */
+/** "More settings": the rules most coordinators never change, with what they're set to now. */
+function MoreToggle({ open, summary, onPress }: { open: boolean; summary: string; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      accessibilityLabel={`More settings. ${summary}`}
+      style={({ pressed }) => ({
+        marginHorizontal: space.lg,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.md,
+        padding: space.lg,
+        borderRadius: radius.card - 6,
+        borderCurve: 'continuous',
+        backgroundColor: pressed ? c.surfacePressed : c.surface,
+      })}
+    >
+      <Icon name="sliders" size={20} color={c.secondaryLabel} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="headline" weight="700">
+          More settings
+        </Text>
+        <Text variant="footnote" color="secondaryLabel" numberOfLines={2}>
+          {summary}
+        </Text>
+      </View>
+      <View style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}>
+        <Icon name="chevronDown" size={14} color={c.tertiaryLabel} />
+      </View>
+    </Pressable>
+  );
+}
+
 export default function MyCircle() {
   const c = useColors();
   // `new`: start another circle (ADR 0033), with its own name, members and settings.
@@ -42,6 +78,8 @@ export default function MyCircle() {
   const [requirements, setRequirements] = useState<EntryRequirement[]>([]);
   const [busy, setBusy] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  // The rarely-changed rules sit under "More settings", closed until wanted.
+  const [more, setMore] = useState(false);
 
   // Fill the form once per saved version of the circle (derived state, set during render).
   const [seeded, setSeeded] = useState<string>();
@@ -82,7 +120,7 @@ export default function MyCircle() {
     run('save', () =>
       data
         ? api<MyCircleView>(minePath(), { method: 'PUT', body: { name: name.trim() || null, bio: bio.trim() || null, membersBrowse, visibility, visitorPasses: visitors, requirements, state: data.circle.state ?? 'LAGOS' } })
-        : Promise.reject(new Error('No circle yet.')),
+        : Promise.reject(new Error('Start your circle first.')),
     data ? 'Saved.' : undefined);
 
   function approve(r: MyCircleView['requests'][number]) {
@@ -97,7 +135,7 @@ export default function MyCircle() {
     ]);
   }
 
-  if (data === undefined) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
+  if (data === undefined) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind={fresh ? 'form' : 'circle'} />;
 
   if (!data) {
     return (
@@ -115,7 +153,7 @@ export default function MyCircle() {
   const { members, requests } = data;
   const passes = members.filter((m) => m.pass).length;
   const shown = members.filter((m) => m.ready && m.shown).length;
-  const title = data.circle.name ?? 'My Singles Circle';
+  const title = data.circle.name ?? 'My Circle';
   return (
     <Screen onRefresh={refresh} refreshing={refreshing}>
       <Stack.Screen options={{ title }} />
@@ -173,7 +211,7 @@ export default function MyCircle() {
               disabled={busy === 'cover'}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={k ? `Cover: ${CIRCLE_COVERS[k]}` : 'Cover: colour only'}
+              accessibilityLabel={k ? `Cover: ${CIRCLE_COVERS[k]}` : 'Cover: plain colour'}
               style={({ pressed }) => ({ width: 78, height: 56, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden', borderWidth: on ? 3 : 0, borderColor: c.tint, transform: [{ scale: pressed ? 0.95 : 1 }] })}
             >
               {k ? <Image source={COVER_IMAGES[k]} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <CircleCover id={data.circle.id} ringScale={0.3} style={{ width: '100%', height: '100%' }} />}
@@ -190,9 +228,8 @@ export default function MyCircle() {
       <Heading title="Settings" muted />
       <View style={{ gap: space.md }}>
         <SettingsCard icon="pencil" title="Details">
-          <TextInput value={name} onChangeText={setName} maxLength={60} placeholder="Name (empty uses your name)" placeholderTextColor={c.placeholder} style={[typeRamp.body, inputStyle(c)]} />
+          <TextInput value={name} onChangeText={setName} maxLength={60} placeholder="Circle name (optional)" placeholderTextColor={c.placeholder} style={[typeRamp.body, inputStyle(c)]} />
           <TextInput value={bio} onChangeText={setBio} maxLength={280} multiline placeholder="About (optional)" placeholderTextColor={c.placeholder} style={[typeRamp.body, inputStyle(c), { minHeight: 80, paddingTop: 12, textAlignVertical: 'top' }]} />
-          <SwitchLine label="Members browse freely" hint={membersBrowse ? 'Members see everyone shown here.' : 'Members need a pass from you.'} value={membersBrowse} onChange={setMembersBrowse} />
         </SettingsCard>
 
         <SettingsCard icon="eye" title="Who can see it">
@@ -207,13 +244,34 @@ export default function MyCircle() {
           />
         </SettingsCard>
 
-        {visibility !== 'PRIVATE' ? (
+        <MoreToggle
+          open={more}
+          summary={[
+            membersBrowse ? 'Members see everyone' : 'Members need a pass',
+            visibility !== 'PRIVATE' ? `Visitors: ${VISITOR_MODE_LABELS[visitors].toLowerCase()}` : null,
+            requirements.length ? `${requirements.length} entry ${requirements.length === 1 ? 'rule' : 'rules'}` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          onPress={() => {
+            haptic.tap();
+            setMore((m) => !m);
+          }}
+        />
+
+        {more ? (
+          <SettingsCard icon="people" title="Members">
+            <SwitchLine label="Members can see everyone" hint={membersBrowse ? 'Members see everyone who chose to be shown here.' : 'Members need a pass from you to look around.'} value={membersBrowse} onChange={setMembersBrowse} />
+          </SettingsCard>
+        ) : null}
+
+        {more && visibility !== 'PRIVATE' ? (
           <SettingsCard icon="ticket" title="Visitor passes" hint="24 hours to look around. Visitors only see members who chose to be shown to them.">
             <OptionList<VisitorPassMode>
               value={visitors}
               onChange={setVisitors}
               options={[
-                { key: 'OFF', icon: 'block', label: VISITOR_MODE_LABELS.OFF, hint: 'No visitors.' },
+                { key: 'OFF', icon: 'block', label: VISITOR_MODE_LABELS.OFF, hint: 'Only members look around.' },
                 { key: 'AUTO', icon: 'bolt', label: VISITOR_MODE_LABELS.AUTO, hint: 'Anyone who meets your requirements, once a month. Up to 10 a day.' },
                 { key: 'ASK', icon: 'hand', label: VISITOR_MODE_LABELS.ASK, hint: 'You approve each visitor.' },
               ]}
@@ -221,14 +279,14 @@ export default function MyCircle() {
           </SettingsCard>
         ) : null}
 
-        <Requirements
+        {more ? <Requirements
           value={requirements}
           state={data.circle.state ? NIGERIAN_STATES[data.circle.state] : null}
           onToggle={(k, on) => {
             haptic.tap();
             toggleRequirement(k, on);
           }}
-        />
+        /> : null}
 
         <Pressable
           onPress={() => {
@@ -241,7 +299,7 @@ export default function MyCircle() {
         >
           <View style={{ height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint }}>
             <Text variant="headline" weight="800" style={{ color: '#FFFFFF' }}>
-              {busy === 'save' ? 'Saving…' : 'Save changes'}
+              {busy === 'save' ? 'Saving…' : 'Save Changes'}
             </Text>
           </View>
         </Pressable>
@@ -414,7 +472,7 @@ function CreateCircle({
   const ok = (fresh ? trimmed.length >= 2 : trimmed.length !== 1) && enough;
   return (
     <Screen onRefresh={onRefresh} refreshing={refreshing}>
-      <Stack.Screen options={{ title: fresh ? 'New circle' : 'Your Singles Circle' }} />
+      <Stack.Screen options={{ title: fresh ? 'New Circle' : 'Your Circle' }} />
 
       {/* Live preview: what people will see. */}
       <Animated.View entering={reduce ? undefined : FadeInDown.duration(420)} style={{ marginHorizontal: space.lg, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 4 }}>
@@ -428,10 +486,10 @@ function CreateCircle({
         </View>
         <View style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: space.lg, gap: 2 }}>
           <Text weight="800" numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 26, lineHeight: 31, fontFamily: rounded, opacity: trimmed ? 1 : 0.6 }}>
-            {trimmed || (fresh ? 'Name your circle' : 'My Singles Circle')}
+            {trimmed || (fresh ? 'Name your circle' : 'My Circle')}
           </Text>
           <Text variant="footnote" weight="600" numberOfLines={1} style={{ color: 'rgba(255,255,255,0.85)' }}>
-            {bio.trim() || (fresh ? 'Its own members and settings' : 'Single friends you’d vouch for')}
+            {bio.trim() || (fresh ? 'Its own members and settings' : 'Single friends you know personally')}
           </Text>
         </View>
       </Animated.View>
@@ -600,7 +658,7 @@ function MembersEntry({ members, onOpen, onAdd }: { members: OwnerMemberView[]; 
         )}
         <View style={{ flex: 1 }}>
           <Text variant="headline" weight="800">
-            {members.length ? `${members.length} ${members.length === 1 ? 'member' : 'members'}` : 'No members yet'}
+            {members.length ? `${members.length} ${members.length === 1 ? 'member' : 'members'}` : 'Ready for its first member'}
           </Text>
           <Text variant="footnote" color="secondaryLabel" numberOfLines={1}>
             {[onPass ? `${onPass} on a pass` : null, unfinished ? `${unfinished} unfinished` : null].filter(Boolean).join(' · ') || (members.length ? 'See everyone' : 'Add a single friend')}

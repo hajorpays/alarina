@@ -1,7 +1,11 @@
 # Deployment
 
-Target (ADR 0008): AWS — containerised API and web, RDS PostgreSQL, ElastiCache Redis, private S3.
-Region `af-south-1` or `eu-west-1`, **subject to legal sign-off on cross-border transfer**.
+Target: **Railway** (product owner, 2026-12-09; ADR 0059): API and web as Railway
+services from the Dockerfiles, Railway PostgreSQL and Redis on the same project's private network.
+Region EU West (Amsterdam), **subject to legal sign-off on cross-border transfer** (ADR 0059).
+The API image includes `ffmpeg` for the photo check's video frames (ADR 0058).
+
+**Step-by-step Railway setup (staging): [`docs/railway.md`](railway.md).**
 
 ## Environments
 
@@ -14,9 +18,9 @@ Region `af-south-1` or `eu-west-1`, **subject to legal sign-off on cross-border 
 
 ## Release steps
 
-1. Build images: `docker build -f apps/api/Dockerfile -t alarina-api .` and `docker build -f apps/web/Dockerfile --build-arg ... -t alarina-web .` (set `API_ORIGIN` for the web build).
+1. Build images: `docker build -f apps/api/Dockerfile -t alarina-api .`, `docker build -f apps/web/Dockerfile --build-arg ... -t alarina-web .` and `docker build -f apps/admin/Dockerfile --build-arg API_ORIGIN=... --build-arg NEXT_PUBLIC_ENV_LABEL=Staging -t alarina-admin .` (set `API_ORIGIN` for the web and admin builds).
 2. Run migrations as a one-off task with the **migrator** role: `npx prisma migrate deploy` (review SQL first; migrations are forward-only in production). The API itself connects as `alarina_app`, which can read and write rows but can't change tables or touch audit logs (`infra/postgres/roles.sql`, ADR 0050).
-3. Deploy API, then web. Health: `GET /api/v1/health` (liveness), `GET /api/v1/health/ready` (readiness).
+3. Deploy API, then web and admin. Health: `GET /api/v1/health` (liveness), `GET /api/v1/health/ready` (readiness).
 4. Set `TRUST_PROXY=true` behind the load balancer; terminate TLS at the LB with HSTS.
 5. **Background jobs during a rolling deploy:** old and new instances share the queues. A new job _name_ on an existing queue will be picked up and failed by old workers, so put new job types on a new queue (as the `outbox` sweep does, ADR 0019), or ship worker support one release before producers use it.
 
@@ -28,9 +32,38 @@ Region `af-south-1` or `eu-west-1`, **subject to legal sign-off on cross-border 
   - enable **sticky sessions** for `/api/v1/socket`, which the long-polling fallback needs.
 - If the web tier's proxy does not forward WebSocket upgrades, set `NEXT_PUBLIC_REALTIME_ORIGIN` to the API's public origin at web build time. That origin must be in the API's `WEB_ORIGINS`.
 
+## Encryption in transit and at rest (2026-12-08)
+
+Every hop that carries personal data is encrypted, and every place it is stored is encrypted.
+The API **refuses to start** in staging or production if its database or Redis connection isn't.
+
+**In transit**
+
+| Hop | How | Enforced by |
+| --- | --- | --- |
+| Phone app → API | HTTPS only (Railway terminates TLS on its public domain), HSTS | Release builds refuse a non-https `EXPO_PUBLIC_API_URL` or `EXPO_PUBLIC_WEB_URL` |
+| Browser → web and API | HTTPS only, HSTS, secure `HttpOnly` cookies | Railway public domains are HTTPS |
+| Realtime | `wss://` on the same domain | Socket URL is built from the https API origin |
+| API → PostgreSQL | Railway's private network: `postgres.railway.internal`, a WireGuard mesh, encrypted by the network. Optional extra: set the Postgres service's `SSL_REQUIRE=true` and add `?sslmode=verify-ca` (its certificate names localhost, so `verify-full` fails on the private address). | Config check: TLS or `*.railway.internal`; a public proxy address without TLS is refused |
+| API → Redis | Railway's private network: `redis.railway.internal` (Railway's Redis has no TLS; never expose it publicly) | Config check: `rediss://` or `*.railway.internal` |
+| API → email (Brevo) | SMTP with STARTTLS required (`requireTLS`) | `brevo-smtp.provider.spec` |
+| API → Dojah, Expo push, Google, Apple | HTTPS endpoints only, fixed in code | code review |
+
+**At rest**
+
+| Where | How |
+| --- | --- |
+| Sensitive fields | AES-256-GCM in the application before they reach the database: email, phone, date of birth, gender, faith, genotype, photos, chat messages and media, notes (recommendations, introductions, referrals, likes, join requests), reports, appeals, privacy requests, help messages, staff authenticator secrets. Rotatable keys (`rotate-field-keys`). This holds whatever the host does with its disks. |
+| Lookups | Email and phone are found by HMAC-SHA-256, never stored in plain text. Sign-in codes and session tokens are stored only as hashes. |
+| The database volume and backups | **Confirm with Railway** whether volumes and backups are encrypted at rest, and get it in writing for the data-processing agreement (NDPA). The field encryption above protects the sensitive data either way. |
+| Redis | Jobs carry ids only, never personal data. |
+| Secrets | Railway service variables (sealed where offered); never in images, the repo or logs. |
+| Logs | Railway's log view; logs hold no message text, tokens, codes or contact details (`log-path`, pino redaction). |
+| The phone | Session token and preferences in the iOS Keychain / Android Keystore, this device only; photos in memory only; chat media in a private cache that's emptied when a chat closes, at launch and on sign-out; Android backups off. |
+
 ## Secrets
 
-`LOOKUP_HMAC_SECRET`, `OTP_HMAC_SECRET`, `FIELD_ENCRYPTION_KEY` — 32 random bytes each, stored in a secrets manager (AWS Secrets Manager/SSM), never in images or the repo. Rotating `LOOKUP_HMAC_SECRET` requires a re-hash migration — plan before rotating.
+`LOOKUP_HMAC_SECRET`, `OTP_HMAC_SECRET`, `FIELD_ENCRYPTION_KEY` — 32 random bytes each, stored as sealed Railway variables, never in images or the repo. Rotating `LOOKUP_HMAC_SECRET` requires a re-hash migration — plan before rotating.
 
 **Rotating the field encryption key (ADR 0050).**
 1. Generate 32 random bytes. Add the new key to `FIELD_ENCRYPTION_KEYS` as `id:base64` (for example `k2:...`), then set `FIELD_ENCRYPTION_KEY_ID=k2` and deploy. New values are written with `k2`, and old ones still read.
@@ -41,10 +74,10 @@ Do this after any suspected key exposure, and on a schedule (proposed: yearly).
 
 ## Backup & recovery
 
-- RDS automated backups with point-in-time recovery (≥ 7 days; proposed 14), encrypted at rest.
-- Quarterly restore drill into an isolated account; document RTO/RPO results.
+- Railway Postgres point-in-time recovery (Pro plan). Confirm the window and encryption at rest with Railway (ADR 0059).
+- Quarterly restore drill into a separate Railway project; document RTO/RPO results.
 - Backups inherit the retention rules in `docs/compliance/data-inventory.md`.
-- Deletions are honoured after a restore by replaying the **deletion ledger**: the `account.deleted` log lines, which live in CloudWatch, outside the database. Run `node dist/cli/replay-deletions.js` (`docs/operations/restore.md`). Keep log retention at least as long as backup retention plus 30 days.
+- Deletions are honoured after a restore by replaying the **deletion ledger**: the `account.deleted` log lines, which live in the logs, outside the database. If Railway keeps logs for less than the backup window plus 30 days, ship them to a log service that keeps them long enough. Run `node dist/cli/replay-deletions.js` (`docs/operations/restore.md`). Keep log retention at least as long as backup retention plus 30 days.
 
 ## Monitoring (ADR 0018)
 
@@ -66,11 +99,28 @@ Android App Links), once the production domain is known:
    app for bundle/package `ng.alarina.app`.
 3. Ship a development or store build (Expo Go cannot claim a domain).
 
+## The admin dashboard (apps/admin, ADR 0063)
+
+A separate Next.js app for staff only, on its own domain (for example `admin.<domain>`), never
+linked from the public site. It proxies `/api/*` to the API like the website, so the session
+cookie stays first-party.
+
+- Add its origin to the API's `WEB_ORIGINS`, or every sign-in and action is refused as cross-site.
+- Staff sign in with an email code, then an authenticator code each session (`STAFF_2FA_REQUIRED`,
+  ADR 0050). Members who sign in see "Staff only".
+- Set `NEXT_PUBLIC_ENV_LABEL` (Staging, Production) at build time so the top bar always shows
+  which environment staff are in. Leave it empty to hide the label.
+- Pages are `noindex`, `no-store`, framed by nobody, with a per-request nonce CSP.
+- Consider restricting the admin domain further (Cloudflare Access or an IP allow-list) once
+  staff locations are known.
+
 ## The member app on the web (Expo web build)
 
 The phone app in `apps/mobile` also builds for the browser, with the same screens, so it can go
 live on the web before the store releases. The Next.js app in `apps/web` stays for the landing
-page, legal pages, guest matchmaker links and staff tools.
+page, legal pages, guest matchmaker links and staff tools; it has no member pages. Set
+`NEXT_PUBLIC_MEMBER_APP_URL` on the web build to this app's origin: the landing page's sign-in
+buttons go there, and the site's `/home` sends members there after sign-in (staff go to their tools).
 
 Build: `pnpm --filter @alarina/mobile build:web` with `EXPO_PUBLIC_API_URL` (and
 `EXPO_PUBLIC_WEB_URL`) set. This produces a static single-page app in `apps/mobile/dist`. Host it

@@ -39,6 +39,9 @@ export class OtpService {
     if (contact.kind === 'PHONE' && !this.config.sms.enabled) throw SMS_UNAVAILABLE();
     const contactHash = this.crypto.lookupHash(contact.value);
     const { ttlSeconds, resendSeconds, maxPerHour, maxPerDay } = this.config.otp;
+    // App Store review (APP_REVIEW_EMAIL): a fixed code for that one address, nothing emailed.
+    const r = this.config.otp.review;
+    const review = r && contact.kind === 'EMAIL' && purpose !== 'GUEST_ACTION' && contact.value.toLowerCase() === r.email ? r : null;
 
     const issued = await this.prisma.$transaction(async (tx) => {
       await this.lock(tx, contactHash);
@@ -70,7 +73,7 @@ export class OtpService {
         data: { invalidatedAt: new Date() },
       });
 
-      const code = this.crypto.generateOtp();
+      const code = review ? review.code : this.crypto.generateOtp();
       const challenge = await tx.otpChallenge.create({
         data: {
           contactHash,
@@ -96,6 +99,10 @@ export class OtpService {
       );
     }
 
+    if (review) {
+      this.logger.warn({ purpose }, 'App Review sign-in code issued');
+      return;
+    }
     try {
       const minutes = Math.round(ttlSeconds / 60);
       // Discreet wording: no mention of dating, matches or relationships (CLAUDE.md §6.12).

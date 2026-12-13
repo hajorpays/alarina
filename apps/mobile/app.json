@@ -2,7 +2,7 @@
   "expo": {
     "name": "Alarina",
     "slug": "alarina",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "alarina",
@@ -21,7 +21,20 @@
           "group.ng.alarina.app"
         ]
       },
-      "appleTeamId": "32U46Y68GQ"
+      "appleTeamId": "32U46Y68GQ",
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyTrackingDomains": [],
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1",
+              "1C8F.1"
+            ]
+          }
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {

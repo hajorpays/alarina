@@ -231,7 +231,7 @@ function AskBar({ circleId, owner, askedAt, onAsked }: { circleId: string; owner
   return (
     <View style={{ gap: 6 }}>
       <ActionBar
-        left={askedAt ? <Lead icon="clock" tint={c.orange} title={`Asked ${owner} for a pass`} sub={`Sent ${untilDate(askedAt)}`} /> : <Lead icon="ticket" tint={c.indigo} title="No pass yet" sub={`A 7-day pass to meet ${owner}'s friends`} />}
+        left={askedAt ? <Lead icon="clock" tint={c.orange} title={`Asked ${owner} for a pass`} sub={`Sent ${untilDate(askedAt)}`} /> : <Lead icon="ticket" tint={c.indigo} title="Get a pass" sub={`A 7-day pass to meet ${owner}'s friends`} />}
         action={askedAt ? undefined : <Pill label={busy ? 'Asking…' : `Ask ${owner}`} icon="ticket" disabled={busy} onPress={() => void ask()} />}
       />
       {error ? (

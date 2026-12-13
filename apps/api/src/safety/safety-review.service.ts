@@ -64,6 +64,22 @@ export class SafetyReviewService {
     );
   }
 
+  /**
+   * Automatic flags (ADR 0058): people whose photos our check keeps flagging. Pseudonymous like the
+   * report queue, counts only, never the photos. Viewing is audited.
+   */
+  async flags(reviewerId: string, requestId?: string): Promise<{ id: string; subjectRef: string; kind: string; count: number; createdAt: string }[]> {
+    const rows = await this.prisma.safetyFlag.findMany({ where: { resolvedAt: null }, orderBy: { createdAt: 'asc' }, take: 100 });
+    await this.log(this.prisma, reviewerId, 'safety.flags_viewed', 'safety_flag', undefined, { count: rows.length }, requestId);
+    return rows.map((f) => ({ id: f.id, subjectRef: this.subjectRef(f.subjectUserId), kind: f.kind, count: f.count, createdAt: f.createdAt.toISOString() }));
+  }
+
+  async resolveFlag(reviewerId: string, id: string, requestId?: string): Promise<void> {
+    const { count } = await this.prisma.safetyFlag.updateMany({ where: { id, resolvedAt: null }, data: { resolvedAt: new Date() } });
+    if (!count) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', "We couldn't find that.");
+    await this.log(this.prisma, reviewerId, 'safety.flag_resolved', 'safety_flag', id, undefined, requestId);
+  }
+
   async queue(
     reviewerId: string,
     status: 'OPEN' | 'RESOLVED' = 'OPEN',
@@ -290,23 +306,104 @@ export class SafetyReviewService {
     return view.view;
   }
 
-  private async apply(tx: Db, userId: string, action: SafetyAction, now: Date) {
-    if (action === 'NO_ACTION') return;
+  /** Returns the number of sessions ended (suspension only). */
+  private async apply(tx: Db, userId: string, action: SafetyAction, now: Date): Promise<number> {
+    if (action === 'NO_ACTION') return 0;
     if (action === 'MATCHING_RESTRICTED') {
       await tx.user.update({ where: { id: userId }, data: { matchingRestrictedAt: now } });
       // No new introductions; pending ones close. Existing conversations stay (they consented).
       await this.matching.closeOpenFor(tx, userId, undefined, ['QUEUED', 'AWAITING_RESPONSES']);
-      return;
+      return 0;
     }
     // SUSPENDED: signed out everywhere, nothing pending, and conversations become unavailable.
     await tx.user.update({ where: { id: userId }, data: { status: 'SUSPENDED' } });
-    await tx.session.updateMany({
+    const { count } = await tx.session.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: now, revokedReason: 'suspended' },
     });
     await this.matching.closeOpenFor(tx, userId);
     await this.conversations.closeForUser(tx, userId, 'SAFETY_ACTION');
     await this.matching.revokeReferralsAbout(tx, userId);
+    return count;
+  }
+
+  /**
+   * Suspend an account directly from the admin dashboard (ADR 0062), without a report. The same
+   * effect as a case decision: signed out everywhere, introductions closed, conversations made
+   * unavailable. Recorded as a safety incident (so it can be appealed) and audited. The caller
+   * checks who may act on whom.
+   */
+  async suspendAccount(
+    actorId: string,
+    userId: string,
+    reasonCode: SafetyReasonCode,
+    note: string | undefined,
+    requestId?: string,
+  ): Promise<number> {
+    const revoked = await this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `safety-user:${userId}`);
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { status: true } });
+      if (!user || user.status === 'DELETED' || user.status === 'PENDING_DELETION') throw notFound();
+      if (user.status === 'SUSPENDED') {
+        throw new AppError(HttpStatus.CONFLICT, 'ALREADY_SUSPENDED', 'This account is already suspended.');
+      }
+      const incident = await tx.safetyIncident.create({
+        data: {
+          subjectUserId: userId,
+          action: 'SUSPENDED',
+          reasonCode,
+          noteEncrypted: note?.trim() ? this.crypto.encrypt(note.trim()) : null,
+          reviewerId: actorId,
+        },
+      });
+      const count = await this.apply(tx, userId, 'SUSPENDED', new Date());
+      await this.log(
+        tx,
+        actorId,
+        'admin.member_suspended',
+        'user',
+        userId,
+        { reasonCode, incidentId: incident.id, sessionsRevoked: count },
+        requestId,
+      );
+      return count;
+    });
+    this.realtime.disconnectUser(userId);
+    await this.realtime.userConversationsChanged(userId);
+    return revoked;
+  }
+
+  /**
+   * Lift a suspension from the admin dashboard (ADR 0062). A removal from matching is a separate
+   * decision and stays. Closed introductions and conversations stay closed, as with reinstatement.
+   */
+  async restoreAccount(
+    actorId: string,
+    userId: string,
+    reasonCode: SafetyReasonCode,
+    requestId?: string,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await lockKey(tx, `safety-user:${userId}`);
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { status: true } });
+      if (!user || user.status === 'DELETED' || user.status === 'PENDING_DELETION') throw notFound();
+      if (user.status !== 'SUSPENDED') {
+        throw new AppError(HttpStatus.CONFLICT, 'NOT_SUSPENDED', 'This account is not suspended.');
+      }
+      await tx.user.update({ where: { id: userId }, data: { status: 'ACTIVE' } });
+      const incident = await tx.safetyIncident.create({
+        data: { subjectUserId: userId, action: 'REINSTATED', reasonCode, reviewerId: actorId },
+      });
+      await this.log(
+        tx,
+        actorId,
+        'admin.member_restored',
+        'user',
+        userId,
+        { reasonCode, incidentId: incident.id },
+        requestId,
+      );
+    });
   }
 
   /** Lift a restriction or suspension. Closed introductions and conversations stay closed. */

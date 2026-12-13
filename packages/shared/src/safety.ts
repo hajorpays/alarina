@@ -6,7 +6,31 @@ export const MAX_MESSAGE_LENGTH = 2000;
 
 // ─── Rich chats (ADR 0052) ───────────────────────────────────────────────────
 
-export type MessageKind = 'TEXT' | 'PHOTO' | 'VIDEO' | 'VOICE' | 'SCREENSHOT' | 'TIMER';
+export type MessageKind = 'TEXT' | 'PHOTO' | 'VIDEO' | 'VOICE' | 'SCREENSHOT' | 'TIMER' | 'STICKER';
+
+// ─── Snap-style chat (ADR 0057) ──────────────────────────────────────────────
+
+/** A sent text can be edited for this long; it then shows "Edited". */
+export const EDIT_MESSAGE_MINUTES = 5;
+/** After a view-once photo or video closes, it can be replayed once within this window. */
+export const REPLAY_WINDOW_SECONDS = 300;
+/** A streak shows once two people have both written on this many days in a row. */
+export const STREAK_SHOWS_AT = 3;
+/** Muting a chat: for 8 hours, a week, or until you unmute. */
+export const MUTE_OPTIONS = { HOURS_8: '8 hours', WEEK: '1 week', ALWAYS: 'Until I turn it back on' } as const;
+export type MuteOption = keyof typeof MUTE_OPTIONS | 'OFF';
+
+/**
+ * Our own stickers: big, simple emoji, sent as their key (so a sticker can't carry anything else).
+ * Never photos of people.
+ */
+export const STICKERS = {
+  heart: '❤️', smitten: '🥰', laugh: '😂', blush: '😊', wink: '😉', cool: '😎', hug: '🤗', think: '🤔',
+  wow: '😮', shy: '🙈', pray: '🙏', clap: '👏', thumbs: '👍', wave: '👋', party: '🎉', sparkles: '✨',
+  rose: '🌹', sun: '☀️', coffee: '☕', food: '🍲', music: '🎶', fire: '🔥', hundred: '💯', moon: '🌙',
+} as const;
+export type StickerKey = keyof typeof STICKERS;
+export const STICKER_KEYS = Object.keys(STICKERS) as StickerKey[];
 
 /** The reactions on offer: a short fixed set, so a reaction can't carry a message of its own. */
 export const MESSAGE_REACTIONS = ['❤️', '😂', '😮', '😢', '🙏', '👍'] as const;
@@ -15,10 +39,15 @@ export type MessageReactionEmoji = (typeof MESSAGE_REACTIONS)[number];
 /** "Delete for everyone" works on your own messages for this long after sending (as WhatsApp). */
 export const DELETE_FOR_EVERYONE_HOURS = 48;
 
-/** Disappearing-message timers, in seconds (0 = off). */
-export const DISAPPEAR_OPTIONS = [0, 86_400, 604_800] as const;
+/**
+ * Disappearing-message settings, in seconds (0 = off). -1 = after viewing (ADR 0057): a message is
+ * deleted once everyone has seen it and left the chat, unless someone saved it. New chats start
+ * on -1, like Snapchat.
+ */
+export const DISAPPEAR_AFTER_VIEWING = -1;
+export const DISAPPEAR_OPTIONS = [-1, 0, 86_400, 604_800] as const;
 export type DisappearSeconds = (typeof DISAPPEAR_OPTIONS)[number];
-export const DISAPPEAR_LABELS: Record<DisappearSeconds, string> = { 0: 'Off', 86_400: '24 hours', 604_800: '7 days' };
+export const DISAPPEAR_LABELS: Record<DisappearSeconds, string> = { [-1]: 'After viewing', 0: 'Off', 86_400: '24 hours', 604_800: '7 days' };
 
 /** Upload limits per kind. Photos are JPEG; videos and voice notes are MP4/M4A. */
 export const MEDIA_LIMITS = {
@@ -44,7 +73,12 @@ export interface MessageMediaView {
   height: number | null;
   durationMs: number | null;
   viewOnce: boolean;
-  state: 'READY' | 'SENT' | 'OPENED' | 'GONE';
+  /** REPLAY: you've looked, and can look once more for a few minutes (ADR 0057). */
+  state: 'READY' | 'SENT' | 'OPENED' | 'REPLAY' | 'GONE';
+  /** Sender only: someone replayed it. */
+  replayed?: boolean;
+  /** Recipient only: our photo check thought it may be sexual, so it's blurred until you choose to look (ADR 0058). */
+  sensitive?: boolean;
 }
 
 export interface ReactionView {
@@ -66,10 +100,11 @@ export interface ReplyPreview {
   deleted: boolean;
 }
 
-/** Your own per-chat settings: archive and favourites (ADR 0052). */
+/** Your own per-chat settings: archive and favourites (ADR 0052), mute (ADR 0057). */
 export interface ConversationPrefs {
   archived?: boolean;
   favourite?: boolean;
+  mute?: MuteOption;
 }
 
 /** A starred message, with the chat it's in. */
@@ -116,8 +151,14 @@ export interface ConversationSummary {
   /** Yours only (ADR 0052). */
   archived: boolean;
   favourite: boolean;
-  /** Disappearing messages for this chat, in seconds; 0 when off. */
+  /** Disappearing messages for this chat, in seconds; 0 when off; -1 after viewing. */
   disappearSeconds: number;
+  /** Yours only: notifications off until then (null = on). */
+  mutedUntil: string | null;
+  /** Days in a row you've both written (shown from STREAK_SHOWS_AT); 0 when none. */
+  streak: number;
+  /** The streak ends tonight unless you both write today. */
+  streakEnding: boolean;
 }
 
 /** A check-in group chat (ADR 0043). Nobody is ever told that someone said "Not now". */
@@ -167,6 +208,14 @@ export interface MessageView {
   expiresAt: string | null;
   /** Your own, recent enough to delete for everyone. */
   canDeleteForEveryone: boolean;
+  /** Changed after sending (ADR 0057). */
+  edited?: boolean;
+  /** Your own text, still within EDIT_MESSAGE_MINUTES. */
+  canEdit?: boolean;
+  /** Saved in the chat: it stays, whatever the disappearing setting, until someone unsaves it. */
+  saved?: boolean;
+  /** Can be saved in the chat (not a view-once item or a notice). */
+  canSave?: boolean;
 }
 
 export interface ConversationView extends ConversationSummary {
@@ -175,6 +224,11 @@ export interface ConversationView extends ConversationSummary {
   /** A dating chat needs a verified ID before you can send (ADR 0046). */
   needsVerification: boolean;
   canSend: boolean;
+  /**
+   * Match and circle chats: photos and videos unlock once both people agree (keeps unsolicited
+   * photos out). Friend chats don't need it (`required` false).
+   */
+  photos: { required: boolean; mine: boolean; theirs: boolean };
   messages: MessageView[];
   /** Pass as `before` to load older messages; null when there are none. */
   olderCursor: string | null;
@@ -185,6 +239,8 @@ export interface ConversationView extends ConversationSummary {
 export const REPORT_CATEGORIES = {
   HARASSMENT: 'Harassment or threats',
   INAPPROPRIATE_CONTENT: 'Sexual or inappropriate messages',
+  /** Here for sex or paid dating, not a relationship (kept apart so it can be counted). */
+  HOOKUP_OR_PAID: 'Looking for sex or paid dating',
   SCAM_OR_FRAUD: 'Asking for money, or a scam',
   FAKE_PROFILE: 'Not who they say they are',
   UNDERAGE: 'May be under 18',

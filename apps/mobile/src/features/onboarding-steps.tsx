@@ -279,7 +279,7 @@ export function AboutStep({ view, onSaved, editing }: StepProps) {
 const INTENTION_CARDS: { value: RelationshipIntention; short: string; photo: PhotoName }[] = [
   { value: 'MARRIAGE_ORIENTED', short: 'Marriage-minded', photo: 'coupleSeated' },
   { value: 'SERIOUS_RELATIONSHIP', short: 'Something serious', photo: 'coupleTeal' },
-  { value: 'OPEN_TO_EXPLORING', short: 'Open to exploring', photo: 'coupleRedDress' },
+  { value: 'OPEN_TO_EXPLORING', short: 'Seeing where it goes', photo: 'coupleRedDress' },
 ];
 
 export function IntentionStep({ view, onSaved, editing }: StepProps) {
@@ -682,7 +682,7 @@ export function PreviewSections({ preview }: { preview: DisclosurePreview }) {
         ] as const
       ).map(([title, items]) => (
         <Section key={title} header={title}>
-          {items.length === 0 ? <Row title="Nothing yet" disabled /> : items.map((i, n) => <Row key={`${i.label}-${n}`} title={i.label} value={i.value} />)}
+          {items.length === 0 ? <Row title="Add when you’re ready" disabled /> : items.map((i, n) => <Row key={`${i.label}-${n}`} title={i.label} value={i.value} />)}
         </Section>
       ))}
     </>

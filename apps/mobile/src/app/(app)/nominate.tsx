@@ -248,7 +248,7 @@ function LinkReady({ name, share }: { name: string; share: ShareDetails }) {
               More ways to share
             </Text>
           </Pressable>
-          <Button kind="plain" title={shared ? 'Done' : 'I’ll send it later'} onPress={() => router.back()} />
+          <Button kind="plain" title={shared ? 'Done' : 'I’ll Send It Later'} onPress={() => router.back()} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
           <Icon name="lock" size={10} color={c.tertiaryLabel} />

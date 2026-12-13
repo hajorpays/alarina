@@ -10,7 +10,7 @@ Policy: ADR 0018. Code: `apps/api/src/observability/`.
 | `GET /api/v1/health/ready`   | Readiness: database + Redis | none; returns status per dependency only             |
 | `GET /api/v1/health/metrics` | Prometheus scrape           | `Authorization: Bearer $METRICS_TOKEN`; 404 if unset |
 
-Expose `/health/metrics` on the private network only. Block it at the public load balancer. Generate the token with `openssl rand -hex 32`, store it in Secrets Manager, and set it on both the API and the scraper.
+Expose `/health/metrics` on the private network only. Block it at the public load balancer. Generate the token with `openssl rand -hex 32`, store it as a sealed Railway variable, and set it on both the API and the scraper.
 
 ## Metrics
 
@@ -100,7 +100,8 @@ groups:
 Also:
 
 - **Readiness:** the load balancer should take out any instance whose `/health/ready` fails for 3 checks in a row.
-- **RDS** (CloudWatch alarms): CPU above 80%, free storage below 20%, connections above 80% of the maximum, replica lag, and any backup failure.
+- **Postgres on Railway** (service metrics and alerts): CPU above 80%, volume above 80% full, connections above 80% of the maximum, and any backup failure.
+- **API memory:** the photo check's model adds roughly a few hundred MB; alert above 80% of the service's limit.
 - **Certificates:** expiry within 21 days.
 
 `page` alerts go to the on-call phone. `ticket` alerts go to the ops channel. See `incident-response.md`.

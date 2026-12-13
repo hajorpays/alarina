@@ -81,8 +81,8 @@ function ToastCard({ t }: { t: ToastItem }) {
       >
         <Pressable onPress={() => toast.dismiss(t.id)} accessibilityRole="alert" accessibilityLiveRegion="assertive" accessibilityLabel={`${tone.label}. ${t.message}`} accessibilityHint="Tap to dismiss">
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingLeft: 12, paddingRight: 14 }}>
-            <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' }}>
-              <Icon name={tone.icon} size={14} color={tone.colors} />
+            <View style={{ width: 26, alignItems: 'center' }}>
+              <Icon name={tone.icon} size={22} color="#FFFFFF" />
             </View>
             <View style={{ flex: 1, gap: 1 }}>
               <Text variant="subheadline" weight="800" style={{ color: '#FFFFFF' }}>

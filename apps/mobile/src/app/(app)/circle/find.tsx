@@ -50,7 +50,7 @@ export default function FindCircle() {
             Find a circle
           </Text>
           <Text variant="subheadline" color="secondaryLabel">
-            Recommenders who welcome new friends. Each one decides who joins.
+            Circles run by people who welcome new friends. Each coordinator decides who joins.
           </Text>
         </View>
 
@@ -59,7 +59,7 @@ export default function FindCircle() {
           <TextInput
             value={q}
             onChangeText={setQ}
-            placeholder="Circle, recommender or interest"
+            placeholder="Circle, coordinator or interest"
             placeholderTextColor={c.placeholder}
             returnKeyType="search"
             autoCorrect={false}

@@ -142,7 +142,8 @@ export class AnalyticsService {
     const ages: Record<string, number> = {};
     const states: Record<string, number> = {};
     const intents: Record<string, number> = {};
-    for (const { profile } of eligible.values()) {
+    for (const { profile, reviewDemo } of eligible.values()) {
+      if (reviewDemo) continue; // the App Store review world isn't real activity
       const band = ageBand(profile.age);
       ages[band] = (ages[band] ?? 0) + 1;
       states[profile.state] = (states[profile.state] ?? 0) + 1;

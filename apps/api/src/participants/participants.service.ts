@@ -71,6 +71,8 @@ interface TrustFacts {
   phoneVerified: boolean;
   acceptedRecommendations: number;
   relationshipStatus: RelationshipStatus | null;
+  /** In at least one circle (a coordinator who knows you let you in). */
+  inCircle: boolean;
 }
 
 const recommenderOnlyMessage =
@@ -138,20 +140,30 @@ export class ParticipantsService {
   }
 
   private async trustFacts(userId: string, now: Date): Promise<TrustFacts> {
-    const [verification, user, acceptedRecommendations] = await Promise.all([
+    const [verification, user, acceptedRecommendations, circles] = await Promise.all([
       this.verification.summary(this.prisma, userId, now),
       this.prisma.user.findUniqueOrThrow({
         where: { id: userId },
         select: { phoneVerifiedAt: true, relationshipStatus: true },
       }),
       this.prisma.recommendation.count({ where: { participantId: userId, status: 'ACCEPTED' } }),
+      this.prisma.circleMember.count({ where: { userId, status: 'ACTIVE' } }),
     ]);
     return {
       verification,
       phoneVerified: user.phoneVerifiedAt !== null,
       acceptedRecommendations,
       relationshipStatus: user.relationshipStatus,
+      inCircle: circles > 0,
     };
+  }
+
+  /**
+   * "Be open" is earned: someone who knows you has vouched, by letting you into their circle or
+   * recommending you (OPEN_NEEDS_VOUCH). Strangers can't meet strangers here.
+   */
+  private vouched(trust: Pick<TrustFacts, 'acceptedRecommendations' | 'inCircle'>): boolean {
+    return !this.config.participation.openNeedsVouch || trust.inCircle || trust.acceptedRecommendations > 0;
   }
 
   private dec(value: string | null | undefined): string | null {
@@ -279,6 +291,8 @@ export class ParticipantsService {
       relationshipStatus: trust.relationshipStatus,
       recommenderOnly: trust.relationshipStatus !== null && trust.relationshipStatus !== 'SINGLE',
       matchingDetailsEnabled: this.pairings.length > 0,
+      standardsAgreed: !!p?.standardsAgreedAt,
+      canBeOpen: this.vouched(trust),
       allowedPairings: this.pairings,
       activatedAt: p?.activatedAt?.toISOString() ?? null,
     };
@@ -360,6 +374,19 @@ export class ParticipantsService {
       throw new AppError(HttpStatus.CONFLICT, 'RELATIONSHIP_STATUS_NEEDED', 'Tell us your relationship status first.');
     }
     if (relationshipStatus !== 'SINGLE') throw new AppError(HttpStatus.FORBIDDEN, 'RECOMMENDER_ONLY', recommenderOnlyMessage);
+  }
+
+  /**
+   * The community standards, agreed once in setup: here for something real; no hookups or sexual
+   * requests; no paid or "sugar" dating, no asking for money; respect. Recorded with the time, so a
+   * warning or a removal can point to what was agreed. Audited.
+   */
+  async agreeStandards(userId: string, requestId?: string): Promise<ParticipantView> {
+    const updated = await this.prisma.participantProfile.updateMany({ where: { userId, standardsAgreedAt: null }, data: { standardsAgreedAt: new Date() } });
+    if (updated.count) {
+      await this.audit.record({ actorType: 'USER', actorUserId: userId, action: 'participant.standards_agreed', targetType: 'user', targetId: userId, requestId });
+    }
+    return this.view(userId);
   }
 
   async start(userId: string, requestId?: string, relationshipStatus?: RelationshipStatus): Promise<ParticipantView> {
@@ -860,6 +887,9 @@ export class ParticipantsService {
               'PARTICIPATION_NOT_ACTIVE',
               'Activate your matchmaking profile first.',
             );
+          }
+          if (!this.vouched(await this.trustFacts(userId, now))) {
+            throw new AppError(HttpStatus.CONFLICT, 'OPEN_NEEDS_VOUCH', 'Be open unlocks once you’re in a circle or a friend has recommended you.');
           }
           // ADR 0034: being open shows your Discover photos to other open singles who fit.
           const hasPhoto = (await tx.profilePhoto.count({ where: { userId } })) > 0;

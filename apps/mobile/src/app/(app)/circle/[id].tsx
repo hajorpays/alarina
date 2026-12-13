@@ -59,7 +59,7 @@ export default function CircleDetail() {
     };
   });
 
-  async function toggle(field: 'showInCircle' | 'showToVisitors' | 'spotlightOptIn', value: boolean) {
+  async function toggle(field: 'showInCircle' | 'showToVisitors' | 'spotlightOptIn' | 'inSisterCircles', value: boolean) {
     setData((d) => d && d.membership && { ...d, membership: { ...d.membership, [field]: value } });
     try {
       await api(`/circles/${id}/membership`, { method: 'PATCH', body: { [field]: value } });

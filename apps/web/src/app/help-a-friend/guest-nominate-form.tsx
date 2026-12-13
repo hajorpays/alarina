@@ -14,6 +14,7 @@ import {
 import { api, ApiError } from '@/lib/api';
 import { Button, TextField } from '@/components/ui';
 import { Checkbox, FormError, SelectField } from '@/components/form';
+import { memberAppUrl } from '@/lib/member-app';
 
 const MESSAGE_MAX = 500;
 
@@ -268,7 +269,7 @@ export function GuestNominateForm({ showDevHint }: { showDevHint: boolean }) {
           </Button>
           <p className="text-center text-subheadline text-ink-soft">
             Have an account?{' '}
-            <Link href="/sign-in?next=/nominate" className="font-semibold text-clay">
+            <Link href={memberAppUrl('/nominate')} className="font-semibold text-clay">
               Sign in
             </Link>
           </p>

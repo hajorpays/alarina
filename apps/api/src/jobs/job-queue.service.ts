@@ -39,6 +39,8 @@ export function redisConnection(url: string, producer: boolean): ConnectionOptio
     password: u.password ? decodeURIComponent(u.password) : undefined,
     db: u.pathname.length > 1 ? Number(u.pathname.slice(1)) : 0,
     tls: u.protocol === 'rediss:' ? {} : undefined,
+    // IPv4 or IPv6: Railway's private network (redis.railway.internal) can be IPv6-only.
+    family: 0,
     // Workers must retry forever; producers fail fast so API requests never hang on Redis.
     maxRetriesPerRequest: producer ? 1 : null,
     enableOfflineQueue: !producer,

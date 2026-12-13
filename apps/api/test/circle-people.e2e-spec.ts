@@ -156,6 +156,19 @@ describe('Circle members, circle chats, reports and help', () => {
     await verify(w);
     await w.a.post(`/conversations/${conversationId}/messages`, { text: 'Hi from the circle' }).expect(201);
 
+    // Photos and videos wait until both say yes (keeps unsolicited photos out); "after viewing" is
+    // off here, so the chat keeps its history.
+    const upload = (who: Who) =>
+      ctx.http().post(`/api/v1/conversations/${conversationId}/media?kind=PHOTO`).set(H).set('Cookie', who.cookie).set('Content-Type', 'image/jpeg').send(fakeJpeg());
+    expect((await w.a.get(`/conversations/${conversationId}/messages`).expect(200)).body).toMatchObject({ disappearSeconds: 0, photos: { required: true, mine: false, theirs: false } });
+    expect((await upload(w).expect(409)).body.code).toBe('PHOTOS_NOT_AGREED');
+    await w.a.put(`/conversations/${conversationId}/photos`, { allow: true }).expect(204);
+    await upload(w).expect(409); // still waiting for Nnamdi
+    expect((await n.a.get(`/conversations/${conversationId}/messages`).expect(200)).body.photos).toEqual({ required: true, mine: false, theirs: true });
+    await n.a.put(`/conversations/${conversationId}/photos`, { allow: true }).expect(204);
+    await upload(w).expect(201);
+    await o.a.put(`/conversations/${conversationId}/photos`, { allow: true }).expect(404);
+
     const [summary] = (await n.a.get('/conversations').expect(200)).body;
     expect(summary).toMatchObject({ id: conversationId, kind: 'CIRCLE', memberId: w.id, circleId, name: 'Wuraola', friendId: null, introductionId: null });
     expect(entry(await people(w, circleId), n.id)).toMatchObject({ state: 'CHATTING', conversationId });

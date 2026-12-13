@@ -45,6 +45,10 @@ import {
   CreateReportDto,
   DeleteAccountDto,
   DeleteMessagesDto,
+  EditMessageDto,
+  PhotosDto,
+  SaveMessageDto,
+  StickerDto,
   MediaQueryDto,
   MessageIdsDto,
   ReactionDto,
@@ -177,6 +181,44 @@ export class ConversationsController {
     @Body() dto: ReactionDto,
   ): Promise<void> {
     await this.chat.react(auth.userId, id, messageId, dto.emoji);
+  }
+
+  // ─── Snap-style chat (ADR 0057) ───────────────────────────────────────────
+
+  @Patch(':id/messages/:messageId')
+  @Pausable('MESSAGING')
+  @ApiOperation({ summary: 'Edit your own text within a few minutes of sending; it shows "Edited".' })
+  edit(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Param('messageId', UUID) messageId: string, @Body() dto: EditMessageDto): Promise<MessageView> {
+    return this.chat.edit(auth.userId, id, messageId, dto.text);
+  }
+
+  @Put(':id/messages/:messageId/saved')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Save a message in the chat (it stays for everyone), or unsave it.' })
+  async save(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Param('messageId', UUID) messageId: string, @Body() dto: SaveMessageDto): Promise<void> {
+    await this.chat.save(auth.userId, id, messageId, dto.saved);
+  }
+
+  @Put(':id/photos')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Match and circle chats: say yes (or no) to photos and videos; they unlock once both have.' })
+  async allowPhotos(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Body() dto: PhotosDto): Promise<void> {
+    await this.chat.setPhotos(auth.userId, id, dto.allow);
+  }
+
+  @Post(':id/away')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'You left the chat screen: with "after viewing" on, messages everyone has seen go.' })
+  async away(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string): Promise<void> {
+    await this.chat.away(auth.userId, id);
+  }
+
+  @Post(':id/stickers')
+  @Pausable('MESSAGING')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  sticker(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Body() dto: StickerDto): Promise<MessageView> {
+    return this.chat.sticker(auth.userId, id, dto.sticker, dto.replyToId ?? null);
   }
 
   @Get('check-ins')
@@ -368,6 +410,18 @@ export class PrivacyRightsController {
 @Controller('admin')
 export class SafetyAdminController {
   constructor(private readonly safety: SafetyReviewService) {}
+
+  @Get('safety-flags')
+  @ApiOperation({ summary: 'Automatic flags, e.g. repeated photos our check flags as sexual (pseudonymous, counts only).' })
+  flags(@CurrentAuth() auth: AuthContext, @Req() req: AppRequest) {
+    return this.safety.flags(auth.userId, requestIdOf(req));
+  }
+
+  @Post('safety-flags/:id/resolve')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async resolveFlag(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Req() req: AppRequest): Promise<void> {
+    await this.safety.resolveFlag(auth.userId, id, requestIdOf(req));
+  }
 
   @Get('reports')
   queue(

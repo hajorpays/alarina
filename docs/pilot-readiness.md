@@ -35,7 +35,7 @@
 2. **Provider accounts (ADR 0008):**
    - Termii, for OTP sign-in, with sender-ID approval;
    - Smile ID, for NIN verification, plus its signed callback route;
-   - AWS account and region decision.
+   - Railway Pro project in EU West (ADR 0059), with the four written confirmations it lists.
 
    Staging refuses to start with mocks, by design.
 

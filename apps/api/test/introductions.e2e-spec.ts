@@ -610,7 +610,7 @@ describe('Matching and introductions (Phase 5)', () => {
 
       await ctx.prisma.conversation.update({ where: { id: conversationId }, data: { expiresAt: new Date(Date.now() - 1000) } });
       const ended = (await m.a.get(`/conversations/${conversationId}/messages`).expect(200)).body;
-      expect(ended).toMatchObject({ state: 'ENDED', stateMessage: 'Nobody replied, so this check-in closed.', canSend: false });
+      expect(ended).toMatchObject({ state: 'ENDED', stateMessage: 'This check-in has closed. You can ask again anytime.', canSend: false });
       const again = await m.a.post(`/introduction-proposals/${proposalId}/check-in`).expect(429);
       expect(again.body.code).toBe('CHECK_IN_LIMIT');
       expect((await m.a.get('/introduction-proposals').expect(200)).body[0].checkIn.nextAt).toEqual(expect.any(String));

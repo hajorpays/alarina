@@ -20,6 +20,7 @@ import { MatchingService } from '../matching/matching.service';
 import { ParticipantsService } from '../participants/participants.service';
 import { PrismaService, type Db } from '../prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { AppleTokensService } from '../auth/apple/apple-tokens.service';
 
 const notFound = () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', "We couldn't find that.");
 
@@ -46,6 +47,7 @@ export class PrivacyService {
     private readonly participants: ParticipantsService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly realtime: RealtimeService,
+    private readonly appleTokens: AppleTokensService,
   ) {}
 
   private dec(v: string | null | undefined): string | null {
@@ -361,7 +363,7 @@ export class PrivacyService {
   ): Promise<boolean> {
     const existing = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { status: true },
+      select: { status: true, appleSubHash: true },
     });
     if (!existing || existing.status === 'DELETED') return false;
 
@@ -449,6 +451,8 @@ export class PrivacyService {
       );
     });
     this.ledger.log({ event: 'account.deleted', userId, source }, 'Deletion ledger');
+    // App Store guideline 5.1.1(v): Sign in with Apple is revoked with the account.
+    await this.appleTokens.revoke(existing.appleSubHash);
     this.realtime.disconnectUser(userId);
     await this.realtime.userConversationsChanged(userId);
     return true;
