@@ -43,7 +43,8 @@ const RESEND_AFTER_S = 30;
 
 function SignIn() {
   const { refresh } = useSession();
-  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [step, setStep] = useState<'email' | 'code' | 'consent'>('email');
+  const [agree, setAgree] = useState(false);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,19 +72,31 @@ function SignIn() {
     }
   }
 
-  async function verify(value = code) {
+  async function verify(value = code, consent = false) {
     if (value.length !== 6 || busy) return;
     setBusy(true);
     setError(undefined);
     try {
-      await api('/auth/otp/verify', { method: 'POST', body: { email: email.trim(), code: value, deviceLabel: describeDevice() } });
+      await api('/auth/otp/verify', {
+        method: 'POST',
+        body: { email: email.trim(), code: value, deviceLabel: describeDevice(), ...(consent ? { acceptTerms: true, confirmAdult: true } : {}) },
+      });
       await refresh();
     } catch (err) {
-      setCode('');
-      // A code for an address with no account asks for sign-up consent: staff accounts already exist.
       if (err instanceof ApiError && err.code === 'CONSENT_REQUIRED') {
-        setError(new Error('There is no staff account for this address. Ask a super admin for access.'));
-      } else setError(err);
+        // A new address would be a new member account: staff accounts are made by a super admin.
+        if (err.body.isNewAccount !== false) {
+          setCode('');
+          setError(new Error('There is no staff account for this address. Ask a super admin for access.'));
+        } else {
+          // A staff account made for this person that hasn't agreed yet: they agree themselves,
+          // once, and the same code is used again (it isn't spent until sign-in completes).
+          setStep('consent');
+        }
+      } else {
+        setCode('');
+        setError(err);
+      }
     } finally {
       setBusy(false);
     }
@@ -94,10 +107,12 @@ function SignIn() {
       <AuthCard
         stepKey={step}
         steps={<Steps at={step === 'email' ? 0 : 1} />}
-        title={step === 'email' ? 'Welcome back' : 'Check your inbox'}
+        title={step === 'email' ? 'Welcome back' : step === 'code' ? 'Check your inbox' : 'One quick thing'}
         sub={
           step === 'email' ? (
             'Sign in with your staff email. We’ll send you a 6-digit code.'
+          ) : step === 'consent' ? (
+            'Your first sign-in. Please confirm this before we open the dashboard.'
           ) : (
             <>
               We sent a code to <span className="font-semibold text-fg">{email.trim()}</span>.
@@ -105,7 +120,24 @@ function SignIn() {
           )
         }
       >
-        {step === 'email' ? (
+        {step === 'consent' ? (
+          <form
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault();
+              if (agree) void verify(code, true);
+            }}
+            className="flex flex-col gap-4"
+          >
+            <label className="flex cursor-pointer items-start gap-3 rounded-ctl border border-edge p-4 text-[14px] leading-snug">
+              <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
+              <span>I’m 18 or older and I agree to Alárinà’s Terms and Privacy Notice.</span>
+            </label>
+            {error ? <ErrorNote error={error} /> : null}
+            <Button type="submit" variant="primary" busy={busy} disabled={!agree} className="!h-12">
+              Continue
+            </Button>
+          </form>
+        ) : step === 'email' ? (
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
