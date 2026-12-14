@@ -176,9 +176,16 @@ Project `alarina`, environment `staging`, region EU West (Amsterdam), created wi
 | Service | Address |
 | --- | --- |
 | `app` | https://app-staging-191e1eb9.up.railway.app |
-| `web` | https://web-staging-2fdd80f8.up.railway.app |
+| `web` | stopped 2026-12-14 (owner: not needed yet); service kept, disconnected from GitHub, no deployment |
 | `admin` | https://admin-staging-e4259db5.up.railway.app |
 
 Secrets (database role passwords, `LOOKUP_HMAC_SECRET`, `OTP_HMAC_SECRET`,
 `FIELD_ENCRYPTION_KEY`) were generated locally and sent straight to Railway; they exist nowhere
 else. `migrate` has run once with the bootstrap URL, which was then removed.
+
+**Without the website (2026-12-14).** `WEB_BASE_URL` and the app's `EXPO_PUBLIC_WEB_URL` point at
+the app address, so email links and the Dojah ID check go through the app's `/api`. Dojah's
+webhook is `<app>/api/v1/verification/dojah/webhook`. Pages that only the website serves don't
+work until it is back: legal pages (`/legal`), friend-code links (`/f/`), guest matchmaker pages
+(`/help-a-friend`, `/g/`, `/t/`) and the friend set-up page (`/s/`, ADR 0055). To bring it back:
+reconnect `web` to GitHub, deploy, and set both addresses back to the website.
