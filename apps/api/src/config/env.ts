@@ -94,7 +94,14 @@ const EnvSchema = z
      * All email (ADR 0022). `brevo` sends through Brevo's SMTP relay and needs the SMTP login
      * (Brevo › SMTP & API › SMTP) and a sender address verified in Brevo.
      */
-    EMAIL_PROVIDER: z.enum(['mock', 'brevo']).default('mock'),
+    EMAIL_PROVIDER: z.enum(['mock', 'brevo', 'brevo-api']).default('mock'),
+    /**
+     * `brevo-api`: the same Brevo account over its web API (HTTPS), for hosts that block outgoing
+     * SMTP (Railway's Hobby plan). Needs BREVO_API_KEY (Brevo › SMTP & API › API Keys). The API
+     * can't embed the logo, so it is left out unless EMAIL_LOGO_URL names a public https image.
+     */
+    BREVO_API_KEY: z.string().min(20).optional(),
+    EMAIL_LOGO_URL: z.string().url().startsWith('https://').optional(),
     SMTP_HOST: z.string().min(1).default('smtp-relay.brevo.com'),
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
     SMTP_USER: z.string().min(1).optional(),
@@ -381,6 +388,13 @@ const EnvSchema = z
     if (env.NODE_ENV === 'test' && env.EMAIL_PROVIDER !== 'mock') {
       ctx.addIssue({ code: 'custom', path: ['EMAIL_PROVIDER'], message: 'Tests must use the mock email provider.' });
     }
+    if (env.EMAIL_PROVIDER === 'brevo-api' && (!env.BREVO_API_KEY || !env.EMAIL_FROM_ADDRESS)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EMAIL_PROVIDER'],
+        message: 'EMAIL_PROVIDER=brevo-api needs BREVO_API_KEY and EMAIL_FROM_ADDRESS.',
+      });
+    }
     if (env.EMAIL_PROVIDER === 'brevo' && (!env.SMTP_USER || !env.SMTP_PASS || !env.EMAIL_FROM_ADDRESS)) {
       ctx.addIssue({
         code: 'custom',
@@ -457,6 +471,8 @@ export interface AppConfig {
     smtp: { host: string; port: number; user: string | null; pass: string | null };
     fromAddress: string | null;
     fromName: string;
+    apiKey: string | null;
+    logoUrl: string | null;
   };
   session: { ttlDays: number; idleDays: number; appIdleDays: number; staffTtlHours: number; staffIdleMinutes: number };
   /** Staff must pass an authenticator code before any staff (admin) route. */
@@ -594,6 +610,8 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       smtp: { host: e.SMTP_HOST, port: e.SMTP_PORT, user: e.SMTP_USER ?? null, pass: e.SMTP_PASS ?? null },
       fromAddress: e.EMAIL_FROM_ADDRESS ?? null,
       fromName: e.EMAIL_FROM_NAME,
+      apiKey: e.BREVO_API_KEY ?? null,
+      logoUrl: e.EMAIL_LOGO_URL ?? null,
     },
     staffTwoFactorRequired:
       e.STAFF_2FA_REQUIRED === undefined

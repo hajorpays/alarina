@@ -38,3 +38,18 @@ apps send it (Brevo's SMTP relay through nodemailer), from `alarina@aysynclabs.c
 - The admin dashboard is a future web app built on the existing `/admin/*` routes.
 - Development data uses real addresses only for the accounts the product owner signs in as, and
   `…@seed.invalid` for seeded people who have no phone (the database requires a contact).
+
+## Amendment (2026-12-14): Brevo's web API when SMTP is blocked
+
+Railway's Hobby plan blocks outgoing SMTP (ports 25, 465, 587, 2525; checked from the staging
+API, where only 443 connects), so staging could not reach the relay. The product owner chose to
+stay on Hobby and send through Brevo's web API instead of upgrading.
+
+- `EMAIL_PROVIDER=brevo-api` sends the same emails to `https://api.brevo.com/v3/smtp/email` with
+  `BREVO_API_KEY` (Brevo › SMTP & API › API Keys). `EMAIL_PROVIDER=brevo` (SMTP) is unchanged, and
+  switching back after a plan upgrade is one setting.
+- Same contract: it throws on any failure so nothing is marked sent; reserved test domains are
+  never sent; logs carry the HTTP status only (the error body can echo the address).
+- The web API can't embed images by Content-ID, so the inline logo is left out (the wordmark
+  stays and nothing loads from the web) unless `EMAIL_LOGO_URL` names a public https image, which
+  the reader's mail app then loads.
