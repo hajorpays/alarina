@@ -17,6 +17,11 @@ export function BrandTile({ size = 72 }: { size?: number }) {
       style={{
         width: size,
         height: size,
+        // Match the squircle's corners (they curve over about 22% of the width). Without it the
+        // shadow is drawn around a square box, and on the web its corners show past the tile's
+        // rounded edges as a pale outline.
+        borderRadius: size * 0.225,
+        borderCurve: 'continuous',
         shadowColor: '#E83048',
         shadowOpacity: 0.3,
         shadowRadius: size * 0.18,
