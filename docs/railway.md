@@ -10,7 +10,7 @@ environment, your own domains, and the legal sign-off on cross-border transfer (
 | --- | --- | --- | --- |
 | `Postgres` | Railway template | none | The database (private network only) |
 | `Redis` | Railway template | none | Job queues, rate limits, live-chat signals |
-| `migrate` | `infra/railway/migrate.json` | none | Release step: database roles, migrations, grants; then exits |
+| `migrate` | settings in `infra/railway/migrate.json` | none | Release step: database roles, migrations, grants; then exits |
 | `api` | `infra/railway/api.json` | none | The NestJS API, reached only over the private network |
 | `app` | `infra/railway/app.json` | yes | The member app on the web (Expo web build, served by Caddy) |
 | `web` | `infra/railway/web.json` | yes | Landing page, legal pages, guest matchmaker links, Google/Dojah return pages |
@@ -56,7 +56,11 @@ stronger than the rows-only `alarina_app` role (ADR 0050).
    - Settings → **Service name**: `migrate`, `api`, `app`, `web`, `admin`. The name matters:
      `api` becomes `api.railway.internal`.
    - Settings → **Source** → branch to deploy (for example `mvp-build` or `main`).
-   - Settings → **Config as code** → path `infra/railway/<name>.json`.
+   - Settings → **Build**: the Dockerfile path, and under **Deploy** the health check, restart
+     policy and (for `migrate`) start command, as listed in `infra/railway/<name>.json`.
+     Railway retired per-service config files (`railway.json`) in favour of its newer
+     infrastructure-as-code, so these values are entered on the service itself; the JSON files
+     are the record of what each service should have.
    - Settings → Networking → **Generate domain** for `app`, `web` and `admin` only. Note the three
      addresses; they are used below as `<app>`, `<web>` and `<admin>` (each `https://…`).
 5. **Variables** for each service (Variables → Raw editor). `${{…}}` are Railway references; type
@@ -164,3 +168,17 @@ stronger than the rows-only `alarina_app` role (ADR 0050).
   `EXPO_PUBLIC_` and `NEXT_PUBLIC_` values are fixed into their builds).
 - **Google and Apple sign-in** stay off until their keys are configured (`docs/deployment.md`).
 - **More than one API replica** needs sticky sessions for `/api/v1/socket` (`docs/deployment.md`).
+
+## The staging project as built (2026-12-14)
+
+Project `alarina`, environment `staging`, region EU West (Amsterdam), created with the Railway CLI.
+
+| Service | Address |
+| --- | --- |
+| `app` | https://app-staging-191e1eb9.up.railway.app |
+| `web` | https://web-staging-2fdd80f8.up.railway.app |
+| `admin` | https://admin-staging-e4259db5.up.railway.app |
+
+Secrets (database role passwords, `LOOKUP_HMAC_SECRET`, `OTP_HMAC_SECRET`,
+`FIELD_ENCRYPTION_KEY`) were generated locally and sent straight to Railway; they exist nowhere
+else. `migrate` has run once with the bootstrap URL, which was then removed.
