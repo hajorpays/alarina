@@ -41,7 +41,8 @@
 		# new release reaches members straight away.
 		@fresh not path /_expo/static/* /assets/*
 		header @fresh Cache-Control "no-cache"
-		try_files {path} /index.html
+		# /legal/terms -> legal/terms.html, /legal -> legal/index.html, then the app for anything else.
+		try_files {path} {path}.html {path}/index.html /index.html
 		file_server
 	}
 

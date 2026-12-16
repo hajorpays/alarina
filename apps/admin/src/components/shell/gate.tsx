@@ -41,6 +41,9 @@ function describeDevice(): string {
 
 const RESEND_AFTER_S = 30;
 
+/** The legal pages, served by the member app (docs/railway.md). Unset: the text has no links. */
+const LEGAL = process.env.NEXT_PUBLIC_MEMBER_APP_URL ? `${process.env.NEXT_PUBLIC_MEMBER_APP_URL.replace(/\/$/, '')}/legal` : null;
+
 function SignIn() {
   const { refresh } = useSession();
   const [step, setStep] = useState<'email' | 'code' | 'consent'>('email');
@@ -130,7 +133,18 @@ function SignIn() {
           >
             <label className="flex cursor-pointer items-start gap-3 rounded-ctl border border-edge p-4 text-[14px] leading-snug">
               <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
-              <span>I’m 18 or older and I agree to Alárinà’s Terms and Privacy Notice.</span>
+              <span>
+                I’m 18 or older and I agree to Alárinà’s{' '}
+                {LEGAL ? (
+                  <>
+                    <a href={`${LEGAL}/terms`} target="_blank" rel="noreferrer" className="font-semibold text-accent underline">Terms</a> and{' '}
+                    <a href={`${LEGAL}/privacy`} target="_blank" rel="noreferrer" className="font-semibold text-accent underline">Privacy Notice</a>
+                  </>
+                ) : (
+                  'Terms and Privacy Notice'
+                )}
+                .
+              </span>
             </label>
             {error ? <ErrorNote error={error} /> : null}
             <Button type="submit" variant="primary" busy={busy} disabled={!agree} className="!h-12">

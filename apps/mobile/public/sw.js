@@ -28,6 +28,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   // When the API is served under this site's own /api (Railway, docs/railway.md), never touch it.
   if (url.pathname.startsWith('/api/')) return;
+  // The legal pages are separate static pages, not the app: never saved as the app's start page.
+  if (url.pathname === '/legal' || url.pathname.startsWith('/legal/')) return;
 
   // Pages: always the newest version when online; the saved copy only when offline.
   if (req.mode === 'navigate') {
