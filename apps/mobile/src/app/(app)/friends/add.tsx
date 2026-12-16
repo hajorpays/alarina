@@ -25,7 +25,7 @@ type Tab = 'ON' | 'NEW';
 /**
  * Add a friend (ADR 0032, 0056): the one place to bring anyone in. Friends come first, and a
  * circle is filled only from your friends.
- * - On Alárinà: share your private code, or enter theirs. You're friends once you both agree.
+ * - On MyAlárinà: share your private code, or enter theirs. You're friends once you both agree.
  * - Not on it yet: send a private link (a coordinator can also invite them to a circle), set up
  *   their profile (coordinators, ADR 0055), or invite them by email.
  * There's no search, so nobody can find you without your code.
@@ -81,7 +81,7 @@ export default function AddFriends() {
 
   /** Your friend link: they sign up, open it, and send you a friend request in one tap. */
   const shareFriendLink = () =>
-    void shareMessage(`Add me as a friend on Alárinà. My code is ${mine}
+    void shareMessage(`Add me as a friend on MyAlárinà. My code is ${mine}
 ${WEB_URL}/f/${data.code}`).then((r) => r === 'copied' && toast.success('Link copied. Paste it to a friend.'));
 
   /** A coordinator can also invite them to a circle; opening it makes you friends first. */
@@ -109,7 +109,7 @@ ${WEB_URL}/f/${data.code}`).then((r) => r === 'copied' && toast.success('Link co
           value={tab}
           onChange={setTab}
           options={[
-            { key: 'ON', label: 'On Alárinà' },
+            { key: 'ON', label: 'On MyAlárinà' },
             { key: 'NEW', label: 'Not on it yet' },
           ]}
         />
@@ -178,7 +178,7 @@ ${WEB_URL}/f/${data.code}`).then((r) => r === 'copied' && toast.success('Link co
           </Text>
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <Pressable
-              onPress={() => void shareMessage(`Add me as a friend on Alárinà. My code is ${mine}
+              onPress={() => void shareMessage(`Add me as a friend on MyAlárinà. My code is ${mine}
 ${WEB_URL}/f/${data.code}`).then((r) => r === 'copied' && setNotice('Copied. Paste it to a friend.'))}
               accessibilityRole="button"
               accessibilityLabel="Share your code"

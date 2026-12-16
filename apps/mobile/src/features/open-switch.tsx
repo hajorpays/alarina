@@ -81,7 +81,7 @@ export function OpenSwitch({ pool, onChange }: { pool: PoolView; onChange: (p: P
       <Choice
         on={everyone}
         title="Everyone who fits"
-        body="Any single on Alárinà who fits what I want, and wants someone like me. I see them too."
+        body="Any single on MyAlárinà who fits what I want, and wants someone like me. I see them too."
         onPress={() => pick(true)}
         disabled={busy}
       />

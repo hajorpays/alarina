@@ -212,8 +212,8 @@ function Showcase() {
         <motion.div {...enter(0)} className="relative flex items-center gap-3">
           <Mark size={44} />
           <div>
-            <div className="font-display text-[20px] font-bold tracking-tight">Alárinà Admin</div>
-            <div className="text-[12.5px] text-fg-faint">For the Alárinà team</div>
+            <div className="font-display text-[20px] font-bold tracking-tight">MyAlárinà Admin</div>
+            <div className="text-[12.5px] text-fg-faint">For the MyAlárinà team</div>
           </div>
         </motion.div>
 
@@ -334,7 +334,7 @@ function MobileHero() {
           )}
           <Mark size={68} />
         </span>
-        <div className="mt-4 font-display text-[26px] font-bold tracking-[-0.02em]">Alárinà Admin</div>
+        <div className="mt-4 font-display text-[26px] font-bold tracking-[-0.02em]">MyAlárinà Admin</div>
         <div className="mt-1 text-[13.5px] text-fg-soft">Look after the people who trust us.</div>
       </motion.div>
     </div>

@@ -249,7 +249,7 @@ export class CirclesController {
   @Post('mine/pass-links')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 20, ttl: 60 * 60_000 } })
-  @ApiOperation({ summary: 'A one-use pass link for a friend not on Alárinà yet (ADR 0049).' })
+  @ApiOperation({ summary: 'A one-use pass link for a friend not on MyAlárinà yet (ADR 0049).' })
   createPassLink(@CurrentAuth() auth: AuthContext, @Body() dto: CreatePassLinkDto, @Req() req: AppRequest): Promise<PassLinkView> {
     return this.links.createPassLink(auth.userId, dto.circleId, dto.days, requestIdOf(req));
   }

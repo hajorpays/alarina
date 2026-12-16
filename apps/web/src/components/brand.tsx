@@ -1,5 +1,5 @@
 /**
- * Alárinà brand mark (ADR 0031): two rounded strokes, one solid and one translucent, leaning in
+ * MyAlárinà brand mark (ADR 0031): two rounded strokes, one solid and one translucent, leaning in
  * to make a heart. Two people meeting through a friend; it also reads as a quiet "yes".
  *
  * The same geometry feeds the favicon (app/icon.svg), the PNG app icons (app/pwa/…), the Open
@@ -82,7 +82,7 @@ export function Logo({
         className={`font-title font-extrabold leading-none ${tone === 'light' ? 'text-snow' : 'text-ink'}`}
         style={{ fontSize: size * 0.82, letterSpacing: '-0.035em' }}
       >
-        Alárinà
+        MyAlárinà
       </span>
     </span>
   );

@@ -1,4 +1,4 @@
-// Alárinà — Phase 1 foundation schema.
+// MyAlárinà — Phase 1 foundation schema.
 // Domain tables (nominations, invitations, participant profiles, introductions,
 // referrals, messaging …) are added with their vertical slices; their planned shape
 // is documented in docs/architecture/data-model.md. All timestamps are UTC.
@@ -154,7 +154,7 @@ enum FriendshipStatus {
 }
 
 enum FriendshipSource {
-  /// One invited the other to Alárinà and the newcomer let them know they joined.
+  /// One invited the other to MyAlárinà and the newcomer let them know they joined.
   INVITE
   /// A request by friend code or from a shared circle, accepted by the other person.
   REQUEST
@@ -1595,7 +1595,7 @@ enum NotificationKind {
   CIRCLE_UPDATE
   /// A matchmaker asked "Can I check in?" (ADR 0043).
   CHECK_IN_REQUEST
-  /// The Alárinà team replied to a help request (ADR 0053).
+  /// The MyAlárinà team replied to a help request (ADR 0053).
   SUPPORT_REPLY
 }
 
@@ -1733,7 +1733,7 @@ model Circle {
   visibility    CircleVisibility   @default(FRIENDS)
   /// How people outside the circle get a 24-hour visitor pass.
   visitorPasses VisitorPassMode    @default(AUTO) @map("visitor_passes")
-  /// What Alárinà checks before someone joins or visits. The coordinator only sees ✓ or ✗.
+  /// What MyAlárinà checks before someone joins or visits. The coordinator only sees ✓ or ✗.
   requirements  EntryRequirement[]
   state         NigerianState?
   /// A bundled cover photo key (CIRCLE_COVERS in @alarina/shared). Never a person.
@@ -1910,7 +1910,7 @@ model CirclePassOffer {
   @@map("circle_pass_offers")
 }
 
-/// A one-use pass link for a friend not on Alárinà yet (ADR 0049). Opening it while signed in
+/// A one-use pass link for a friend not on MyAlárinà yet (ADR 0049). Opening it while signed in
 /// makes you friends with the coordinator and turns it into a pass offer to you.
 model CirclePassLink {
   id        String    @id @default(uuid()) @db.Uuid
@@ -2157,7 +2157,7 @@ enum HelpStatus {
   CLOSED
 }
 
-/// A member asking the Alárinà team for help or making a complaint. Only the member and support
+/// A member asking the MyAlárinà team for help or making a complaint. Only the member and support
 /// staff (SUPPORT_AGENT, OPERATIONS_ADMIN, SUPER_ADMIN) can read it; every staff view is audited.
 /// Deleted with the account, or HELP_RETENTION_DAYS after it closes.
 model HelpRequest {

@@ -1,4 +1,4 @@
-/** A Google account as Alárinà sees it: the stable account id and a Google-verified email. */
+/** A Google account as MyAlárinà sees it: the stable account id and a Google-verified email. */
 export interface GoogleIdentity {
   sub: string;
   email: string;

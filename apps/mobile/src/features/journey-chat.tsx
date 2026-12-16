@@ -222,7 +222,7 @@ export default function JourneyChat() {
   const steps = stepsFor(a?.goal ?? null, a?.intention ?? null, view?.matchingDetailsEnabled ?? true);
   const step = steps[Math.min(index, steps.length - 1)]!;
   const companion = companionFor(a?.gender);
-  // The companion is the opposite gender to you (ADR 0039), so until you've said yours, Alárinà
+  // The companion is the opposite gender to you (ADR 0039), so until you've said yours, MyAlárinà
   // itself asks the first questions; Obi or Phebe takes over from "I'm …".
   const early = step === 'goal' || step === 'status' || step === 'name' || step === 'gender';
   const buddy = mascotName(companion.name);
@@ -351,7 +351,7 @@ export default function JourneyChat() {
     switch (step) {
       case 'goal':
         say = 'Let’s start with you.';
-        title = 'What brings you to Alárinà?';
+        title = 'What brings you to MyAlárinà?';
         body = (
           <Options>
             {/* Someone who said they're not single only helps friends (ADR 0048). */}
@@ -433,7 +433,7 @@ export default function JourneyChat() {
             <PrivacyPromise />
             <View style={{ height: space.sm }} />
             <Check on={a.consent[0]} onPress={() => set('consent', [!a.consent[0], a.consent[1]])} text="I want to take part in matchmaking." />
-            <Check on={a.consent[1]} onPress={() => set('consent', [a.consent[0], !a.consent[1]])} text="Alárinà may use my answers to decide who I could meet." />
+            <Check on={a.consent[1]} onPress={() => set('consent', [a.consent[0], !a.consent[1]])} text="MyAlárinà may use my answers to decide who I could meet." />
           </View>
         );
         cta = {
@@ -576,7 +576,7 @@ export default function JourneyChat() {
               ))}
               <Tile label={GENOTYPES.UNKNOWN} wide on={a.genotype === 'UNKNOWN'} onPress={() => { haptic.tap(); set('genotype', 'UNKNOWN'); }} />
             </View>
-            <Check on={a.genotypeConsent} onPress={() => set('genotypeConsent', !a.genotypeConsent)} text="I agree to Alárinà using my genotype only to decide who I can see. It’s never shown to anyone." />
+            <Check on={a.genotypeConsent} onPress={() => set('genotypeConsent', !a.genotypeConsent)} text="I agree to MyAlárinà using my genotype only to decide who I can see. It’s never shown to anyone." />
             <Text variant="footnote" color="secondaryLabel">
               We never introduce two people who could both pass on sickle cell, so AS won’t see AS or SS. If you don’t know yet, you’ll see AA for now; a quick test at any clinic will tell you. This isn’t medical advice.
             </Text>
@@ -751,10 +751,10 @@ export default function JourneyChat() {
           >
             <Icon name="back" size={17} color={c.label} />
           </Pressable>
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md }} accessibilityLabel={face === 'guide' ? 'Alárinà' : companion.name}>
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md }} accessibilityLabel={face === 'guide' ? 'MyAlárinà' : companion.name}>
             <GuideFace face={face} size={40} mood={cur.mood} still={typing} />
             <View style={{ flex: 1, gap: 1 }}>
-              <Text variant="headline" weight="800" numberOfLines={1}>{face === 'guide' ? 'Alárinà' : companion.name}</Text>
+              <Text variant="headline" weight="800" numberOfLines={1}>{face === 'guide' ? 'MyAlárinà' : companion.name}</Text>
               {typing ? (
                 <Text variant="caption1" weight="700" style={{ color: c.tint }}>typing…</Text>
               ) : (
@@ -1028,7 +1028,7 @@ function Reply({ text, photo, latest, onPress }: { text: string; photo?: string 
   );
 }
 
-/** Who's talking: Obi or Phebe, or Alárinà itself before your companion is known. */
+/** Who's talking: Obi or Phebe, or MyAlárinà itself before your companion is known. */
 type Face = MascotName | 'guide';
 function GuideFace({ face, size, mood, still }: { face: Face; size: number; mood?: 'happy' | 'cheer' | 'calm'; still?: boolean }) {
   const c = useColors();
@@ -1251,7 +1251,7 @@ function Intro({ onChoose, onLater }: { onChoose: (g: Goal) => void; onLater: ()
       {/* Obi and Phebe, saying hello. */}
       <View style={{ marginTop: insets.top + space.xs, marginHorizontal: space.md, height: heroH, borderRadius: 40, borderCurve: 'continuous', backgroundColor: c.tintedFill, overflow: 'hidden' }}>
         <View style={{ position: 'absolute', top: space.lg, left: space.xl, right: space.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text weight="800" style={{ fontFamily: rounded, fontSize: 22, letterSpacing: -0.4 }}>Alárinà</Text>
+          <Text weight="800" style={{ fontFamily: rounded, fontSize: 22, letterSpacing: -0.4 }}>MyAlárinà</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: c.surface }}>
             <Icon name="lock" size={11} color={c.tint} />
@@ -1283,7 +1283,7 @@ function Intro({ onChoose, onLater }: { onChoose: (g: Goal) => void; onLater: ()
 
       <View style={{ flex: 1, justifyContent: 'space-between', paddingHorizontal: space.xl, paddingTop: space.xxl, paddingBottom: insets.bottom + space.sm }}>
         <Animated.View entering={enter(120)} style={{ gap: space.sm }}>
-          <Text variant="caption1" weight="800" style={{ color: c.tint, letterSpacing: 1.2, textTransform: 'uppercase' }}>Welcome to Alárinà</Text>
+          <Text variant="caption1" weight="800" style={{ color: c.tint, letterSpacing: 1.2, textTransform: 'uppercase' }}>Welcome to MyAlárinà</Text>
           <Text style={{ fontFamily: rounded, fontSize: 36, lineHeight: 40, fontWeight: '800', letterSpacing: -1 }}>Love finds you through your people.</Text>
           <Text variant="body" color="secondaryLabel">Looking for love, or helping a friend find it? Obi and Phebe are your guides here, and one of them will walk with you.</Text>
         </Animated.View>

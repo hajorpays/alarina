@@ -42,7 +42,7 @@ export class CreateRecommendationDto {
   @ApiPropertyOptional({
     default: false,
     description:
-      'Do not show your name to the person you recommend. Alárinà still records who wrote it.',
+      'Do not show your name to the person you recommend. MyAlárinà still records who wrote it.',
   })
   @IsOptional()
   @IsBoolean()

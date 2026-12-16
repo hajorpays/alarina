@@ -156,7 +156,7 @@ describe('Matching and introductions (Phase 5)', () => {
 
       const [ib] = await intros(b);
       const [id] = await intros(d);
-      expect(ib).toMatchObject({ stage: 'AWAITING_YOU', source: 'Suggested by Alárinà' });
+      expect(ib).toMatchObject({ stage: 'AWAITING_YOU', source: 'Suggested by MyAlárinà' });
       expect(id!.id).toBe(ib!.id);
 
       // Neither nominator is involved or told anything.

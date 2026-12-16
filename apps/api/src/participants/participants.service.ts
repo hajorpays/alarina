@@ -76,7 +76,7 @@ interface TrustFacts {
 }
 
 const recommenderOnlyMessage =
-  'Matchmaking on Alárinà is for singles. You can still help your friends find love as a recommender.';
+  'Matchmaking on MyAlárinà is for singles. You can still help your friends find love as a recommender.';
 
 /** Answers activation depends on: they can be changed but never cleared. */
 const REQUIRED_PREFERENCES = [

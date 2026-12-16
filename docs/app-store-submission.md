@@ -66,7 +66,7 @@ node dist/cli/app-review.js setup     # safe to run again
 Put this in **App Review Information → Notes**:
 
 > Sign in with the email below and the six-digit code given; no email is sent to it.
-> Alárinà is a private, friend-powered matchmaking app for Nigeria. Members verify their identity
+> MyAlárinà is a private, friend-powered matchmaking app for Nigeria. Members verify their identity
 > with Nigeria's National Identification Number (NIN) before they can be seen or send messages.
 > This review account is in a separate demo area with fictional people (stock photos), so you can
 > try Discover, a circle, Interested, matches and chats without a NIN. Real members never see it.

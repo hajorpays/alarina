@@ -9,7 +9,7 @@ import { cancelComeback, scheduleComeback } from './comeback';
 import { prefs } from './storage';
 
 /**
- * Discreet push nudges (ADR 0026). The server only ever sends "Alárinà — You have an update.";
+ * Discreet push nudges (ADR 0026). The server only ever sends "MyAlárinà — You have an update.";
  * this module asks for permission in context (never at launch), registers the phone's token for
  * the current session, and lets the person turn it off again.
  */

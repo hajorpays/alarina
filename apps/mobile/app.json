@@ -13,7 +13,7 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSSupportsLiveActivities": true,
-        "CFBundleDisplayName": "Alárinà"
+        "CFBundleDisplayName": "MyAlárinà"
       },
       "usesAppleSignIn": true,
       "entitlements": {
@@ -75,9 +75,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Alárinà uses the photos and videos you choose for your profile or to send in a chat.",
-          "cameraPermission": "Alárinà uses the camera only when you take a photo or video to send.",
-          "microphonePermission": "Alárinà uses the microphone only while you record a voice note or video."
+          "photosPermission": "MyAlárinà uses the photos and videos you choose for your profile or to send in a chat.",
+          "cameraPermission": "MyAlárinà uses the camera only when you take a photo or video to send.",
+          "microphonePermission": "MyAlárinà uses the microphone only while you record a voice note or video."
         }
       ],
       "expo-video",
@@ -86,13 +86,13 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Alárinà uses Face ID so only you can open the app."
+          "faceIDPermission": "MyAlárinà uses Face ID so only you can open the app."
         }
       ],
       [
         "expo-audio",
         {
-          "microphonePermission": "Alárinà uses the microphone only while you record a voice note or video.",
+          "microphonePermission": "MyAlárinà uses the microphone only while you record a voice note or video.",
           "recordAudioAndroid": true,
           "enableBackgroundRecording": false,
           "enableBackgroundPlayback": false
@@ -106,8 +106,8 @@
     "web": {
       "output": "single",
       "favicon": "./assets/images/favicon.png",
-      "name": "Alárinà",
-      "shortName": "Alárinà",
+      "name": "MyAlárinà",
+      "shortName": "MyAlárinà",
       "themeColor": "#F2454B",
       "backgroundColor": "#0E0E10"
     },

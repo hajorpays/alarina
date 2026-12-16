@@ -94,12 +94,12 @@ export function HelpInbox() {
             <HelpThread key={selected} id={selected} onSeen={markSeen} />
           ) : (
             <div className="grid flex-1 place-items-center">
-              <Empty title="Pick a conversation">Members hear back from “Alárinà team”, never a name.</Empty>
+              <Empty title="Pick a conversation">Members hear back from “MyAlárinà team”, never a name.</Empty>
             </div>
           )}
         </Tile>
       ) : (
-        <Sheet open={!!selected} onOpenChange={(o) => !o && setSelected(null)} title="Conversation" description="Members see replies from “Alárinà team”.">
+        <Sheet open={!!selected} onOpenChange={(o) => !o && setSelected(null)} title="Conversation" description="Members see replies from “MyAlárinà team”.">
           {selected && (
             <div className="flex h-[calc(100dvh-170px)] flex-col">
               <HelpThread key={selected} id={selected} onSeen={markSeen} />

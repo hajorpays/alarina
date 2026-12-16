@@ -1,5 +1,5 @@
 /**
- * The one look for every Alárinà email: a white card on a soft neutral page. The top of the card
+ * The one look for every MyAlárinà email: a white card on a soft neutral page. The top of the card
  * is a blush band holding the app-icon logo and a small label pill; under it, a centred title, the
  * code or button as the one focus, the details, and a quiet footer.
  *
@@ -136,7 +136,7 @@ ${e.codeNote ? `<div class="a-coral" style="padding-top:12px;font-family:${FONT}
 
 <tr><td class="a-band" align="center" style="background:${C.band};padding:34px 24px 26px;border-radius:27px 27px 0 0">
 <img src="cid:${EMAIL_LOGO_CID}" width="60" height="60" alt="" style="display:block;width:60px;height:60px;border:0;border-radius:15px;margin:0 auto">
-<div class="a-word" style="padding-top:12px;font-family:${DISPLAY};font-size:19px;line-height:1;font-weight:800;letter-spacing:-0.3px;color:${C.ink}">Al&aacute;rin&agrave;</div>
+<div class="a-word" style="padding-top:12px;font-family:${DISPLAY};font-size:19px;line-height:1;font-weight:800;letter-spacing:-0.3px;color:${C.ink}">MyAl&aacute;rin&agrave;</div>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin-top:16px"><tr>
 <td class="a-pill a-coral" style="background:${C.card};border-radius:999px;padding:7px 14px;font-family:${FONT};font-size:11px;line-height:1;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;color:${C.coralText}">${esc(e.eyebrow)}</td>
 </tr></table>
@@ -154,7 +154,7 @@ ${code}${paragraphs}${button}${note}
 
 <tr><td align="center" style="padding:26px 16px 0;font-family:${FONT};font-size:12px;line-height:1.7;color:${C.muted};text-align:center">
 ${e.footer ? `${esc(e.footer)}<br>` : ''}<span style="font-weight:600">Private by default. Trusted by design.</span><br>
-<span style="color:${C.faint}">Al&aacute;rin&agrave; &middot; Lagos, Nigeria</span>
+<span style="color:${C.faint}">MyAl&aacute;rin&agrave; &middot; Lagos, Nigeria</span>
 </td></tr>
 
 </table>

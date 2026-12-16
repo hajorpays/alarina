@@ -17,5 +17,5 @@ export function Forward() {
       })
       .catch((e) => router.replace(e instanceof ApiError && e.status === 401 ? '/sign-in' : '/'));
   }, [router]);
-  return <p className="p-8 text-center text-ink-soft">Opening Alárinà…</p>;
+  return <p className="p-8 text-center text-ink-soft">Opening MyAlárinà…</p>;
 }

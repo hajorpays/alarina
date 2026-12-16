@@ -206,7 +206,7 @@ function Pulse({
             {line}
           </Text>
           <Text variant="subheadline" color="secondaryLabel">
-            {loaded ? `${friends.length} ${friends.length === 1 ? 'friend' : 'friends'} on Alárinà · You help, you don’t date` : ' '}
+            {loaded ? `${friends.length} ${friends.length === 1 ? 'friend' : 'friends'} on MyAlárinà · You help, you don’t date` : ' '}
           </Text>
         </View>
       </Pressable>

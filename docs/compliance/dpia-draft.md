@@ -12,7 +12,7 @@
 
 ## 1. The processing
 
-Alárinà is a private, invitation-led matchmaking service for adults in Lagos.
+MyAlárinà is a private, invitation-led matchmaking service for adults in Lagos.
 
 - Friends (matchmakers) nominate people.
 - Nominees decide for themselves whether to join.

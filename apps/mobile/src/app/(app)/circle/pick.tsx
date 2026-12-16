@@ -41,7 +41,7 @@ const THEME: Record<
 > = {
   pass: {
     title: 'Give a Pass',
-    kicker: 'ALÁRINÀ PASS',
+    kicker: 'MYALÁRINÀ PASS',
     lead: 'For 7 days, your friend browses the singles here who chose to be shown, and can say “Interested”. You can end it any time.',
     button: 'Hand over the pass',
     icon: 'ticket',

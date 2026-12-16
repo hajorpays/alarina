@@ -14,7 +14,7 @@ import { confirm } from '@/ui/action-sheet';
 import { Icon } from '@/ui/icon';
 import { Banner, ErrorState, haptic, Loading, Text } from '@/ui/primitives';
 
-/** One conversation with the Alárinà team (ADR 0053). The team is never named; replies arrive here. */
+/** One conversation with the MyAlárinà team (ADR 0053). The team is never named; replies arrive here. */
 export default function HelpConversation() {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -82,7 +82,7 @@ export default function HelpConversation() {
             <Icon name={TOPIC_ICONS[t.topic]} size={40} color={c.tint} weight="regular" />
           </View>
           <Text variant="headline" weight="800" style={{ fontFamily: rounded }}>
-            Alárinà team
+            MyAlárinà team
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 24, borderRadius: 12, backgroundColor: c.fill }}>
             <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: closed ? c.tertiaryLabel : t.status === 'ANSWERED' ? c.green : c.orange }} />
@@ -139,7 +139,7 @@ function Bubble({ m, entering }: { m: HelpMessageView; entering?: React.Componen
     <Animated.View entering={entering} style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '84%', gap: 3 }}>
       {!mine ? (
         <Text variant="caption1" weight="800" style={{ color: c.tint, marginLeft: space.sm }}>
-          Alárinà team
+          MyAlárinà team
         </Text>
       ) : null}
       <View style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.lg + 4, borderCurve: 'continuous', borderBottomRightRadius: mine ? 6 : radius.lg + 4, borderBottomLeftRadius: mine ? radius.lg + 4 : 6, backgroundColor: mine ? c.label : c.surface }}>

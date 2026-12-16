@@ -8,7 +8,7 @@ import { prefs } from './storage';
  * server or push token is involved. Every time the app opens, the old ones are cancelled and new
  * ones set for later, so they only ever fire after a few days away.
  *
- * Discreet like every Alárinà notification (ADR 0019, 0026): no names, nothing about matches.
+ * Discreet like every MyAlárinà notification (ADR 0019, 0026): no names, nothing about matches.
  * At 7pm local time, outside quiet hours. Only with notification permission, and never after the
  * person turned notifications off in the app.
  */
@@ -47,7 +47,7 @@ export async function scheduleComeback(): Promise<void> {
   for (const r of REMINDERS) {
     ids.push(
       await Notifications.scheduleNotificationAsync({
-        content: { title: 'Alárinà', body: r.body, data: { url: '/discover' } },
+        content: { title: 'MyAlárinà', body: r.body, data: { url: '/discover' } },
         trigger: { type: SchedulableTriggerInputTypes.DATE, date: at(r.days), channelId: 'updates' },
       }),
     );

@@ -93,7 +93,7 @@ const MAX_OPEN_JOIN_REQUESTS = 5;
 const AUTO_VISITS_PER_DAY = 10;
 const DISCOVER_PAGE = 20;
 /** How an open single's card says where they came from (ADR 0034). */
-const OPEN_LABEL = 'Open on Alárinà';
+const OPEN_LABEL = 'Open on MyAlárinà';
 const FALLBACK_NAME = 'A friend';
 
 const notFound = () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', "We couldn't find that.");
@@ -683,7 +683,7 @@ export class CirclesService {
       });
       if (!m) throw notFound();
       // A profile shown before its owner joined (ADR 0055) stays in the circle only.
-      if (m.user.hostedAt) throw conflict('NOT_READY', 'They need to join Alárinà first.');
+      if (m.user.hostedAt) throw conflict('NOT_READY', 'They need to join MyAlárinà first.');
       await lockKey(tx, `spotlight:${m.circleId}`);
       if (!(await this.matching.ready(tx, now, [m.userId])).has(m.userId)) {
         throw conflict('NOT_READY', 'They need to finish setting up their profile first.');

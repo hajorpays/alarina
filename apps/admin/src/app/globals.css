@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
- * Alárinà Admin — smoky glass on a dark room by default, with a light theme.
+ * MyAlárinà Admin — smoky glass on a dark room by default, with a light theme.
  * Every colour the UI uses is a CSS variable, so Settings can swap the theme, the accent palette,
  * the glass tint and the corner roundness live (src/lib/appearance.tsx).
  */
@@ -59,7 +59,7 @@
   --room-3: #e6ddd3;
   --tile-ink: #1d1a20;
 
-  /* Accent palette: "Alárinà" coral (the logo colour) by default. */
+  /* Accent palette: "MyAlárinà" coral (the logo colour) by default. */
   --accent: #e5484d;
   --accent-fg: #ffffff;
   --accent-soft: color-mix(in oklab, var(--accent) 14%, transparent);

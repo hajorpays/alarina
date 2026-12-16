@@ -25,7 +25,7 @@ const ICONS: Record<RemoveReason, IconName> = {
 
 /**
  * "Remove Tola?": their photo, a reason to pick (or type, for "Something else"), then one red
- * button. The reason stays on Alárinà's record only; they're never told it. No approval needed.
+ * button. The reason stays on MyAlárinà's record only; they're never told it. No approval needed.
  * Mount it with a `key` per person so each opening starts fresh.
  */
 export function RemoveSheet({
@@ -235,7 +235,7 @@ export function RemoveSheet({
             >
               <Icon name="lock" size={10} color={c.tertiaryLabel} />
               <Text variant="caption1" color="tertiaryLabel">
-                {`Only Alárinà sees the reason. ${first} isn’t told.`}
+                {`Only MyAlárinà sees the reason. ${first} isn’t told.`}
               </Text>
             </View>
           </View>

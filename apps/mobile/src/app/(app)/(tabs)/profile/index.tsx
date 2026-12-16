@@ -248,7 +248,7 @@ export default function Profile() {
         </Pressable>
       </View>
       <Text variant="caption1" color="tertiaryLabel" align="center" style={{ marginTop: space.sm }}>
-        Alárinà {Constants.expoConfig?.version ?? ''}
+        MyAlárinà {Constants.expoConfig?.version ?? ''}
       </Text>
       <EditSheet config={sheet} onClose={() => setSheet(null)} />
     </RefreshScroll>
@@ -540,7 +540,7 @@ function PhotoStrip({ view }: { view: ParticipantView }) {
   );
 }
 
-/** Web build only: put Alárinà on the home screen or desktop. Hidden once it's installed. */
+/** Web build only: put MyAlárinà on the home screen or desktop. Hidden once it's installed. */
 function InstallRow() {
   const kind = useInstallKind();
   if (!kind) return null;

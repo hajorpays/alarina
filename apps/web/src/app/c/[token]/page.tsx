@@ -18,7 +18,7 @@ export default async function CircleLinkPage({ params }: { params: Promise<{ tok
         <AppLink
           kicker="A private invitation"
           heading="A friend wants you in their circle."
-          steps={['Get the Alárinà app and sign up.', 'Tap this link again to join.', 'Add your details and a photo. Nobody sees you until then.']}
+          steps={['Get the MyAlárinà app and sign up.', 'Tap this link again to join.', 'Add your details and a photo. Nobody sees you until then.']}
           appHref={`alarina://c/${token}`}
         />
       </FlowShell>

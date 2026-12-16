@@ -23,7 +23,7 @@ export function AppLink({ kicker, heading, steps, appHref }: { kicker: string; h
       </ol>
       <div className="flex flex-col gap-3">
         <a href={appHref} className="inline-flex h-12 items-center justify-center rounded-full bg-ink px-6 font-semibold text-white">
-          Open in Alárinà
+          Open in MyAlárinà
         </a>
         {live.length ? (
           <div className="flex gap-3">

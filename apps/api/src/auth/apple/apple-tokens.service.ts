@@ -9,7 +9,7 @@ const TIMEOUT_MS = 8000;
 
 /**
  * Sign in with Apple tokens, kept only so they can be revoked (App Store guideline 5.1.1(v)):
- * deleting an account also revokes the person's Sign in with Apple authorisation for Alárinà.
+ * deleting an account also revokes the person's Sign in with Apple authorisation for MyAlárinà.
  * At sign-in the app's one-time authorisation code is exchanged for a refresh token, stored
  * encrypted against the hashed Apple account id; it's never used for anything else. Without
  * APPLE_TEAM_ID / APPLE_KEY_ID / APPLE_PRIVATE_KEY this does nothing. A failure never blocks

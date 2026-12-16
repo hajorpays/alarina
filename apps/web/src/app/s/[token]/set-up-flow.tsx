@@ -121,7 +121,7 @@ export function SetUpFlow({ token }: { token: string }) {
     return (
       <Notice
         title={view.status === 'CLOSED' && !noMore ? 'All done' : 'Done. Nothing is shown.'}
-        body={noMore ? 'We won’t email you about Alárinà again.' : 'This link has ended. If you joined Alárinà, everything is in the app.'}
+        body={noMore ? 'We won’t email you about MyAlárinà again.' : 'This link has ended. If you joined MyAlárinà, everything is in the app.'}
       />
     );
   }
@@ -130,7 +130,7 @@ export function SetUpFlow({ token }: { token: string }) {
     return (
       <Panel>
         <Kicker>Good news</Kicker>
-        <Title>You’re already on Alárinà</Title>
+        <Title>You’re already on MyAlárinà</Title>
         <Lead>Open the app: {who}’s invite to {view.circleName} is waiting for you there. Nothing was shown here.</Lead>
         <Stores />
       </Panel>
@@ -168,7 +168,7 @@ export function SetUpFlow({ token }: { token: string }) {
         <Kicker>Your way</Kicker>
         <Title>Set it up in the app</Title>
         <ol className="flex flex-col gap-3">
-          {['Get Alárinà on your phone.', 'Sign up with the email this came to.', `Say yes to ${who}’s invite — your answers, your photo.`].map((s, i) => (
+          {['Get MyAlárinà on your phone.', 'Sign up with the email this came to.', `Say yes to ${who}’s invite — your answers, your photo.`].map((s, i) => (
             <li key={s} className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-line">
               <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-footnote font-bold text-white">{i + 1}</span>
               <span className="text-subheadline text-ink">{s}</span>
@@ -246,7 +246,7 @@ export function SetUpFlow({ token }: { token: string }) {
           <>
             <Title>First, two quick things</Title>
             <Toggle on={adult} onChange={setAdult} label="I’m 18 or older" />
-            <Toggle on={single} onChange={setSingle} label="I’m single" hint="Alárinà circles are only for singles." />
+            <Toggle on={single} onChange={setSingle} label="I’m single" hint="MyAlárinà circles are only for singles." />
           </>
         ) : null}
 
@@ -271,7 +271,7 @@ export function SetUpFlow({ token }: { token: string }) {
               }}
               className="h-14 w-full rounded-2xl bg-white px-4 text-title3 text-ink ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-clay"
             />
-            <p className="text-footnote text-ink-soft">{age !== null && age < 18 ? 'Alárinà is for adults aged 18 and over.' : 'Members see your age, never your birthday.'}</p>
+            <p className="text-footnote text-ink-soft">{age !== null && age < 18 ? 'MyAlárinà is for adults aged 18 and over.' : 'Members see your age, never your birthday.'}</p>
           </>
         ) : null}
 
@@ -506,7 +506,7 @@ function HideBlock({ busy, noMore, setNoMore, onHide, label, open }: { busy: boo
     <div className="flex flex-col gap-3 rounded-2xl bg-white p-4 ring-1 ring-line">
       <label className="flex cursor-pointer items-center gap-3 text-subheadline text-ink">
         <input type="checkbox" checked={noMore} onChange={(e) => setNoMore(e.target.checked)} className="size-5 accent-[var(--color-clay)]" />
-        Don’t email me about Alárinà again
+        Don’t email me about MyAlárinà again
       </label>
       <Button variant="secondary" onClick={onHide} busy={busy} className="text-danger">
         {label}

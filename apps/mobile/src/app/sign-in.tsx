@@ -32,7 +32,7 @@ import { CAPTION_H, DemoCaption, DemoFullScreen, PhoneDemo, phoneWidthFor, useDe
 /** No passwords (ADR 0051): an email code, Google or Apple, then the phone stays signed in. */
 type Step = 'start' | 'code' | 'consent';
 
-const deviceLabel = (IS_WEB ? 'Web browser · Alárinà' : `${Device.modelName ?? (Platform.OS === 'ios' ? 'iPhone' : 'Android phone')} · Alárinà app`).slice(0, 120);
+const deviceLabel = (IS_WEB ? 'Web browser · MyAlárinà' : `${Device.modelName ?? (Platform.OS === 'ios' ? 'iPhone' : 'Android phone')} · MyAlárinà app`).slice(0, 120);
 
 /** Web: the verifier waits here (this tab only) while the page goes to Google and back. */
 const GOOGLE_VERIFIER = 'alarina.google-verifier';
@@ -439,7 +439,7 @@ export default function SignIn() {
         title: (
           <>
             {'Welcome to '}
-            <Coral>Alárinà.</Coral>
+            <Coral>MyAlárinà.</Coral>
           </>
         ),
         subtitle: 'Two quick things before we create your account.',

@@ -1,7 +1,7 @@
 import { Platform, type TextStyle } from 'react-native';
 
 /**
- * Alárinà native design tokens (ADR 0025, redesigned for ADR 0031).
+ * MyAlárinà native design tokens (ADR 0025, redesigned for ADR 0031).
  *
  * Apple HIG structure: system-style neutrals in light and dark variants, one brand accent (a warm
  * coral red, after the product owner's Dribbble reference), and glass materials over photos. The

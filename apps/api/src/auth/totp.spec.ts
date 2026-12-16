@@ -29,7 +29,7 @@ describe('TOTP', () => {
     const secret = newTotpSecret();
     expect(secret).toMatch(/^[A-Z2-7]{32}$/);
     const uri = totpUri(secret, 'Ayodeji');
-    expect(uri.startsWith('otpauth://totp/Alarina%20Staff%3AAyodeji?')).toBe(true);
+    expect(uri.startsWith('otpauth://totp/MyAlarina%20Staff%3AAyodeji?')).toBe(true);
     expect(uri).toContain(`secret=${secret}`);
   });
 });

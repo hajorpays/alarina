@@ -42,7 +42,7 @@ export async function fetchEvidence(reportId: string, mediaId: string): Promise<
       cache: 'no-store',
     });
   } catch {
-    throw new ApiError(0, 'NETWORK', "We couldn't reach Alárinà. Check your connection and try again.", {});
+    throw new ApiError(0, 'NETWORK', "We couldn't reach MyAlárinà. Check your connection and try again.", {});
   }
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;

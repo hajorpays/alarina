@@ -767,7 +767,7 @@ function GetStarted({ pool, canBeOpen, onOpened, onRefresh, refreshing }: { pool
   );
 }
 
-/** Shown until you add a photo: everyone on Alárinà has one (ADR 0034). */
+/** Shown until you add a photo: everyone on MyAlárinà has one (ADR 0034). */
 function PhotoGate() {
   const c = useColors();
   const t = useSharedValue(0);

@@ -119,7 +119,7 @@ export class OtpService {
       } else {
         await this.sms.send({
           to: contact.value,
-          body: `Your Alárinà code is ${issued.code}. It expires in ${minutes} minutes. Never share this code.`,
+          body: `Your MyAlárinà code is ${issued.code}. It expires in ${minutes} minutes. Never share this code.`,
         });
       }
     } catch {

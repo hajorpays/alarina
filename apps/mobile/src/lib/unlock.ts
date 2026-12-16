@@ -36,7 +36,7 @@ export async function setUnlockOn(on: boolean): Promise<void> {
 /** Asks for the face or finger; the phone's passcode is the fallback. True when it matched. */
 export async function authenticate(): Promise<boolean> {
   const r = await LocalAuthentication.authenticateAsync({
-    promptMessage: 'Unlock Alárinà',
+    promptMessage: 'Unlock MyAlárinà',
     cancelLabel: 'Cancel',
     fallbackLabel: 'Use passcode',
     disableDeviceFallback: false,

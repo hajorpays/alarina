@@ -1,10 +1,10 @@
 /**
- * The Alárinà mark: two rounded strokes leaning in to make a heart, white on the coral squircle
+ * The MyAlárinà mark: two rounded strokes leaning in to make a heart, white on the coral squircle
  * (docs/brand.md › Logo). Kept as its own small SVG so the admin app has no dependency on apps/web.
  */
 export function Mark({ size = 32 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="Alárinà">
+    <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="MyAlárinà">
       <defs>
         <linearGradient id="mark-bg" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#FF5C5C" />

@@ -113,7 +113,7 @@ export function InvitationFlow({ token }: { token: string }) {
     return (
       <Notice title="Thank you for letting us know">
         {doNotContactAgain
-          ? "We won't send you Alárinà invitations again. "
+          ? "We won't send you MyAlárinà invitations again. "
           : 'This invitation is closed. '}
         We won&apos;t tell {them} that you declined — they&apos;ll only see that you responded.
       </Notice>
@@ -182,7 +182,7 @@ export function InvitationFlow({ token }: { token: string }) {
             </h1>
             {!named && (
               <p className="mt-3 text-ink-soft">
-                They chose not to share their name. Alárinà knows who sent it.
+                They chose not to share their name. MyAlárinà knows who sent it.
               </p>
             )}
           </div>
@@ -194,7 +194,7 @@ export function InvitationFlow({ token }: { token: string }) {
           )}
           <div className="space-y-3 leading-relaxed text-ink-soft">
             <p>
-              Alárinà is a private introduction service. Introductions happen only when both people
+              MyAlárinà is a private introduction service. Introductions happen only when both people
               say yes.
             </p>
             <ul className="list-disc space-y-1 pl-5">
@@ -362,7 +362,7 @@ export function InvitationFlow({ token }: { token: string }) {
             </p>
           </div>
           <Checkbox id="dnc" checked={doNotContactAgain} onChange={setDoNotContactAgain}>
-            Don&apos;t send me Alárinà invitations again, from anyone.
+            Don&apos;t send me MyAlárinà invitations again, from anyone.
           </Checkbox>
           {error && (
             <p role="alert" className="text-subheadline text-danger">
@@ -426,7 +426,7 @@ function CircleIntro({
         </blockquote>
       )}
       <ol className="list-decimal space-y-1 pl-5 leading-relaxed text-ink-soft">
-        <li>Get the Alárinà app.</li>
+        <li>Get the MyAlárinà app.</li>
         <li>
           Sign up with {emailMasked ? <span className="font-medium text-ink">{emailMasked}</span> : 'this email address'}.
           Your invite will be waiting.

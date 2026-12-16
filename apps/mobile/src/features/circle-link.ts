@@ -14,7 +14,7 @@ export async function shareCircleLink(circleId: string): Promise<void> {
   try {
     const link = await api<CircleLinkView>(`/circles/${circleId}/link`, { method: 'POST' });
     const url = `${WEB_URL}/c/${link.token}`;
-    const r = await shareMessage(`Be my friend on Alárinà and join my circle: ${url}`);
+    const r = await shareMessage(`Be my friend on MyAlárinà and join my circle: ${url}`);
     if (r === 'copied') toast.success('Link copied. Paste it to a friend.');
   } catch (e) {
     toast.error(errorMessage(e));
@@ -22,14 +22,14 @@ export async function shareCircleLink(circleId: string): Promise<void> {
 }
 
 /**
- * Share a one-use pass link (ADR 0049) with a friend who isn't on Alárinà yet. They sign up, open
+ * Share a one-use pass link (ADR 0049) with a friend who isn't on MyAlárinà yet. They sign up, open
  * it, and the pass starts on their yes. Returns true once shared or copied.
  */
 export async function sharePassLink(circleId: string, days: number): Promise<boolean> {
   try {
     const link = await api<PassLinkView>('/circles/mine/pass-links', { method: 'POST', body: { circleId, days } });
     const url = `${WEB_URL}/p/${link.token}`;
-    const r = await shareMessage(`I saved you a pass to my circle on Alárinà: ${url}`);
+    const r = await shareMessage(`I saved you a pass to my circle on MyAlárinà: ${url}`);
     if (r === 'copied') toast.success('Link copied. Paste it to your friend.');
     return true;
   } catch (e) {

@@ -5,7 +5,7 @@ import { api, createTestApp, H, onboard, resetDb, signInNamed, type TestContext 
 const P = { phone: '0803 920 0201', e164: '+2348039200201', name: 'Simisola' };
 const F = { phone: '0803 920 0202', e164: '+2348039200202', name: 'Chiamaka' };
 
-/** Keeping Alárinà for something real: community standards, and "Be open" earned by a vouch. */
+/** Keeping MyAlárinà for something real: community standards, and "Be open" earned by a vouch. */
 describe('Conduct', () => {
   let ctx: TestContext;
 

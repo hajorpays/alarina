@@ -49,7 +49,7 @@ export function UnlockScreen({ ready }: { ready: boolean }) {
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg, paddingHorizontal: space.xl }}>
         <Logo size={44} />
         <Text variant="title2" weight="800" align="center">
-          {offline ? 'Can’t connect' : 'Alárinà is locked'}
+          {offline ? 'Can’t connect' : 'MyAlárinà is locked'}
         </Text>
         {offline ? (
           <Text variant="subheadline" color="secondaryLabel" align="center">

@@ -73,7 +73,7 @@ export default function GenotypeScreen() {
             {consent ? <Icon name="check" size={12} color={c.background} /> : null}
           </View>
           <Text variant="subheadline" style={{ flex: 1 }}>
-            I agree to Alárinà using my genotype only to decide who I can see.
+            I agree to MyAlárinà using my genotype only to decide who I can see.
           </Text>
         </Pressable>
       ) : null}

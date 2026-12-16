@@ -166,7 +166,7 @@ export class PrivacyService {
     const data = {
       generatedAt: new Date().toISOString(),
       notice:
-        'This is the personal data Alárinà holds about you. Reports other people made about you ' +
+        'This is the personal data MyAlárinà holds about you. Reports other people made about you ' +
         'are not included, to protect them; safety decisions about you are. Keep this file private.',
       account: {
         preferredName: u.preferredName,

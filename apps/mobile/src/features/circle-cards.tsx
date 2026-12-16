@@ -500,7 +500,7 @@ export function MemberStrip({ circleId, onBrowse }: { circleId: string; onBrowse
 }
 
 
-/** ✓ / ✗ for a circle's entry requirements (Alárinà checks; nobody sees documents). */
+/** ✓ / ✗ for a circle's entry requirements (MyAlárinà checks; nobody sees documents). */
 export function Checks({ checks, compact }: { checks: RequirementCheck[]; compact?: boolean }) {
   const c = useColors();
   if (!checks.length) return null;

@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-// The Alárinà widget (ADR 0035). Discreet by design: it shows counts, never a member's name,
+// The MyAlárinà widget (ADR 0035). Discreet by design: it shows counts, never a member's name,
 // photo or anything about a match, because a home or lock screen is seen by others (§6.12).
 
 private let appGroup = "group.ng.alarina.app"
@@ -318,7 +318,7 @@ struct AlarinaWidget: Widget {
         StaticConfiguration(kind: kind, provider: AlarinaProvider()) { entry in
             AlarinaWidgetView(entry: entry)
         }
-        .configurationDisplayName("Alárinà")
+        .configurationDisplayName("MyAlárinà")
         .description("What’s new for you, at a glance. Never names or photos.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
         .contentMarginsDisabled()

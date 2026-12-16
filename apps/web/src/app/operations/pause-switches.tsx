@@ -54,7 +54,7 @@ export function PauseSwitches() {
           Pause switches
         </h1>
         <p className="mt-2 text-ink-soft">
-          Stop one part of Alárinà during an incident, without a deploy. A change takes effect
+          Stop one part of MyAlárinà during an incident, without a deploy. A change takes effect
           within 10 seconds and is logged.
         </p>
       </div>

@@ -54,7 +54,7 @@ function stepsFor(who: TourFor): Step[] {
     ];
   }
   return [
-    { route: '/discover', icon: 'heart', title: 'Welcome to Alárinà', body: 'You meet people through friends, not strangers. Here’s a 30-second look around.' },
+    { route: '/discover', icon: 'heart', title: 'Welcome to MyAlárinà', body: 'You meet people through friends, not strangers. Here’s a 30-second look around.' },
     ...(who.people
       ? [
           { route: '/discover', target: 'discover.deck', icon: 'heart', title: 'Swipe to meet', body: 'Swipe right if you’re interested, left to pass. Nobody is ever told you passed.' } as Step,

@@ -172,7 +172,7 @@ export const VISITOR_PASS_HOURS = 24;
  */
 export const CIRCLE_OPENS_AT = 2;
 
-/** What Alárinà checks before someone joins or visits; the coordinator only sees ✓ or ✗. */
+/** What MyAlárinà checks before someone joins or visits; the coordinator only sees ✓ or ✗. */
 export type EntryRequirement = 'EMAIL_VERIFIED' | 'ID_VERIFIED' | 'PROFILE_COMPLETE' | 'INTENTION_SET' | 'SAME_STATE';
 export const ENTRY_REQUIREMENTS: EntryRequirement[] = ['EMAIL_VERIFIED', 'ID_VERIFIED', 'PROFILE_COMPLETE', 'INTENTION_SET', 'SAME_STATE'];
 export const REQUIREMENT_LABELS: Record<EntryRequirement, string> = {
@@ -267,7 +267,7 @@ export interface JoinRequestView {
   person: PersonCard | null;
   /** The member who brought them in (ADR 0032); null for an old self-application. */
   broughtBy: string | null;
-  /** Your entry requirements, checked by Alárinà. */
+  /** Your entry requirements, checked by MyAlárinà. */
   checks: RequirementCheck[];
 }
 
@@ -353,7 +353,7 @@ export interface SisterOption {
   membersBand: string | null;
 }
 
-/** A one-use pass link for someone not on Alárinà yet. Once opened it becomes an offer to them. */
+/** A one-use pass link for someone not on MyAlárinà yet. Once opened it becomes an offer to them. */
 export interface OwnerPassLink {
   id: string;
   days: number;

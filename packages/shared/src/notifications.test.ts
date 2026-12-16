@@ -11,7 +11,7 @@ describe('notificationSmsText', () => {
   const text = notificationSmsText('https://alarina.example/');
 
   it('is one generic line that links to the signed-in home', () => {
-    expect(text).toBe('Alárinà: you have an update. See it at https://alarina.example/home');
+    expect(text).toBe('MyAlárinà: you have an update. See it at https://alarina.example/home');
   });
 
   it.each([

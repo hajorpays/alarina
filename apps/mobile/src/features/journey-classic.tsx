@@ -282,7 +282,7 @@ export default function JourneyClassic() {
   switch (step) {
     case 'goal':
       say = 'Hi! I help people find love through the friends who know them best.';
-      title = 'What brings you to Alárinà?';
+      title = 'What brings you to MyAlárinà?';
       body = (
         <Options>
           <Option icon="heart" title="Find someone for me" body="I’m single and ready to meet someone" on={a.goal === 'me'} onPress={() => pick('goal', 'me')} />
@@ -349,7 +349,7 @@ export default function JourneyClassic() {
           <Pledge icon="lock" text="If you say no to someone, they’re never told." />
           <View style={{ height: space.sm }} />
           <Check on={a.consent[0]} onPress={() => set('consent', [!a.consent[0], a.consent[1]])} text="I want to take part in matchmaking." />
-          <Check on={a.consent[1]} onPress={() => set('consent', [a.consent[0], !a.consent[1]])} text="Alárinà may use my answers to decide who I could meet." />
+          <Check on={a.consent[1]} onPress={() => set('consent', [a.consent[0], !a.consent[1]])} text="MyAlárinà may use my answers to decide who I could meet." />
         </View>
       );
       cta = {
@@ -484,7 +484,7 @@ export default function JourneyClassic() {
             ))}
             <Tile label={GENOTYPES.UNKNOWN} wide on={a.genotype === 'UNKNOWN'} onPress={() => { haptic.tap(); set('genotype', 'UNKNOWN'); }} />
           </View>
-          <Check on={a.genotypeConsent} onPress={() => set('genotypeConsent', !a.genotypeConsent)} text="I agree to Alárinà using my genotype only to decide who I can see. It’s never shown to anyone." />
+          <Check on={a.genotypeConsent} onPress={() => set('genotypeConsent', !a.genotypeConsent)} text="I agree to MyAlárinà using my genotype only to decide who I can see. It’s never shown to anyone." />
           <Text variant="footnote" color="secondaryLabel">
             We never introduce two people who could both pass on sickle cell, so AS won’t see AS or SS. If you don’t know yet, you’ll see AA for now; a quick test at any clinic will tell you. This isn’t medical advice.
           </Text>

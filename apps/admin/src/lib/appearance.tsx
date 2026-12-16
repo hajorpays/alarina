@@ -15,7 +15,7 @@ export interface Appearance {
 }
 
 export const PALETTES: { id: Palette; label: string; swatch: string }[] = [
-  { id: 'alarina', label: 'Alárinà', swatch: '#e5484d' },
+  { id: 'alarina', label: 'MyAlárinà', swatch: '#e5484d' },
   { id: 'harbour', label: 'Harbour', swatch: '#2a97ab' },
   { id: 'grove', label: 'Grove', swatch: '#3f9a66' },
   { id: 'ember', label: 'Ember', swatch: '#d9722e' },

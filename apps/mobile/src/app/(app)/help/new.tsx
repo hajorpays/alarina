@@ -14,7 +14,7 @@ import { Mascot, mascotName } from '@/ui/mascot';
 import { Banner, Button, haptic, Text } from '@/ui/primitives';
 
 /**
- * Write to the Alárinà team (ADR 0053): what it's about, then what happened. Through the companion
+ * Write to the MyAlárinà team (ADR 0053): what it's about, then what happened. Through the companion
  * it reads as telling them; it reaches the same people either way.
  */
 export default function NewHelpRequest() {
@@ -57,7 +57,7 @@ export default function NewHelpRequest() {
                 {name}
               </Text>
               <Text variant="subheadline" style={{ lineHeight: 20 }}>
-                Tell me what’s going on. I’ll pass it straight to the Alárinà team, and they’ll reply here.
+                Tell me what’s going on. I’ll pass it straight to the MyAlárinà team, and they’ll reply here.
               </Text>
             </View>
           </Animated.View>
@@ -109,7 +109,7 @@ export default function NewHelpRequest() {
             style={{ minHeight: 160, padding: space.md, borderRadius: radius.card - 6, borderCurve: 'continuous', backgroundColor: c.surface, color: c.label, fontSize: 17, lineHeight: 23, textAlignVertical: 'top' }}
           />
           <Text variant="caption1" color="tertiaryLabel" style={{ marginLeft: space.xs }}>
-            Only the Alárinà support team reads this. Please don’t send ID documents or passwords.
+            Only the MyAlárinà support team reads this. Please don’t send ID documents or passwords.
           </Text>
         </View>
         {error ? <Banner message={error} /> : null}

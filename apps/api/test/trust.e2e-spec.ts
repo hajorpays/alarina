@@ -374,7 +374,7 @@ describe('Trust framework (Phase 4)', () => {
       expect(await ctx.prisma.recommendation.count()).toBe(0);
     });
 
-    it('lets the recommender stay unnamed to the person, while Alárinà keeps the author', async () => {
+    it('lets the recommender stay unnamed to the person, while MyAlárinà keeps the author', async () => {
       const { cookie, b } = await participant();
       const { m, trustId } = await trust(cookie, M);
       await m

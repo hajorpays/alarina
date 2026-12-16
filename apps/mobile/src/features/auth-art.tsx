@@ -203,7 +203,7 @@ export function ShieldArt() {
   );
 }
 
-/** "Create an account": your people in rings around the Alárinà tile. Real photos, never drawn people. */
+/** "Create an account": your people in rings around the MyAlárinà tile. Real photos, never drawn people. */
 export function CirclesArt() {
   const c = useColors();
   const faces = [

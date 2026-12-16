@@ -86,7 +86,7 @@ function Sidebar({ index }: { index: number }) {
       id="app-sidebar"
       className="fixed inset-y-0 left-0 z-40 hidden w-[17rem] flex-col border-r border-ink/[0.06] bg-white/75 px-4 py-6 backdrop-blur-2xl lg:flex"
     >
-      <Link href="/" aria-label="Alárinà" className="mb-6 rounded-lg px-3">
+      <Link href="/" aria-label="MyAlárinà" className="mb-6 rounded-lg px-3">
         <Logo size={28} />
       </Link>
       <nav aria-label="Staff" className="flex flex-1 flex-col gap-5 overflow-y-auto">

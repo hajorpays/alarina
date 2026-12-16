@@ -1,10 +1,10 @@
 Pod::Spec.new do |s|
   s.name           = 'AlarinaLiveActivity'
   s.version        = '1.0.0'
-  s.summary        = 'Starts and ends the Alárinà pass Live Activity (Dynamic Island).'
+  s.summary        = 'Starts and ends the MyAlárinà pass Live Activity (Dynamic Island).'
   s.description    = s.summary
   s.license        = 'UNLICENSED'
-  s.author         = 'Alárinà'
+  s.author         = 'MyAlárinà'
   s.homepage       = 'https://alarina.ng'
   s.platforms      = { :ios => '16.4' }
   s.swift_version  = '5.9'

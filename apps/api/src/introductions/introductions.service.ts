@@ -176,8 +176,8 @@ export class IntroductionsService {
   }
 
   private sourceFor(p: Loaded, me: IntroductionParty): string {
-    if (p.type === 'PLATFORM_DISCOVERED') return 'Suggested by Alárinà';
-    if (p.type === 'OPEN_MATCH') return 'Met on Alárinà';
+    if (p.type === 'PLATFORM_DISCOVERED') return 'Suggested by MyAlárinà';
+    if (p.type === 'OPEN_MATCH') return 'Met on MyAlárinà';
     if (p.type === 'CIRCLE_MATCH') {
       const name = p.facilitators.find((f) => f.role === 'INITIATOR')?.user.preferredName;
       return name ? `Met in ${name}'s circle` : 'Met in a circle';

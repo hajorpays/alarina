@@ -15,7 +15,7 @@ export class ApiError extends Error {
 }
 
 const TOKEN_KEY = 'alarina.session';
-const NETWORK_MESSAGE = "We couldn't reach Alárinà. Check your connection and try again.";
+const NETWORK_MESSAGE = "We couldn't reach MyAlárinà. Check your connection and try again.";
 
 /** The web build: the session is the httpOnly cookie the browser sends (ADR 0011). */
 export const IS_WEB = Platform.OS === 'web';

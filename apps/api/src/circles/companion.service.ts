@@ -233,10 +233,10 @@ const FIND_A_CIRCLE: CompanionNudge = { kind: 'FIND_A_CIRCLE', text: 'Your frien
 /**
  * ADR 0053: twice a week the companion simply asks how things are going, on two days that differ by
  * member (one early in the week, one late) so it never feels like a broadcast. "Something's
- * bothering me" opens a note to the Alárinà team.
+ * bothering me" opens a note to the MyAlárinà team.
  */
 const CARE_TEXTS = [
-  'Just checking in on you. How’s Alárinà treating you this week?',
+  'Just checking in on you. How’s MyAlárinà treating you this week?',
   'Hey, quick one. Is everything going okay here? If anything’s bothering you, tell me.',
   'How are you finding things? If something feels off, I’ll pass it to the team.',
   'Checking in. Anyone or anything making this harder than it should be?',

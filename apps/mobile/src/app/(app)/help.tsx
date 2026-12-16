@@ -16,7 +16,7 @@ import { RefreshScroll } from '@/ui/refresh-scroll';
 import { NoResults, SearchField } from '@/ui/search-field';
 
 /**
- * Help (ADR 0053): quick answers, a way to reach the Alárinà team about anything (a complaint
+ * Help (ADR 0053): quick answers, a way to reach the MyAlárinà team about anything (a complaint
  * included), your companion as a friendly way in, and every conversation you've had with the team.
  */
 export default function Help() {

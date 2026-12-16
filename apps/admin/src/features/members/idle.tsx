@@ -23,7 +23,7 @@ export function IdleExplainer() {
   return (
     <Stagger className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
       <Point tone="sky" icon={<EyeOff className="size-5" />} title="Private by design">
-        Nobody browses members on Alárinà, staff included. Look up one person, for one reason.
+        Nobody browses members on MyAlárinà, staff included. Look up one person, for one reason.
       </Point>
       <Point icon={<AtSign className="size-5" />} title="Their full email">
         The whole address, exactly. Part of an email or a name won’t find anyone.

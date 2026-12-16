@@ -31,7 +31,7 @@ const first = (n?: string | null) => n?.trim().split(/\s+/)[0] || null;
 type WithMessages = HelpRequest & { messages: HelpMessage[] };
 
 /**
- * Help (ADR 0053): a member writes to the Alárinà team (from Help, or by telling their companion)
+ * Help (ADR 0053): a member writes to the MyAlárinà team (from Help, or by telling their companion)
  * and the team replies in the same thread. Only the member and support staff can read it. Staff are
  * never named to the member, and every staff read and reply is audited. Text only, encrypted.
  */

@@ -1,4 +1,4 @@
--- ADR 0049: one-use pass links for friends not on Alárinà yet.
+-- ADR 0049: one-use pass links for friends not on MyAlárinà yet.
 CREATE TABLE "circle_pass_links" (
   "id" UUID NOT NULL,
   "circle_id" UUID NOT NULL,

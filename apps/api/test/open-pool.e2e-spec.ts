@@ -91,7 +91,7 @@ describe('Open singles', () => {
     const dw = await discover(w);
     expect(dw.open).toBe(true);
     expect(dw.cards.map((c) => c.userId)).toEqual([m.id]);
-    expect(dw.cards[0]).toMatchObject({ circleId: null, vouch: 'Open on Alárinà' });
+    expect(dw.cards[0]).toMatchObject({ circleId: null, vouch: 'Open on MyAlárinà' });
     expect((await discover(m)).cards.map((c) => c.userId)).toEqual([w.id]);
     await photo(w, m).expect(200);
     await photo(m, w).expect(200);
@@ -127,7 +127,7 @@ describe('Open singles', () => {
     expect((await discover(w)).cards).toEqual([]);
     const incoming = (await m.a.get('/interests').expect(200)).body;
     expect(incoming).toHaveLength(1);
-    expect(incoming[0]).toMatchObject({ source: 'OPEN', circleName: 'Open on Alárinà' });
+    expect(incoming[0]).toMatchObject({ source: 'OPEN', circleName: 'Open on MyAlárinà' });
 
     const yes = (await m.a.post(`/discover/${w.id}`, { action: 'INTERESTED' }).expect(200)).body;
     expect(yes.matched).toBe(true);
@@ -136,7 +136,7 @@ describe('Open singles', () => {
     expect(proposal).toMatchObject({ type: 'OPEN_MATCH', status: 'CONFIRMED' });
     expect(proposal.facilitators).toEqual([]);
     const intro = (await w.a.get(`/introductions/${yes.proposalId}`).expect(200)).body;
-    expect(intro.source).toBe('Met on Alárinà');
+    expect(intro.source).toBe('Met on MyAlárinà');
   });
 
   it('"Not now" stays private, can be taken back, and a reply works from Interested too', async () => {

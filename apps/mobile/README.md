@@ -1,4 +1,4 @@
-# Alárinà — native app (iOS + Android)
+# MyAlárinà — native app (iOS + Android)
 
 Expo SDK 58 + Expo Router. It follows the Apple Human Interface Guidelines on both platforms (ADR 0025). It is a client of the same `/api/v1` backend; every rule and permission check lives in the API.
 
@@ -42,7 +42,7 @@ Conversations use the same Socket.IO signals as the web (ADR 0017): a single-use
 2. Build a development build (`eas build --profile development`). Expo Go on Android can't receive push.
 3. On the API, set `PUSH_PROVIDER=expo` (and optionally `EXPO_ACCESS_TOKEN`).
 
-Until then, the switch under Privacy and Data shows as unavailable and nudges go by email. Every push says only "Alárinà — You have an update." and carries no data.
+Until then, the switch under Privacy and Data shows as unavailable and nudges go by email. Every push says only "MyAlárinà — You have an update." and carries no data.
 
 ## Icons
 

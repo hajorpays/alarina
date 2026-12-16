@@ -81,7 +81,7 @@ const POLL_GAP_MS = 10_000;
 
 /**
  * Dojah (ADR 0047): the member enters their NIN and takes a selfie in Dojah's EasyOnboard flow,
- * which our launch page opens. Alárinà never sees the NIN, the selfie or any image link. Results
+ * which our launch page opens. MyAlárinà never sees the NIN, the selfie or any image link. Results
  * come from Dojah's API, fetched with our secret key, either when Dojah's signed webhook names a
  * reference or when the member's status is checked. A webhook body is never trusted on its own.
  */

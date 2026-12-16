@@ -11,7 +11,7 @@ import { Icon } from '@/ui/icon';
 import { ErrorState, haptic, Loading, Text } from '@/ui/primitives';
 
 /**
- * ID check (ADR 0046): NIN and a selfie on the provider's own page, so Alárinà never sees either.
+ * ID check (ADR 0046): NIN and a selfie on the provider's own page, so MyAlárinà never sees either.
  * A verified ID is needed to send messages in a match chat.
  */
 export default function VerifyScreen() {

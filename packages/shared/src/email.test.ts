@@ -66,7 +66,7 @@ describe('sign-in code and nudge emails', () => {
   it('puts the code in the subject and body, and nothing personal', async () => {
     const { signInCodeEmail, notificationEmail } = await import('./notifications');
     const m = signInCodeEmail('123456', 5);
-    expect(m.subject).toBe('123456 is your Alárinà code');
+    expect(m.subject).toBe('123456 is your MyAlárinà code');
     expect(m.text).toContain('expires in 5 minutes');
     const n = notificationEmail('https://app.alarina.test/');
     expect(n.text).toContain('https://app.alarina.test/home');

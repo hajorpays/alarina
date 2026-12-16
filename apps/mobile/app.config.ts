@@ -6,7 +6,7 @@ import { AndroidConfig, withStringsXml } from 'expo/config-plugins';
  * because build tools turn accented names into different ASCII names and then can't find the
  * app's own Xcode target. iOS shows this through CFBundleDisplayName; Android through app_name.
  */
-const DISPLAY_NAME = 'Alárinà';
+const DISPLAY_NAME = 'MyAlárinà';
 
 function withDisplayName(config: ExpoConfig): ExpoConfig {
   return withStringsXml(config, (c) => {
@@ -23,7 +23,7 @@ const APP_LINK_PATHS = ['/i/', '/c/', '/p/', '/r/', '/f/'];
 
 /**
  * app.json plus verified links (ADR 0050). When the web address is https (staging, production),
- * iOS Universal Links and Android App Links let a tapped invite/circle/pass link open Alárinà
+ * iOS Universal Links and Android App Links let a tapped invite/circle/pass link open MyAlárinà
  * directly, proven by the files the website serves under /.well-known. Another app can't claim
  * them, unlike the `alarina://` scheme, so a link's token goes only to this app.
  */

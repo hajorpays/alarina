@@ -12,7 +12,7 @@ export function SiteHeader({ right, left }: { right?: ReactNode; left?: ReactNod
     <header className="sticky top-0 z-30 bg-ivory/70 shadow-[inset_0_-1px_0_rgb(20_33_61/0.06)] backdrop-blur-2xl backdrop-saturate-[1.6]">
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
         {left ?? (
-          <Link href="/" aria-label="Alárinà home" className="site-brand rounded-lg">
+          <Link href="/" aria-label="MyAlárinà home" className="site-brand rounded-lg">
             <Wordmark />
           </Link>
         )}

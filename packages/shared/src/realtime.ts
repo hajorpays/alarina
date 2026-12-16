@@ -18,7 +18,7 @@ export interface TypingSignal extends ConversationSignal {
 }
 
 export interface PresenceSignal extends ConversationSignal {
-  /** Whether the other person in this conversation has Alárinà open right now. */
+  /** Whether the other person in this conversation has MyAlárinà open right now. */
   online: boolean;
 }
 

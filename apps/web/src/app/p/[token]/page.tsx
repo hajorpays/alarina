@@ -18,7 +18,7 @@ export default async function PassLinkPage({ params }: { params: Promise<{ token
         <AppLink
           kicker="A private invitation"
           heading="A friend saved you a pass to their circle."
-          steps={['Get the Alárinà app and sign up.', 'Tap this link again.', 'Add your details and a photo, then say yes to start your pass.']}
+          steps={['Get the MyAlárinà app and sign up.', 'Tap this link again.', 'Add your details and a photo, then say yes to start your pass.']}
           appHref={`alarina://p/${token}`}
         />
       </FlowShell>

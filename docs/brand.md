@@ -1,12 +1,12 @@
-# Alárinà brand and UI
+# MyAlárinà brand and UI
 
-**Name.** _Alárinà_ is Yoruba for "go-between": the friend who introduces two people.
+**Name.** _MyAlárinà_ is Yoruba for "go-between": the friend who introduces two people.
 
 **Mark.** Two figures lean in to form an "A". A marigold point above them is the friend who introduced them, and an arc joins the two. The source geometry is `MARK` in `apps/web/src/components/brand.tsx`.
 
 ## Logo (2026-11-29, ADR 0031)
 
-Two rounded strokes lean in to make a heart: one solid, one translucent (63%). They stand for two people meeting through a friend, and the shape also reads as a quiet check mark, a "yes". The mark is white on a coral squircle with a gradient from #FF5C5C to #E83048, or solid coral #F2454B on light backgrounds. The wordmark "Alárinà" is set in the system font (SF Pro Display) at weight 800 with tight tracking (-3.5%). No serif.
+Two rounded strokes lean in to make a heart: one solid, one translucent (63%). They stand for two people meeting through a friend, and the shape also reads as a quiet check mark, a "yes". The mark is white on a coral squircle with a gradient from #FF5C5C to #E83048, or solid coral #F2454B on light backgrounds. The wordmark "MyAlárinà" is set in the system font (SF Pro Display) at weight 800 with tight tracking (-3.5%). No serif.
 
 Sources: `apps/mobile/assets/images/{icon,splash-icon,brand-mark,android-icon-*,notification-icon,favicon}.png` (rendered at 4× supersampling) and `apps/web/src/components/brand.tsx` (`MARK`) plus `public/brand/*.svg`. Keep them in sync. The older indigo "A" mark is retired.
 
@@ -131,7 +131,7 @@ Used for the welcome photo wall (`apps/mobile/assets/images/people/`) and the fi
 | c-ngozi (coordinator) | 1531123414780-f74242c2b052 | @princearkman |
 | c-bayo (coordinator) | 1633379335896-c2a6813cb9e5 | @chuxiedaniels |
 
-**Licence:** the [Unsplash License](https://unsplash.com/license): free for commercial use and no attribution required (we credit anyway). Don't sell the photos unaltered, don't compile them into a competing image service, and don't imply that anyone pictured endorses Alárinà. None are Unsplash+ images.
+**Licence:** the [Unsplash License](https://unsplash.com/license): free for commercial use and no attribution required (we credit anyway). Don't sell the photos unaltered, don't compile them into a competing image service, and don't imply that anyone pictured endorses MyAlárinà. None are Unsplash+ images.
 
 **Selection rules:**
 
@@ -199,7 +199,7 @@ Used for the welcome photo wall (`apps/mobile/assets/images/people/`) and the fi
 
 ## Nigerian character
 
-Alárinà is for people across Nigeria, so no single city or language is the default.
+MyAlárinà is for people across Nigeria, so no single city or language is the default.
 
 - **Skyline** (`LagosSkyline`): a lagoon at dusk with a cable-stayed bridge, towers, palms and a yellow danfo. It's the one city scene so far, and its caption names cities across the country ("From Lagos to Kano, Abuja to Port Harcourt"). More city scenes would make it feel less Lagos-led.
 - **Adire texture** (`AdireTexture`): faint resist-dye motifs on indigo panels.

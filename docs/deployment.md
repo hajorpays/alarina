@@ -87,7 +87,7 @@ Do this after any suspected key exposure, and on a schedule (proposed: yearly).
 ## Referral links opening in the mobile app
 
 The app handles `/r/<token>` (`src/app/(app)/r/[token].tsx`), and the web link page offers
-"Open in the Alárinà app" (`alarina://r/<token>`) when you are signed out on the web. A link
+"Open in the MyAlárinà app" (`alarina://r/<token>`) when you are signed out on the web. A link
 opened while signed out is held in memory only and opens once you sign in.
 
 To make the shared `https://<domain>/r/<token>` link open the app directly (universal links /

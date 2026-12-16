@@ -428,7 +428,7 @@ export class ProfileDraftsService {
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dto.dateOfBirth) || Number.isNaN(Date.parse(`${dto.dateOfBirth}T00:00:00Z`))) throw invalid('Enter your date of birth.');
     const age = ageOn(dto.dateOfBirth, now);
-    if (age < 18) throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'UNDER_18', 'Alárinà is for adults aged 18 and over.');
+    if (age < 18) throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'UNDER_18', 'MyAlárinà is for adults aged 18 and over.');
     if (age > 100) throw invalid('Enter your date of birth.');
     if (!STATE_KEYS.includes(dto.state)) throw invalid('Choose where you live.');
     if (!(RELATIONSHIP_INTENTIONS as readonly string[]).includes(dto.intention)) throw invalid('Choose what you are looking for.');
@@ -441,7 +441,7 @@ export class ProfileDraftsService {
     if (!['NEVER', 'SOCIALLY', 'REGULARLY'].includes(dto.drinking)) throw invalid('Tell us whether you drink.');
     // Who they meet follows the pilot's allowed pairings (ADR 0002).
     const pairing = this.config.participation.allowedPairings.find((p) => p.gender === dto.gender);
-    if (!pairing) throw invalid('Alárinà can’t show this profile yet.');
+    if (!pairing) throw invalid('MyAlárinà can’t show this profile yet.');
     return { seeking: pairing.seekingGender };
   }
 

@@ -263,7 +263,7 @@ export default function LandingPage() {
       <footer className="mx-auto flex max-w-6xl flex-col gap-6 border-t border-[#14213d]/[0.08] px-4 py-10 text-subheadline text-[#14213d]/60 sm:flex-row sm:items-start sm:justify-between sm:px-6">
         <div>
           <Logo size={24} />
-          <p className="mt-3">© {new Date().getFullYear()} Alárinà · Made with care in Nigeria</p>
+          <p className="mt-3">© {new Date().getFullYear()} MyAlárinà · Made with care in Nigeria</p>
         </div>
         <p className="max-w-md leading-relaxed">
           Verification and friend recommendations add confidence, but are never a guarantee of

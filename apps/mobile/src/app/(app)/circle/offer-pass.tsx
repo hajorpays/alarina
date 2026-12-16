@@ -69,7 +69,7 @@ export default function OfferPass() {
     }
   }
 
-  /** For someone not on Alárinà yet: a one-use link you send yourself. */
+  /** For someone not on MyAlárinà yet: a one-use link you send yourself. */
   async function shareLink() {
     if (!circle) return;
     haptic.tap();
@@ -164,7 +164,7 @@ export default function OfferPass() {
             <Pressable
               onPress={() => void shareLink()}
               accessibilityRole="button"
-              accessibilityLabel={`Share a ${LABEL[days]} pass link with a friend not on Alárinà`}
+              accessibilityLabel={`Share a ${LABEL[days]} pass link with a friend not on MyAlárinà`}
               style={({ pressed }) => ({ marginHorizontal: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.card - 4, borderCurve: 'continuous', backgroundColor: pressed ? c.surfacePressed : c.surface })}
             >
               <View style={{ width: 28, alignItems: 'center' }}>
@@ -172,7 +172,7 @@ export default function OfferPass() {
               </View>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text variant="body" weight="700">
-                  Not on Alárinà yet?
+                  Not on MyAlárinà yet?
                 </Text>
                 <Text variant="footnote" color="secondaryLabel">
                   {`Share a one-use link for a ${LABEL[days]} pass. It starts when they sign up and say yes.`}

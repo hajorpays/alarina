@@ -103,7 +103,7 @@ function Messages({ messages, memberName }: { messages: HelpMessageView[]; membe
             >
               <span className="flex items-center gap-1 px-1 text-[11px] font-semibold text-fg-faint">
                 {m.fromTeam ? <CheckCheck className="size-3" /> : <UserRound className="size-3" />}
-                {m.fromTeam ? 'Alárinà team' : (memberName ?? 'Member')}
+                {m.fromTeam ? 'MyAlárinà team' : (memberName ?? 'Member')}
               </span>
               <div
                 className={cn(
@@ -187,7 +187,7 @@ function Composer({ t, path }: { t: HelpAdminThread; path: string }) {
         <div className="flex items-center justify-between gap-2 px-1">
           <span className="inline-flex items-center gap-1.5 text-[11.5px] text-fg-faint">
             <Lock className="size-3" />
-            Members see this from “Alárinà team”
+            Members see this from “MyAlárinà team”
           </span>
           <div className="flex items-center gap-2">
             <span className={cn('text-[11.5px] tabular-nums', left < 100 ? 'text-warn' : 'text-fg-faint')} aria-live="polite">

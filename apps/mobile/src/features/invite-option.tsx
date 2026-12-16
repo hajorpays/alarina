@@ -5,7 +5,7 @@ import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
 import { Text } from '@/ui/primitives';
 
-/** One way to add a friend who isn't on Alárinà yet (ADR 0056): a card with a bare icon. */
+/** One way to add a friend who isn't on MyAlárinà yet (ADR 0056): a card with a bare icon. */
 export function InviteOption({
   icon,
   title,

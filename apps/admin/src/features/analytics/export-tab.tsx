@@ -11,7 +11,7 @@ import type { AnalyticsData } from './data';
 import { buildCsv, CSV_COLUMNS, csvFilename, heatmapCsvRows, reportCsvRows, trendCsvRows, type CsvRow } from './logic';
 import { Footnote } from './parts';
 
-/** Saves a CSV made in the browser. A BOM keeps "Alárinà" readable when opened in Excel. */
+/** Saves a CSV made in the browser. A BOM keeps "MyAlárinà" readable when opened in Excel. */
 function saveCsv(name: string, csv: string) {
   const blob = new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);

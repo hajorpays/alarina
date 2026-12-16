@@ -1,4 +1,4 @@
-# Alárinà
+# MyAlárinà
 
 Private, friend-powered matchmaking for Lagos. _Love finds you through your people._
 

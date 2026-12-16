@@ -327,7 +327,7 @@ function Mine({ circle, owned, active, busy, run, onPick }: { circle: MyCircleVi
 }
 
 /**
- * The two things a coordinator does most, side by side: add a friend already on Alárinà, or share
+ * The two things a coordinator does most, side by side: add a friend already on MyAlárinà, or share
  * a link with someone who isn't. Flat and equal, so neither shouts.
  */
 function MainActions({ circle }: { circle: MyCircleView }) {

@@ -20,8 +20,8 @@ const interTight = Inter_Tight({
 });
 
 export const metadata: Metadata = {
-  title: { default: 'Alárinà Admin', template: '%s · Alárinà Admin' },
-  applicationName: 'Alárinà Admin',
+  title: { default: 'MyAlárinà Admin', template: '%s · MyAlárinà Admin' },
+  applicationName: 'MyAlárinà Admin',
   robots: { index: false, follow: false },
 };
 

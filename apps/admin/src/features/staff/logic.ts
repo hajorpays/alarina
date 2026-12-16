@@ -84,7 +84,7 @@ export function changeEffect(change: RoleChange, currentRoles: readonly Role[], 
   const staffNow = currentRoles.some(isAdminRole);
   if (change.kind === 'grant') {
     const base = `${name} gets ${title} access straight away: ${ROLE_ACCESS[change.role].can}`;
-    return staffNow ? base : `${base} This account becomes staff-only and can no longer use the Alárinà app as a member.`;
+    return staffNow ? base : `${base} This account becomes staff-only and can no longer use the MyAlárinà app as a member.`;
   }
   const left = currentRoles.filter((r) => isAdminRole(r) && r !== change.role);
   const base = `${name} loses ${title} access straight away.`;

@@ -288,7 +288,7 @@ export function GuestRecommendForm({
           <p className="pl-8 text-subheadline text-ink-soft">
             It will show as from &ldquo;
             {ANONYMOUS_SENDER[(relationship || 'FRIEND') as NomineeRelationship].toLowerCase()}
-            &rdquo;. Alárinà still keeps a private record.
+            &rdquo;. MyAlárinà still keeps a private record.
           </p>
         )}
       </div>

@@ -18,7 +18,7 @@ export default async function FriendCodePage({ params }: { params: Promise<{ cod
         <AppLink
           kicker="Add a friend"
           heading={`Your friend's code is ${pretty}.`}
-          steps={['Get the Alárinà app and sign up.', 'Tap this link again, or enter the code in Add Friends.', 'You’re friends once they accept.']}
+          steps={['Get the MyAlárinà app and sign up.', 'Tap this link again, or enter the code in Add Friends.', 'You’re friends once they accept.']}
           appHref={`alarina://f/${code.toUpperCase()}`}
         />
       </FlowShell>

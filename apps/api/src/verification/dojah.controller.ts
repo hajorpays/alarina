@@ -34,7 +34,7 @@ const page = (nonce: string, body: string, script = '') => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>ID check · Alárinà</title>
+<title>ID check · MyAlárinà</title>
 <style nonce="${nonce}">
 :root{color-scheme:light dark}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font:16px/1.45 -apple-system,system-ui,sans-serif;background:#F6F5F8;color:#111114}
@@ -46,7 +46,7 @@ p{margin:0;opacity:.7}
 </style></head>
 <body><main><div class="dot"></div>${body}</main>${script}</body></html>`;
 
-const DONE = '<h1>All done</h1><p>Go back to Alárinà to see your result.</p>';
+const DONE = '<h1>All done</h1><p>Go back to MyAlárinà to see your result.</p>';
 
 /**
  * Dojah's hosted ID check (ADR 0047). The launch page holds only public values (app id, public
@@ -99,7 +99,7 @@ export class DojahController {
       select: { id: true },
     });
     if (!open) {
-      res.status(404).send(page(nonce, '<h1>This link has ended</h1><p>Start the ID check again in Alárinà.</p>'));
+      res.status(404).send(page(nonce, '<h1>This link has ended</h1><p>Start the ID check again in MyAlárinà.</p>'));
       return;
     }
     const d = this.dojah.settings;
@@ -120,11 +120,11 @@ export class DojahController {
 (function(){
   var done=${inline(DONE)};
   function show(h){document.querySelector('main').innerHTML='<div class="dot"></div>'+h;}
-  if(typeof Connect!=='function'){show('<h1>Couldn’t open the ID check</h1><p>Check your connection and try again from Alárinà.</p>');return;}
+  if(typeof Connect!=='function'){show('<h1>Couldn’t open the ID check</h1><p>Check your connection and try again from MyAlárinà.</p>');return;}
   var o=${inline(options)};
   o.onSuccess=function(){show(done);};
   o.onClose=function(){show(done);};
-  o.onError=function(){show('<h1>Something went wrong</h1><p>Go back to Alárinà and try again.</p>');};
+  o.onError=function(){show('<h1>Something went wrong</h1><p>Go back to MyAlárinà and try again.</p>');};
   var c=new Connect(o);c.setup();c.open();
 })();
 </script>`,

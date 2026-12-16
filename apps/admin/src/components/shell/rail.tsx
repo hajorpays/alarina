@@ -56,7 +56,7 @@ export function Rail() {
   return (
     <Tooltip.Provider delayDuration={250}>
       <nav aria-label="Sections" className="glass-strong sticky top-3 z-40 hidden h-[calc(100dvh-24px)] w-[68px] shrink-0 flex-col md:flex items-center rounded-tile py-4">
-        <Link href="/" aria-label="Alárinà Admin" className="mb-5">
+        <Link href="/" aria-label="MyAlárinà Admin" className="mb-5">
           <Mark size={34} />
         </Link>
         <div ref={listRef} className="relative flex w-full flex-1 flex-col items-center gap-1.5">

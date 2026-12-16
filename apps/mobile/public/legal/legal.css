@@ -1,4 +1,4 @@
-/* Alárinà legal pages: plain, readable, light and dark. No scripts, no web fonts, nothing loaded
+/* MyAlárinà legal pages: plain, readable, light and dark. No scripts, no web fonts, nothing loaded
    from elsewhere (the app's Content-Security-Policy allows only this site). */
 :root {
   color-scheme: light dark;

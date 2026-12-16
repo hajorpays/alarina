@@ -9,7 +9,7 @@ import { HelpService } from './help.service';
 
 const UUID = new ParseUUIDPipe();
 
-/** Help (ADR 0053): ask the Alárinà team for help, or complain. */
+/** Help (ADR 0053): ask the MyAlárinà team for help, or complain. */
 @ApiTags('help')
 @Controller('help/requests')
 export class HelpController {
@@ -27,7 +27,7 @@ export class HelpController {
 
   @Post()
   @Throttle({ default: { limit: 10, ttl: 60 * 60_000 } })
-  @ApiOperation({ summary: 'Write to the Alárinà team.' })
+  @ApiOperation({ summary: 'Write to the MyAlárinà team.' })
   create(@CurrentAuth() auth: AuthContext, @Body() dto: CreateHelpRequestDto, @Req() req: AppRequest): Promise<HelpThread> {
     return this.help.create(auth.userId, dto, requestIdOf(req));
   }

@@ -1,5 +1,5 @@
 /*
- * Alárinà web app service worker. It keeps ONLY the app itself on the device (its code, fonts
+ * MyAlárinà web app service worker. It keeps ONLY the app itself on the device (its code, fonts
  * and bundled images) so it opens fast and survives a bad connection. It never touches the API:
  * member photos, profiles and messages are never stored here (ADR 0016/0027), so nothing private
  * is left behind on a shared phone or computer.

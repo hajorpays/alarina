@@ -13,11 +13,11 @@ const config = (over: Partial<AppConfig['email']> = {}) =>
       provider: 'brevo',
       smtp: { host: 'smtp-relay.brevo.com', port: 587, user: 'login@smtp-brevo.com', pass: 'not-a-real-key' },
       fromAddress: 'alarina@aysynclabs.com',
-      fromName: 'Alárinà',
+      fromName: 'MyAlárinà',
       ...over,
     },
   }) as AppConfig;
-const message = { to: 'tola@gmail.com', subject: 'Your Alárinà code', text: 'Code', html: '<img src="cid:logo@alarina"><p>Code</p>', tag: 'sign-in' };
+const message = { to: 'tola@gmail.com', subject: 'Your MyAlárinà code', text: 'Code', html: '<img src="cid:logo@alarina"><p>Code</p>', tag: 'sign-in' };
 
 describe('BrevoSmtpEmailProvider', () => {
   beforeEach(() => {
@@ -33,7 +33,7 @@ describe('BrevoSmtpEmailProvider', () => {
       expect.objectContaining({ host: 'smtp-relay.brevo.com', port: 587, secure: false, requireTLS: true, auth: { user: 'login@smtp-brevo.com', pass: 'not-a-real-key' } }),
     );
     expect(sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({ from: { name: 'Alárinà', address: 'alarina@aysynclabs.com' }, to: 'tola@gmail.com', headers: { 'X-Mailin-Tag': 'sign-in' } }),
+      expect.objectContaining({ from: { name: 'MyAlárinà', address: 'alarina@aysynclabs.com' }, to: 'tola@gmail.com', headers: { 'X-Mailin-Tag': 'sign-in' } }),
     );
   });
 

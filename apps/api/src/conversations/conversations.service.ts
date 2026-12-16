@@ -243,7 +243,7 @@ export class ConversationsService {
   }
 
   /**
-   * Block someone you know through Alárinà (ADR 0053): a friend, a fellow member, or someone you
+   * Block someone you know through MyAlárinà (ADR 0053): a friend, a fellow member, or someone you
    * chat with. No longer friends; every chat the two of you share (including check-ins about you)
    * is hidden for both, never to reopen. Introductions are closed by IntroductionsService.
    */

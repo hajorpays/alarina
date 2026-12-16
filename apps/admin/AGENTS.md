@@ -1,4 +1,4 @@
-# apps/admin — Alárinà staff dashboard
+# apps/admin — MyAlárinà staff dashboard
 
 A separate Next.js 15 app (port 3001) for staff only. Members never use it (they use the phone app
 or its web build). It calls the same `/api/v1` through a same-origin proxy (`next.config.ts`), so

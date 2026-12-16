@@ -72,7 +72,7 @@ export function WordSheet({ today, visible, onClose }: { today: CompanionToday; 
   const share = useCallback(async () => {
     haptic.tap();
     setSharing(true);
-    const text = `“${word.text}”\n— ${wordRef(word)}\n\nAlárinà · love finds you through your people`;
+    const text = `“${word.text}”\n— ${wordRef(word)}\n\nMyAlárinà · love finds you through your people`;
     try {
       if (Platform.OS !== 'web' && card.current && (await Sharing.isAvailableAsync())) {
         const { captureRef } = await import('react-native-view-shot');
@@ -114,7 +114,7 @@ export function WordSheet({ today, visible, onClose }: { today: CompanionToday; 
                 {wordRef(word)}
               </Text>
               <Text variant="caption1" weight="600" style={{ color: 'rgba(255,255,255,0.75)' }}>
-                {WORD_THEMES[word.theme]} · Alárinà
+                {WORD_THEMES[word.theme]} · MyAlárinà
               </Text>
             </View>
           </View>

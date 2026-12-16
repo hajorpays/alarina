@@ -435,7 +435,7 @@ describe('Nominations & invitations (Phase 2)', () => {
         'SENT',
       );
       const sms = ctx.sms.latestFor(NOMINEE.e164)!;
-      expect(sms.body).toMatch(/^Adaeze has sent you a private invitation on Alárinà/);
+      expect(sms.body).toMatch(/^Adaeze has sent you a private invitation on MyAlárinà/);
       expect(sms.body.toLowerCase()).not.toMatch(/dating|match|love|relationship/);
       const link = sms.body.match(/https:\/\/\S+/)![0];
       await view(tokenFromLink(link)).expect(200);
@@ -504,7 +504,7 @@ describe('Nominations & invitations (Phase 2)', () => {
       expect(v.relationship).toBe('COLLEAGUE');
       expect(JSON.stringify(v)).not.toContain('Adaeze');
 
-      // Alárinà still knows who sent it (abuse handling, limits, provenance).
+      // MyAlárinà still knows who sent it (abuse handling, limits, provenance).
       const me = await ctx.prisma.user.findFirstOrThrow({ where: { preferredName: 'Adaeze' } });
       expect(inv.nomination).toMatchObject({ nominatorId: me.id, hideNominator: true });
       const audit = await ctx.prisma.auditLog.findFirstOrThrow({
@@ -540,7 +540,7 @@ describe('Nominations & invitations (Phase 2)', () => {
       const token = tokenFromLink(res.body.share.link as string);
       const n = await ctx.prisma.nomination.findFirstOrThrow();
       expect(n.contactEncrypted).toBeNull();
-      // Nothing is sent by Alárinà.
+      // Nothing is sent by MyAlárinà.
       expect(email.list()).toHaveLength(0);
 
       expect((await view(token).expect(200)).body).toMatchObject({ state: 'OPEN', contactKind: 'LINK', emailMasked: null, phoneMasked: null });

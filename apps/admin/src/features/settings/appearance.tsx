@@ -117,7 +117,7 @@ export function AppearanceSettings() {
           <Switch label="Calm motion" checked={appearance.calm} onChange={(v) => set({ calm: v })} />
         </Row>
 
-        <Row title="Start fresh" hint="Dark theme, Alárinà palette, neutral glass." last>
+        <Row title="Start fresh" hint="Dark theme, MyAlárinà palette, neutral glass." last>
           <Button
             variant="glass"
             size="sm"

@@ -52,7 +52,7 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): IN
   // of every route.
   if (config.env === 'development') {
     const doc = new DocumentBuilder()
-      .setTitle('Alárinà API')
+      .setTitle('MyAlárinà API')
       .setDescription('Private, friend-powered matchmaking — v1')
       .setVersion('1.0')
       .addCookieAuth('alarina_session')

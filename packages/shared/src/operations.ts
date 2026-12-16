@@ -83,7 +83,7 @@ export const FEEDBACK_TOPICS = {
   INTRODUCTIONS: 'Introductions',
   MESSAGING: 'Messaging',
   PRIVACY: 'Privacy and safety',
-  OVERALL: 'Alárinà overall',
+  OVERALL: 'MyAlárinà overall',
 } as const;
 export type FeedbackTopic = keyof typeof FEEDBACK_TOPICS;
 export const FEEDBACK_TOPIC_KEYS = Object.keys(FEEDBACK_TOPICS) as FeedbackTopic[];

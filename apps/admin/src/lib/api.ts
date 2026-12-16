@@ -12,7 +12,7 @@ export class ApiError extends Error {
   }
 }
 
-const NETWORK_MESSAGE = "We couldn't reach Alárinà. Check your connection and try again.";
+const NETWORK_MESSAGE = "We couldn't reach MyAlárinà. Check your connection and try again.";
 
 /**
  * Same-origin API client. Credentials stay in an HttpOnly cookie; the custom header satisfies
@@ -49,7 +49,7 @@ export async function api<T>(
       res.status,
       unreachable ? 'UNAVAILABLE' : body.code,
       unreachable
-        ? 'Alárinà is taking a moment to respond. Please try again in a few seconds.'
+        ? 'MyAlárinà is taking a moment to respond. Please try again in a few seconds.'
         : typeof body.message === 'string'
           ? body.message
           : 'Something went wrong. Please try again.',

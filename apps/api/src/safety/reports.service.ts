@@ -122,7 +122,7 @@ export class ReportsService {
   }
 
   /**
-   * Whether the reporter knows this person through Alárinà: accepted friends, members of the same
+   * Whether the reporter knows this person through MyAlárinà: accepted friends, members of the same
    * circle, or one coordinates a circle the other is in. Otherwise the report is a 404, so this
    * never confirms that anyone uses the app.
    */

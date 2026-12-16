@@ -23,7 +23,7 @@ export interface NormalisedVerificationResult {
 
 /**
  * Replaceable identity-verification provider (ADR 0008, ADR 0047: Dojah, NIN + selfie). The person
- * enters their NIN and takes the selfie on the provider's hosted page, so Alárinà never handles
+ * enters their NIN and takes the selfie on the provider's hosted page, so MyAlárinà never handles
  * the NIN or images. Results arrive asynchronously and are applied through
  * VerificationService.applyResult — implementations must authenticate their callbacks.
  */

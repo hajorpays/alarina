@@ -67,7 +67,7 @@ function report(): AnalyticsReport {
       platformCandidatesAcrossNetworks: ok(20),
       byType: [
         { type: 'DIRECT_INTRODUCTION', label: 'Your introduction', offered: ok(6), mutualApproval: rate(2, 5) },
-        { type: 'PLATFORM_DISCOVERED', label: 'Suggested by Alárinà', offered: ok(10), mutualApproval: rate(1, 8) },
+        { type: 'PLATFORM_DISCOVERED', label: 'Suggested by MyAlárinà', offered: ok(10), mutualApproval: rate(1, 8) },
         { type: 'NETWORK_REFERRAL', label: 'Referral', offered: ok(0), mutualApproval: rate(0, 0) },
       ],
       mutualApprovalOverall: rate(3, 13, { min: 0.2, max: 0.3 }),

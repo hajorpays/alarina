@@ -68,7 +68,7 @@ export class CreateNominationDto {
   @ApiPropertyOptional({
     default: false,
     description:
-      'Do not show your name to your friend (EMAIL and SMS only). Alárinà still records who sent it.',
+      'Do not show your name to your friend (EMAIL and SMS only). MyAlárinà still records who sent it.',
   })
   @IsOptional()
   @IsBoolean()
@@ -123,7 +123,7 @@ export class AcceptInvitationDto extends InvitationTokenDto {
 }
 
 export class DeclineInvitationDto extends InvitationTokenDto {
-  @ApiPropertyOptional({ description: 'Never send Alárinà invitations to this number again' })
+  @ApiPropertyOptional({ description: 'Never send MyAlárinà invitations to this number again' })
   @IsOptional()
   @IsBoolean()
   doNotContactAgain?: boolean;

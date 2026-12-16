@@ -135,7 +135,7 @@ export function GuestNominateForm({ showDevHint }: { showDevHint: boolean }) {
           View it now
         </Link>
         <Link href="/" className="text-center text-subheadline font-semibold text-clay">
-          Back to Alárinà
+          Back to MyAlárinà
         </Link>
       </div>
     );
@@ -258,7 +258,7 @@ export function GuestNominateForm({ showDevHint }: { showDevHint: boolean }) {
               <p className="pl-8 text-subheadline text-ink-soft">
                 It will say &ldquo;
                 {ANONYMOUS_SENDER[(relationship || 'FRIEND') as NomineeRelationship]} sent you a
-                private invitation&rdquo;. Alárinà still keeps a private record.
+                private invitation&rdquo;. MyAlárinà still keeps a private record.
               </p>
             )}
           </div>

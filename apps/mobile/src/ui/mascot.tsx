@@ -23,7 +23,7 @@ export type MascotName = 'Obi' | 'Phebe';
 export const mascotName = (name: string | undefined | null): MascotName => (name === 'Obi' ? 'Obi' : 'Phebe');
 
 /**
- * The companion (ADR 0039): a speech bubble with a face, because Alárinà means "go-between".
+ * The companion (ADR 0039): a speech bubble with a face, because MyAlárinà means "go-between".
  * Flat and geometric, in the app's colours: a coral bubble, ink eyes, and an ink fila (Obi) or
  * gele (Phebe). It pops in, breathes, blinks and glances around. `onInk` for dark cards: the
  * headwear turns white so it doesn't disappear. Still with reduced motion or `still`.

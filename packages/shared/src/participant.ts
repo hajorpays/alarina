@@ -556,5 +556,5 @@ export function trustInviteLink(webBaseUrl: string, token: string): string {
 }
 
 export function trustInviteMessage(participantName: string, link: string): string {
-  return `${participantName} would like to add you to their trusted circle on Alárinà. Open this private link to accept: ${link}`;
+  return `${participantName} would like to add you to their trusted circle on MyAlárinà. Open this private link to accept: ${link}`;
 }

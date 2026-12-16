@@ -261,7 +261,7 @@ describe('Out-of-app nudges (ADR 0019)', () => {
     await notify.sweep(t0);
     expect(textsTo(B)).toEqual([]);
     const mail = ctx.email.latestFor(address)!;
-    expect(mail.subject).toBe('You have an update on Alárinà');
+    expect(mail.subject).toBe('You have an update on MyAlárinà');
     expect(mail.tag).toBe('update');
     expect(`${mail.subject} ${mail.text}`.toLowerCase()).not.toMatch(
       /dating|match|love|message from|introduc|hello/,
@@ -451,7 +451,7 @@ describe('Out-of-app nudges (ADR 0019)', () => {
       expect(textsTo(B)).toEqual([]);
       const sent = pushes().list();
       expect(sent).toHaveLength(1);
-      expect(sent[0]).toMatchObject({ token: TOKEN, title: 'Alárinà', body: 'You have an update.' });
+      expect(sent[0]).toMatchObject({ token: TOKEN, title: 'MyAlárinà', body: 'You have an update.' });
       expect(JSON.stringify(sent[0])).not.toMatch(/Dayo|Hello|match|introduc/i);
       expect((await rows()).filter((n) => n.status === 'SENT')).toHaveLength(1);
     });

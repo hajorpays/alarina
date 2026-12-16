@@ -1,6 +1,6 @@
 {
-  "name": "Alárinà",
-  "short_name": "Alárinà",
+  "name": "MyAlárinà",
+  "short_name": "MyAlárinà",
   "description": "Private, friend-powered introductions.",
   "start_url": "/home",
   "scope": "/",

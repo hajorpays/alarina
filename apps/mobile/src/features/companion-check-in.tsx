@@ -81,7 +81,7 @@ const asCard = (k: NonNullable<CompanionCheckInResponse['checkIn']>, key = k.key
 });
 /** For the development preview when the server has nothing to say. */
 const SAMPLE_FOLLOW_UP: Card = { key: 'sample:follow-up', text: 'How did it go with your match? One tap helps me find you better people.', replies: FOLLOW_UP_REPLIES };
-const SAMPLE_CARE: Card = { key: 'sample:care', text: 'Just checking in on you. How’s Alárinà treating you this week?', replies: CARE_REPLIES };
+const SAMPLE_CARE: Card = { key: 'sample:care', text: 'Just checking in on you. How’s MyAlárinà treating you this week?', replies: CARE_REPLIES };
 
 /** Development only: show a check-in now, ignoring pacing. Cycles through every kind. */
 let previewListener: (() => void) | null = null;

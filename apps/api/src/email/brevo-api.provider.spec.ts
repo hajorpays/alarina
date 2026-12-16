@@ -8,14 +8,14 @@ const config = (over: Partial<AppConfig['email']> = {}) =>
       provider: 'brevo-api',
       smtp: { host: 'smtp-relay.brevo.com', port: 587, user: null, pass: null },
       fromAddress: 'alarina@aysynclabs.com',
-      fromName: 'Alárinà',
+      fromName: 'MyAlárinà',
       apiKey: 'xkeysib-not-a-real-key-000000',
       logoUrl: null,
       ...over,
     },
   }) as AppConfig;
-const html = '<td><img src="cid:logo@alarina" width="60" alt=""><div>Alárinà</div><p>Code</p></td>';
-const message = { to: 'tola@gmail.com', subject: 'Your Alárinà code', text: 'Code', html, tag: 'sign-in' };
+const html = '<td><img src="cid:logo@alarina" width="60" alt=""><div>MyAlárinà</div><p>Code</p></td>';
+const message = { to: 'tola@gmail.com', subject: 'Your MyAlárinà code', text: 'Code', html, tag: 'sign-in' };
 
 describe('BrevoApiEmailProvider', () => {
   const fetchMock = jest.fn();
@@ -38,9 +38,9 @@ describe('BrevoApiEmailProvider', () => {
     expect(init.method).toBe('POST');
     expect(init.headers['api-key']).toBe('xkeysib-not-a-real-key-000000');
     expect(body).toMatchObject({
-      sender: { name: 'Alárinà', email: 'alarina@aysynclabs.com' },
+      sender: { name: 'MyAlárinà', email: 'alarina@aysynclabs.com' },
       to: [{ email: 'tola@gmail.com' }],
-      subject: 'Your Alárinà code',
+      subject: 'Your MyAlárinà code',
       textContent: 'Code',
       tags: ['sign-in'],
     });
@@ -52,7 +52,7 @@ describe('BrevoApiEmailProvider', () => {
     const h = sent().body.htmlContent as string;
     expect(h).not.toContain('<img');
     expect(h).not.toContain('cid:');
-    expect(h).toContain('<div>Alárinà</div>');
+    expect(h).toContain('<div>MyAlárinà</div>');
   });
 
   it('points the logo at EMAIL_LOGO_URL when set', async () => {

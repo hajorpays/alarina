@@ -23,7 +23,7 @@ export function PrivacyCover() {
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 9999, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: c.background }]}>
       <Icon name="lock" size={28} color={c.tint} />
       <Text weight="800" style={{ fontFamily: rounded, fontSize: 24, letterSpacing: -0.4 }}>
-        Alárinà
+        MyAlárinà
       </Text>
     </View>
   );

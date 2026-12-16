@@ -1,4 +1,4 @@
-/** An Apple account as Alárinà sees it: the stable account id and, when shared, a verified email. */
+/** An Apple account as MyAlárinà sees it: the stable account id and, when shared, a verified email. */
 export interface AppleIdentity {
   sub: string;
   /** Apple's verified address (often a private relay address). Can be missing on later sign-ins. */

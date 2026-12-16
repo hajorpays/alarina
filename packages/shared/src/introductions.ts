@@ -31,7 +31,7 @@ export const CLOSED_MESSAGE = "This introduction didn't move forward.";
 export interface IntroductionSummary {
   id: string;
   stage: IntroductionStage;
-  /** "Suggested by Alárinà", "Suggested by a friend" or the friend's name if they chose to share it. */
+  /** "Suggested by MyAlárinà", "Suggested by a friend" or the friend's name if they chose to share it. */
   source: string;
   respondBy: string | null;
   createdAt: string;
@@ -220,7 +220,7 @@ export function referralLink(webBaseUrl: string, token: string): string {
 }
 
 export function referralMessage(fromName: string, link: string): string {
-  return `${fromName} would like your help with a private introduction on Alárinà. Open this link to see more: ${link}`;
+  return `${fromName} would like your help with a private introduction on MyAlárinà. Open this link to see more: ${link}`;
 }
 
 export const MAX_INTRODUCTION_NOTE = 400;
@@ -257,7 +257,7 @@ export const PROPOSAL_TYPE_LABELS: Record<ProposalType, string> = {
   DIRECT_INTRODUCTION: 'Your introduction',
   NETWORK_REFERRAL: 'Referral',
   MULTI_PARTY_INTRODUCTION: 'Referral (passed on)',
-  PLATFORM_DISCOVERED: 'Suggested by Alárinà',
+  PLATFORM_DISCOVERED: 'Suggested by MyAlárinà',
   PARTICIPANT_REQUESTED: 'Asked for help',
   CIRCLE_MATCH: 'Circle match',
   OPEN_MATCH: 'Open match',

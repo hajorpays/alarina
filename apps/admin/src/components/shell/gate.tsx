@@ -134,7 +134,7 @@ function SignIn() {
             <label className="flex cursor-pointer items-start gap-3 rounded-ctl border border-edge p-4 text-[14px] leading-snug">
               <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
               <span>
-                I’m 18 or older and I agree to Alárinà’s{' '}
+                I’m 18 or older and I agree to MyAlárinà’s{' '}
                 {LEGAL ? (
                   <>
                     <a href={`${LEGAL}/terms`} target="_blank" rel="noreferrer" className="font-semibold text-accent underline">Terms</a> and{' '}
@@ -260,13 +260,13 @@ function TwoFactor({ enrolled }: { enrolled: boolean }) {
       <AuthCard
         stepKey={needsSetup ? 'intro' : setup ? 'setup' : 'code'}
         steps={<Steps at={2} />}
-        title={needsSetup ? 'One more lock' : setup ? 'Add Alárinà to your app' : 'Authenticator code'}
+        title={needsSetup ? 'One more lock' : setup ? 'Add MyAlárinà to your app' : 'Authenticator code'}
         sub={
           needsSetup
             ? 'Staff tools need a code from an authenticator app once each session.'
             : setup
               ? 'Add this key in your authenticator app, then enter the 6-digit code it shows.'
-              : 'Open your authenticator app and enter the 6-digit code for Alárinà.'
+              : 'Open your authenticator app and enter the 6-digit code for MyAlárinà.'
         }
       >
         {needsSetup ? (
@@ -323,7 +323,7 @@ function NotStaff() {
   const { signOut } = useSession();
   return (
     <AuthShell>
-      <AuthCard stepKey="not-staff" title="This one’s for the team" sub="This account doesn’t have access to the admin dashboard. Members use the Alárinà app.">
+      <AuthCard stepKey="not-staff" title="This one’s for the team" sub="This account doesn’t have access to the admin dashboard. Members use the MyAlárinà app.">
         <Button variant="primary" className="!h-12 w-full" onClick={() => void signOut()}>
           Sign out
         </Button>

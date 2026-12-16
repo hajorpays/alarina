@@ -174,7 +174,7 @@ export default function Nominate() {
         <Section
           footer={
             hideMyName
-              ? `The invitation will say "${ANONYMOUS_SENDER[relationship ?? 'FRIEND']} has sent you a private invitation". Leave your name out of the note too. Alárinà still keeps a private record that it was you, to prevent misuse.`
+              ? `The invitation will say "${ANONYMOUS_SENDER[relationship ?? 'FRIEND']} has sent you a private invitation". Leave your name out of the note too. MyAlárinà still keeps a private record that it was you, to prevent misuse.`
               : 'Your first name is shown so they know it is from someone they trust.'
           }
         >

@@ -107,7 +107,7 @@ const EnvSchema = z
     SMTP_USER: z.string().min(1).optional(),
     SMTP_PASS: z.string().min(8).optional(),
     EMAIL_FROM_ADDRESS: z.string().email().optional(),
-    EMAIL_FROM_NAME: z.string().min(1).max(60).default('Alárinà'),
+    EMAIL_FROM_NAME: z.string().min(1).max(60).default('MyAlárinà'),
 
     /**
      * Push nudges to the native app (ADR 0026). `none` = off (default), `mock` = development

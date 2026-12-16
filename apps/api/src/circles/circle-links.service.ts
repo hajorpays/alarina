@@ -137,7 +137,7 @@ export class CircleLinksService {
   // ─── Pass links (ADR 0049) ────────────────────────────────────────────────
 
   /**
-   * A one-use link for a friend not on Alárinà yet. Whoever opens it first (signed in) becomes the
+   * A one-use link for a friend not on MyAlárinà yet. Whoever opens it first (signed in) becomes the
    * coordinator's friend and gets the pass offer; it then starts on their yes.
    */
   async createPassLink(ownerId: string, circleId: string, days: number, requestId?: string): Promise<PassLinkView> {

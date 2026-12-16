@@ -99,7 +99,7 @@ export default function Privacy() {
         headers: { [CLIENT_HEADER]: IS_WEB ? CLIENT_HEADER_VALUE : CLIENT_HEADER_VALUE_NATIVE, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         credentials: IS_WEB ? 'include' : undefined,
       }).catch(() => {
-        throw new ApiError(0, 'NETWORK', "We couldn't reach Alárinà. Check your connection and try again.");
+        throw new ApiError(0, 'NETWORK', "We couldn't reach MyAlárinà. Check your connection and try again.");
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { message?: string };
@@ -121,7 +121,7 @@ export default function Privacy() {
       if (file.exists) file.delete();
       file.create();
       await file.write(await res.text());
-      await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Your Alárinà data', UTI: 'public.json' });
+      await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Your MyAlárinà data', UTI: 'public.json' });
       // Don't leave a copy in the app's cache once it's been handed to the share sheet.
       file.delete();
       setNotice('Your data is ready. Keep the file somewhere private.');

@@ -1,6 +1,6 @@
 # Deploying to Railway (staging)
 
-How to put Alárinà on Railway from GitHub (ADR 0059). This guide sets up **staging** on Railway's
+How to put MyAlárinà on Railway from GitHub (ADR 0059). This guide sets up **staging** on Railway's
 own `*.up.railway.app` addresses. Production is the same with live keys, its own project or
 environment, your own domains, and the legal sign-off on cross-border transfer (ADR 0059).
 

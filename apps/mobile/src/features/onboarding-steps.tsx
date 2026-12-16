@@ -575,7 +575,7 @@ function FaithCard({ view, onSaved }: { view: ParticipantView; onSaved: (v: Part
       <ChoiceSection header="In a partner, sharing my faith is" options={FAITH_IMPORTANCE} value={importance} onChange={setImportance} />
       <Section>
         <ToggleRow
-          label="I agree to Alárinà storing my faith (encrypted) and using it only for matching."
+          label="I agree to MyAlárinà storing my faith (encrypted) and using it only for matching."
           subtitle="It's hidden from anyone I'm introduced to unless I choose to share it, and I can remove it at any time."
           value={consent}
           onChange={setConsent}

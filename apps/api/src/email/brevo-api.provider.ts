@@ -23,7 +23,7 @@ const LOGO_IMG = new RegExp(`<img[^>]*src="cid:${EMAIL_LOGO_CID.replace(/[.*+?^$
  *
  * The API can't embed images by Content-ID, so the layout's inline logo is either pointed at
  * EMAIL_LOGO_URL (a public https image, loaded by the reader's mail app) or left out: the
- * "Alárinà" wordmark under it still says who it's from, and nothing loads from the web.
+ * "MyAlárinà" wordmark under it still says who it's from, and nothing loads from the web.
  */
 @Injectable()
 export class BrevoApiEmailProvider implements EmailProvider {

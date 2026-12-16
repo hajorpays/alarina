@@ -10,7 +10,7 @@ import { API_URL } from './config';
  */
 
 const CLIENT = IS_WEB ? CLIENT_HEADER_VALUE : CLIENT_HEADER_VALUE_NATIVE;
-const NETWORK = "We couldn't reach Alárinà. Check your connection and try again.";
+const NETWORK = "We couldn't reach MyAlárinà. Check your connection and try again.";
 
 const folder = () => {
   const d = new Directory(Paths.cache, 'chat-media');

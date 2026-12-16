@@ -13,7 +13,7 @@ export function newTotpSecret(): string {
 }
 
 /** The URI an authenticator app reads (QR code or tapped link). Only the label and issuer, no email. */
-export function totpUri(secret: string, label: string, issuer = 'Alarina Staff'): string {
+export function totpUri(secret: string, label: string, issuer = 'MyAlarina Staff'): string {
   const q = new URLSearchParams({ secret, issuer, algorithm: 'SHA1', digits: String(DIGITS), period: String(TOTP_STEP_SECONDS) });
   return `otpauth://totp/${encodeURIComponent(`${issuer}:${label}`)}?${q.toString()}`;
 }

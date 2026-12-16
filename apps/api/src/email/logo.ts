@@ -1,5 +1,5 @@
 /**
- * The Alárinà app-icon mark (apps/mobile/assets/images/brand-mark.png, 256 px), sent inside each
+ * The MyAlárinà app-icon mark (apps/mobile/assets/images/brand-mark.png, 256 px), sent inside each
  * email as an inline image so it shows without loading anything from the web. The layout refers
  * to it as `cid:${EMAIL_LOGO_CID}` (packages/shared/src/email-layout.ts).
  */

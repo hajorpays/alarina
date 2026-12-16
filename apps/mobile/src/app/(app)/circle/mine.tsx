@@ -548,7 +548,7 @@ function CreateCircle({
           ) : friends.length < MIN_FRIENDS ? (
             <View style={{ gap: space.md }}>
               <Text variant="subheadline" color="secondaryLabel">
-                {friends.length ? 'You need one more friend on Alárinà to start a circle.' : `You need ${MIN_FRIENDS} friends on Alárinà to start a circle.`}
+                {friends.length ? 'You need one more friend on MyAlárinà to start a circle.' : `You need ${MIN_FRIENDS} friends on MyAlárinà to start a circle.`}
               </Text>
               <Pressable
                 onPress={() => router.push('/friends/add')}
@@ -694,7 +694,7 @@ const REQUIREMENT_ICONS: Record<EntryRequirement, IconName> = {
   SAME_STATE: 'location',
 };
 
-/** Entry requirements as a grid of tiles you tap on and off. Alárinà checks them; you see ✓ or ✗. */
+/** Entry requirements as a grid of tiles you tap on and off. MyAlárinà checks them; you see ✓ or ✗. */
 function Requirements({ value, state, onToggle }: { value: EntryRequirement[]; state: string | null; onToggle: (k: EntryRequirement, on: boolean) => void }) {
   const c = useColors();
   return (
@@ -706,7 +706,7 @@ function Requirements({ value, state, onToggle }: { value: EntryRequirement[]; s
             Entry requirements
           </Text>
           <Text variant="footnote" color="secondaryLabel">
-            {value.length ? `${value.length} on · ` : ''}Checked by Alárinà. You see ✓ or ✗ only.
+            {value.length ? `${value.length} on · ` : ''}Checked by MyAlárinà. You see ✓ or ✗ only.
           </Text>
         </View>
       </View>

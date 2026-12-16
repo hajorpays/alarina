@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
 
-/** A small line-icon set (24px grid, 1.8 stroke), drawn for Alárinà. */
+/** A small line-icon set (24px grid, 1.8 stroke), drawn for MyAlárinà. */
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };
 
 function Icon({ size = 24, children, ...rest }: IconProps & { children: React.ReactNode }) {

@@ -13,7 +13,7 @@ export function BrandTile({ size = 72 }: { size?: number }) {
   return (
     <View
       accessibilityRole="image"
-      accessibilityLabel="Alárinà"
+      accessibilityLabel="MyAlárinà"
       style={{
         width: size,
         height: size,
@@ -52,7 +52,7 @@ export function Wordmark({ size = 34, color }: { size?: number; color?: string }
         color: color ?? c.label,
       }}
     >
-      Alárinà
+      MyAlárinà
     </Text>
   );
 }

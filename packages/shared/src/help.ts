@@ -1,5 +1,5 @@
 /**
- * Help (ADR 0053): members ask the Alárinà team for help, or complain, from the Help screen or by
+ * Help (ADR 0053): members ask the MyAlárinà team for help, or complain, from the Help screen or by
  * telling their companion. Only the member and support staff can read a request.
  */
 export const HELP_TOPICS = {
@@ -10,7 +10,7 @@ export const HELP_TOPICS = {
   VERIFICATION: 'ID verification',
   PRIVACY: 'My privacy or data',
   BUG: 'Something isn’t working',
-  IDEA: 'An idea for Alárinà',
+  IDEA: 'An idea for MyAlárinà',
   OTHER: 'Something else',
 } as const;
 export type HelpTopic = keyof typeof HELP_TOPICS;
@@ -31,7 +31,7 @@ export const MAX_OPEN_HELP_REQUESTS = 5;
 
 export interface HelpMessageView {
   id: string;
-  /** True: the Alárinà team (never a named person). */
+  /** True: the MyAlárinà team (never a named person). */
   fromTeam: boolean;
   text: string;
   sentAt: string;

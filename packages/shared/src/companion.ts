@@ -40,9 +40,9 @@ export const WORD_THEMES: Record<WordTheme, string> = {
 };
 
 /**
- * Affirmations written for Alárinà: short, first-person, loving and reassuring. Some are for
+ * Affirmations written for MyAlárinà: short, first-person, loving and reassuring. Some are for
  * everyone, some for women, some for men. Cited like verses, each with its own reference
- * ("Alárinà 3:4"): a new word gets an unused chapter and an unused verse number.
+ * ("MyAlárinà 3:4"): a new word gets an unused chapter and an unused verse number.
  */
 export const LOVE_WORDS: LoveWord[] = [
   // I am worthy
@@ -84,7 +84,7 @@ export const LOVE_WORDS: LoveWord[] = [
   { chapter: 30, verse: 31, theme: 'HOPEFUL', audience: 'ALL', text: 'Someone out there will be glad they met me.' },
 ];
 
-export const wordRef = (w: Pick<LoveWord, 'chapter' | 'verse'>) => `Alárinà ${w.chapter}:${w.verse}`;
+export const wordRef = (w: Pick<LoveWord, 'chapter' | 'verse'>) => `MyAlárinà ${w.chapter}:${w.verse}`;
 
 /** Words for this member: everyone's, plus those written for them. */
 export function wordsFor(gender: Gender | null | undefined): LoveWord[] {

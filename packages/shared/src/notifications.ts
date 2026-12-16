@@ -18,7 +18,7 @@ export const NOTIFICATION_KINDS = [
   'CIRCLE_UPDATE',
   /** A matchmaker asked "Can I check in?" (ADR 0043). */
   'CHECK_IN_REQUEST',
-  /** The Alárinà team replied to a help request (ADR 0053). */
+  /** The MyAlárinà team replied to a help request (ADR 0053). */
   'SUPPORT_REPLY',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
@@ -62,14 +62,14 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferencesView = {
  * no "message from". Anything specific is shown only after signing in.
  */
 export function notificationSmsText(webBaseUrl: string): string {
-  return `Alárinà: you have an update. See it at ${webBaseUrl.replace(/\/$/, '')}/home`;
+  return `MyAlárinà: you have an update. See it at ${webBaseUrl.replace(/\/$/, '')}/home`;
 }
 
 /**
  * The push form of the same nudge (ADR 0026). Lock screens show exactly this and nothing else:
  * no name, no "match", no "message from".
  */
-export const NOTIFICATION_PUSH = { title: 'Alárinà', body: 'You have an update.' } as const;
+export const NOTIFICATION_PUSH = { title: 'MyAlárinà', body: 'You have an update.' } as const;
 
 /** Push token formats Expo issues. */
 export const EXPO_PUSH_TOKEN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$/;
@@ -84,15 +84,15 @@ export function notificationEmail(webBaseUrl: string): {
 } {
   const url = `${webBaseUrl.replace(/\/$/, '')}/home`;
   return {
-    subject: 'You have an update on Alárinà',
-    text: `You have an update on Alárinà.\n\nSee it here: ${url}\n\nYou can change which updates you get in your Alárinà settings.\n\n— Alárinà`,
+    subject: 'You have an update on MyAlárinà',
+    text: `You have an update on MyAlárinà.\n\nSee it here: ${url}\n\nYou can change which updates you get in your MyAlárinà settings.\n\n— MyAlárinà`,
     html: emailHtml({
-      preheader: 'Something new is waiting for you in Alárinà.',
+      preheader: 'Something new is waiting for you in MyAlárinà.',
       eyebrow: 'New update',
       title: 'You have an update',
-      body: ['Something new is waiting for you. Open Alárinà to see it.'],
-      button: { label: 'Open Alárinà', href: url },
-      footer: 'You can choose which updates you get in Alárinà › You › Notifications.',
+      body: ['Something new is waiting for you. Open MyAlárinà to see it.'],
+      button: { label: 'Open MyAlárinà', href: url },
+      footer: 'You can choose which updates you get in MyAlárinà › You › Notifications.',
     }),
   };
 }
@@ -104,16 +104,16 @@ export function signInCodeEmail(
   title = 'Your sign-in code',
 ): { subject: string; text: string; html: string } {
   return {
-    subject: `${code} is your Alárinà code`,
-    text: `Your Alárinà code is ${code}. It expires in ${minutes} minutes.\n\nNever share this code. Alárinà will never ask you for it.\n\nIf you didn't ask for a code, you can ignore this email.\n\n— Alárinà`,
+    subject: `${code} is your MyAlárinà code`,
+    text: `Your MyAlárinà code is ${code}. It expires in ${minutes} minutes.\n\nNever share this code. MyAlárinà will never ask you for it.\n\nIf you didn't ask for a code, you can ignore this email.\n\n— MyAlárinà`,
     html: emailHtml({
       preheader: `Your code expires in ${minutes} minutes.`,
       eyebrow: title === 'Your sign-in code' ? 'Sign-in code' : 'Confirmation code',
       title,
       code,
       codeNote: `Expires in ${minutes} minutes`,
-      body: ['Enter this code in Alárinà to continue.'],
-      note: 'Never share this code. Alárinà will never ask you for it.',
+      body: ['Enter this code in MyAlárinà to continue.'],
+      note: 'Never share this code. MyAlárinà will never ask you for it.',
       footer: "Didn't ask for a code? You can safely ignore this email.",
     }),
   };
@@ -125,20 +125,20 @@ export function signInCodeEmail(
  */
 export function newSignInEmail(device: string, when: string): { subject: string; text: string; html: string } {
   return {
-    subject: 'New sign-in to your Alárinà account',
+    subject: 'New sign-in to your MyAlárinà account',
     text: `Your account was just signed in on ${device}, ${when}.
 
 If this was you, there's nothing to do.
 
-If it wasn't, open Alárinà, go to You, sign out of every device, and change your email password.
+If it wasn't, open MyAlárinà, go to You, sign out of every device, and change your email password.
 
-— Alárinà`,
+— MyAlárinà`,
     html: emailHtml({
       preheader: `Your account was signed in on ${device}.`,
       eyebrow: 'Security',
       title: 'New sign-in to your account',
       body: [`Your account was just signed in on ${device}, ${when}.`, "If this was you, there's nothing to do."],
-      note: "Wasn't you? Open Alárinà, go to You › Sign out of every device, then change your email password.",
+      note: "Wasn't you? Open MyAlárinà, go to You › Sign out of every device, then change your email password.",
       footer: 'We send this whenever your account is signed in somewhere new.',
     }),
   };
@@ -150,8 +150,8 @@ If it wasn't, open Alárinà, go to You, sign out of every device, and change yo
  */
 export function guestManageEmail(link: string): { subject: string; text: string; html: string } {
   return {
-    subject: 'Your Alárinà link',
-    text: `Your invitation has been sent.\n\nThis private link shows whether it has been answered, and lets you withdraw it:\n${link}\n\nKeep it to yourself: anyone with the link can see this.\n\n— Alárinà`,
+    subject: 'Your MyAlárinà link',
+    text: `Your invitation has been sent.\n\nThis private link shows whether it has been answered, and lets you withdraw it:\n${link}\n\nKeep it to yourself: anyone with the link can see this.\n\n— MyAlárinà`,
     html: emailHtml({
       preheader: 'Your private link to check on it.',
       eyebrow: 'Sent',

@@ -52,7 +52,7 @@ function back(x: number) {
 
 /**
  * The launch moment: love reaches you through your people. Ripples spread from the mark and light
- * up your friends, then their friends; one face from the outer ring glides in, and Alárinà
+ * up your friends, then their friends; one face from the outer ring glides in, and MyAlárinà
  * appears. About 4 seconds; a short fade with Reduce Motion on.
  */
 export function LaunchSplash({ onDone }: { onDone: () => void }) {
@@ -103,7 +103,7 @@ export function LaunchSplash({ onDone }: { onDone: () => void }) {
   });
 
   return (
-    <Animated.View pointerEvents="none" accessibilityLabel="Alárinà" style={[StyleSheet.absoluteFill, { backgroundColor: BG[scheme] }, root]}>
+    <Animated.View pointerEvents="none" accessibilityLabel="MyAlárinà" style={[StyleSheet.absoluteFill, { backgroundColor: BG[scheme] }, root]}>
       {!reduce ? (
         <>
           <Ripple t={t} cx={cx} cy={cy} radius={r1 + 40} from={350} to={1150} color={CORAL} />

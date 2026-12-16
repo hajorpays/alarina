@@ -66,12 +66,12 @@ export function ReferralLinkFlow({ token }: { token: string }) {
             Someone would like your help
           </h1>
           <p className="mt-3 leading-relaxed text-ink-soft">
-            Open it in the Alárinà app, or sign in here to see who it&apos;s from.
+            Open it in the MyAlárinà app, or sign in here to see who it&apos;s from.
           </p>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row">
           <a href={appLink} className={`${buttonStyles.base} ${buttonStyles.primary}`}>
-            Open in the Alárinà app
+            Open in the MyAlárinà app
           </a>
           <Button
             variant="secondary"

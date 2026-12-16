@@ -120,7 +120,7 @@ export class CompleteNativeGoogleDto extends GoogleHandoffDto {
   @IsBoolean()
   confirmAdult?: boolean;
 
-  @ApiPropertyOptional({ example: 'iPhone · Alárinà app' })
+  @ApiPropertyOptional({ example: 'iPhone · MyAlárinà app' })
   @IsOptional()
   @IsString()
   @MaxLength(120)
@@ -144,7 +144,7 @@ export class AppleSignInDto {
   @MaxLength(1000)
   authorizationCode?: string;
 
-  @ApiPropertyOptional({ example: 'iPhone · Alárinà app' })
+  @ApiPropertyOptional({ example: 'iPhone · MyAlárinà app' })
   @IsOptional()
   @IsString()
   @MaxLength(120)
@@ -167,7 +167,7 @@ export class CompleteAppleSignInDto {
   @IsBoolean()
   confirmAdult?: boolean;
 
-  @ApiPropertyOptional({ example: 'iPhone · Alárinà app' })
+  @ApiPropertyOptional({ example: 'iPhone · MyAlárinà app' })
   @IsOptional()
   @IsString()
   @MaxLength(120)

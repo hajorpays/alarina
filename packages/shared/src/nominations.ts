@@ -129,7 +129,7 @@ export interface AcceptCodeSent {
 
 /** `sender` is the nominator's name, or `ANONYMOUS_SENDER[...]` if they chose not to be named. */
 export function invitationSmsText(sender: string, link: string): string {
-  return `${sender} has sent you a private invitation on Alárinà. View it here: ${link}`;
+  return `${sender} has sent you a private invitation on MyAlárinà. View it here: ${link}`;
 }
 
 export interface EmailContent {
@@ -157,16 +157,16 @@ export function invitationEmail(
   const text = [
     `Hi ${nomineeName},`,
     '',
-    `${sender} has sent you a private invitation to Alárinà.${anonymous ? ' They chose not to share their name.' : ''}`,
+    `${sender} has sent you a private invitation to MyAlárinà.${anonymous ? ' They chose not to share their name.' : ''}`,
     '',
     `Open it here: ${link}`,
     '',
     `Only you can see it. Nothing happens unless you choose to accept, and you can decline without ${nominatorName} being told which you chose.`,
     `The link works for ${expiresInDays} days. Please don't forward it — it's yours alone.`,
     '',
-    "If you'd rather not get invitations like this, open the link, choose “No, thank you” and tick “Don't send me Alárinà invitations again”.",
+    "If you'd rather not get invitations like this, open the link, choose “No, thank you” and tick “Don't send me MyAlárinà invitations again”.",
     '',
-    '— Alárinà',
+    '— MyAlárinà',
   ].join('\n');
   const html = emailHtml({
     preheader: 'Only you can see it. Nothing happens unless you choose to accept.',
@@ -185,7 +185,7 @@ export function invitationEmail(
 
 /** Pre-filled WhatsApp message the nominator sends personally. */
 export function whatsappShareText(nomineeName: string, link: string): string {
-  return `Hi ${nomineeName}, I've sent you a private invitation to Alárinà. It's completely your choice, and only you will see it: ${link}`;
+  return `Hi ${nomineeName}, I've sent you a private invitation to MyAlárinà. It's completely your choice, and only you will see it: ${link}`;
 }
 
 export function whatsappUrl(e164: string | null, text: string): string {
@@ -195,7 +195,7 @@ export function whatsappUrl(e164: string | null, text: string): string {
 
 /** The message for a shared invite link (ADR 0045). */
 export function inviteLinkText(nomineeName: string, link: string): string {
-  return `Hi ${nomineeName}, I think you'd love Alárinà, a private way to meet someone through friends. Here's your invitation, it's only for you: ${link}`;
+  return `Hi ${nomineeName}, I think you'd love MyAlárinà, a private way to meet someone through friends. Here's your invitation, it's only for you: ${link}`;
 }
 
 export function invitationLink(webBaseUrl: string, token: string): string {
@@ -226,7 +226,7 @@ export function profileDraftEmail(
   const text = [
     `Hi ${name},`,
     '',
-    `${coordinator} set up a profile for you on Alárinà, to be shown in ${circleName}.`,
+    `${coordinator} set up a profile for you on MyAlárinà, to be shown in ${circleName}.`,
     ...(message ? ['', `“${message}” — ${coordinator}`] : []),
     '',
     `Nothing is shown to anyone unless you say yes. See it and choose here: ${link}`,
@@ -234,7 +234,7 @@ export function profileDraftEmail(
     `You can show it without an account, set up the app yourself, or say no thanks. ${coordinator} isn't told which you chose.`,
     `The link works for ${expiresInDays} days. Please don't forward it — it's yours alone.`,
     '',
-    '— Alárinà',
+    '— MyAlárinà',
   ].join('\n');
   const html = emailHtml({
     preheader: 'Nothing is shown unless you say yes.',
@@ -261,11 +261,11 @@ export function hostedInterestEmail(name: string, count: number, circleName: str
   const text = [
     `Hi ${name},`,
     '',
-    `${people} in ${circleName} ${verb} interested in you. Get the Alárinà app and sign in with this email to see who, and answer if you like.`,
+    `${people} in ${circleName} ${verb} interested in you. Get the MyAlárinà app and sign in with this email to see who, and answer if you like.`,
     '',
     `Get the app, or hide your profile: ${link}`,
     '',
-    '— Alárinà',
+    '— MyAlárinà',
   ].join('\n');
   const html = emailHtml({
     preheader: 'Get the app to see who.',

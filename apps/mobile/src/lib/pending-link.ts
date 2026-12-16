@@ -6,7 +6,7 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 let pending: string | null = null;
 
-/** Pull the token out of anything that looks like an Alárinà referral link (or a bare token). */
+/** Pull the token out of anything that looks like an MyAlárinà referral link (or a bare token). */
 export function referralToken(text: string): string | null {
   const t = text.trim();
   if (TOKEN.test(t)) return t;
@@ -33,7 +33,7 @@ export function forgetReferral(): void {
 
 let pendingInvite: string | null = null;
 
-/** The token from an Alárinà invite link (…/i/<token>). */
+/** The token from an MyAlárinà invite link (…/i/<token>). */
 export function inviteToken(text: string): string | null {
   const m = /(?:^|[/:])i\/([A-Za-z0-9_-]{43})(?:[/?#\s]|$)/.exec(text.trim());
   return m ? m[1]! : null;
@@ -54,7 +54,7 @@ export function takeInvite(): string | null {
 
 let pendingCircle: string | null = null;
 
-/** The token from an Alárinà circle link (…/c/<token>). */
+/** The token from an MyAlárinà circle link (…/c/<token>). */
 export function circleLinkToken(text: string): string | null {
   const m = /(?:^|[/:])c\/([A-Za-z0-9_-]{43})(?:[/?#\s]|$)/.exec(text.trim());
   return m ? m[1]! : null;
@@ -75,7 +75,7 @@ export function takeCircleLink(): string | null {
 
 let pendingPass: string | null = null;
 
-/** The token from an Alárinà pass link (…/p/<token>). */
+/** The token from an MyAlárinà pass link (…/p/<token>). */
 export function passLinkToken(text: string): string | null {
   const m = /(?:^|[/:])p\/([A-Za-z0-9_-]{43})(?:[/?#\s]|$)/.exec(text.trim());
   return m ? m[1]! : null;

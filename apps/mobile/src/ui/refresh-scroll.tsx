@@ -31,7 +31,7 @@ const LEN = 2 * Math.PI * R;
 const NONE = -1e9;
 
 /**
- * A ScrollView with Alárinà's pull to reload: a coral ring fills as you pull, taps once when a
+ * A ScrollView with MyAlárinà's pull to reload: a coral ring fills as you pull, taps once when a
  * release will reload, then spins with a soft ripple until the data is back. iOS draws the ring;
  * Android keeps its native spinner in coral.
  */

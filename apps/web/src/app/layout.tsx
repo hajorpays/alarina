@@ -25,17 +25,17 @@ const interTight = Inter_Tight({
 });
 
 export const metadata: Metadata = {
-  title: { default: 'Alárinà — Love finds you through your people', template: '%s · Alárinà' },
+  title: { default: 'MyAlárinà — Love finds you through your people', template: '%s · MyAlárinà' },
   description:
     'Private, friend-powered introductions across Nigeria. No public profiles, no swiping. Private by default. Trusted by design. Your choice, always.',
-  applicationName: 'Alárinà',
+  applicationName: 'MyAlárinà',
   manifest: '/manifest.webmanifest',
-  appleWebApp: { capable: true, title: 'Alárinà', statusBarStyle: 'default' },
+  appleWebApp: { capable: true, title: 'MyAlárinà', statusBarStyle: 'default' },
   formatDetection: { telephone: false },
   openGraph: {
-    title: 'Alárinà',
+    title: 'MyAlárinà',
     description: 'Love finds you through your people. Private, friend-powered introductions.',
-    siteName: 'Alárinà',
+    siteName: 'MyAlárinà',
     type: 'website',
   },
   // Discretion: keep the product out of search results until launch.
