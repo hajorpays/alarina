@@ -201,6 +201,27 @@ function Body({ m }: { m: AdminMemberDetail }) {
         </div>
       </Tile>
 
+      {/* Who vouched for them (ADR 0064) */}
+      <Tile className="xl:col-span-12">
+        <TileHead title="Vouched for by" sub="The recommenders who brought them in" right={<ShieldCheck className="size-4 opacity-60" />} />
+        {m.vouchedBy.length ? (
+          <ul className="flex flex-col gap-2">
+            {m.vouchedBy.map((v) => (
+              <li key={`${v.recommenderId}-${v.how}-${v.since}`} className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <span className="font-semibold">{v.firstName ?? 'A recommender'}</span>
+                  <span className="text-fg-soft"> · {v.how === 'CIRCLE' ? `let them into ${v.circleName ?? 'their circle'}` : 'recommended them'}</span>
+                  <span className="text-[12.5px] text-fg-faint"> · since {day(v.since)}</span>
+                </span>
+                {v.recommenderStatus === 'PAUSED' ? <Chip tone="warn">Recommender paused</Chip> : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[13.5px] text-fg-soft">Waiting for a recommender to vouch for them. Until then they aren’t shown to anyone.</p>
+        )}
+      </Tile>
+
       {/* Counts */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:col-span-12" data-stagger>
         {counts.map((c) => (

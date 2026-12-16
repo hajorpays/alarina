@@ -65,5 +65,6 @@
 | [0061](0061-sister-circles.md) | Sister circles: two friends' circles browse each other for a week once both coordinators agree; one at a time; only members shown to visitors, any of whom can step out; every hard rule kept; coordinators never see who browsed | Accepted |
 | [0062](0062-admin-dashboard-api.md) | Staff routes for the web admin dashboard: exact account search (whole email or id prefix, never a name), account summary with counts only, suspend and restore through the safety mechanics with step-up, circles overview, operations lists without identities, suppressed trends and a Lagos-time heatmap; every look audited | Accepted |
 | [0063](0063-admin-dashboard-app.md) | The admin dashboard: a separate staff-only Next.js app on its own domain, staff sign-in plus authenticator, role-aware sections the API still checks, smoky-glass bento look with GSAP and Motion animations and live appearance settings | Accepted |
+| [0064](0064-vouched-launch-approved-recommenders.md) | Vouched launch: the team approves recommenders; a single is seen once an approved recommender vouches (their circle or a recommendation); `VOUCHED_LAUNCH` replaces the ID checks until Dojah | Accepted |
 
 All numeric limits in these ADRs are **initial configurable defaults**, not hard-coded constants.

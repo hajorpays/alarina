@@ -6,6 +6,7 @@ import {
   LifeBuoy,
   ScrollText,
   ShieldAlert,
+  ShieldCheck,
   SlidersHorizontal,
   UserCog,
   Users,
@@ -17,6 +18,7 @@ import type { IconKey } from '@/lib/nav';
 export const NAV_ICONS: Record<IconKey, LucideIcon> = {
   overview: LayoutGrid,
   members: Users,
+  recommenders: ShieldCheck,
   safety: ShieldAlert,
   verification: Fingerprint,
   support: LifeBuoy,

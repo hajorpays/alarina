@@ -621,7 +621,7 @@ export default function JourneyChat() {
                   key={w.key}
                   icon={locked ? 'lockLine' : w.icon}
                   title={w.title}
-                  body={locked ? 'Unlocks once you’re in a circle or a friend recommends you.' : w.body}
+                  body={locked ? 'Unlocks once a recommender you know vouches for you.' : w.body}
                   multi
                   on={!locked && a.ways.includes(w.key)}
                   onPress={() => {

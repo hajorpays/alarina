@@ -49,6 +49,29 @@ export class CreateRecommendationDto {
   hideMyName?: boolean;
 }
 
+/** Recommend a friend (ADR 0064). */
+export class FriendRecommendationDto {
+  @ApiProperty({ description: 'The friend you are recommending.' })
+  @IsUUID()
+  friendId: string;
+
+  @ApiProperty({ enum: Object.keys(NOMINEE_RELATIONSHIPS) })
+  @IsIn(Object.keys(NOMINEE_RELATIONSHIPS))
+  relationship: NomineeRelationship;
+
+  @ApiPropertyOptional({ enum: Object.keys(ACQUAINTANCE_DURATIONS) })
+  @IsOptional()
+  @IsIn(Object.keys(ACQUAINTANCE_DURATIONS))
+  acquaintance?: AcquaintanceDuration;
+
+  @ApiPropertyOptional({ maxLength: MAX_RECOMMENDATION_NOTE })
+  @IsOptional()
+  @Transform(cleanNote)
+  @IsString()
+  @MaxLength(MAX_RECOMMENDATION_NOTE)
+  note?: string;
+}
+
 export class ShareNoteDto {
   @ApiProperty({
     description: 'Show the note (never the author) to a match after you both approve.',

@@ -1,12 +1,13 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { Image } from 'expo-image';
-import { CIRCLE_COVER_KEYS, CIRCLE_COVERS, ENTRY_REQUIREMENTS, NIGERIAN_STATES, REQUIREMENT_LABELS, VISITOR_MODE_LABELS, VISIBILITY_LABELS, VOUCH_LABELS, type CircleVisibility, type EntryRequirement, type FriendView, type MyCircleView, type OwnerMemberView, type VisitorPassMode } from '@alarina/shared';
+import { CIRCLE_COVER_KEYS, CIRCLE_COVERS, ENTRY_REQUIREMENTS, NIGERIAN_STATES, REQUIREMENT_LABELS, VISITOR_MODE_LABELS, VISIBILITY_LABELS, VOUCH_LABELS, type CircleVisibility, type EntryRequirement, type FriendView, type MyCircleView, type MyRecommenderStatus, type OwnerMemberView, type VisitorPassMode } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { FriendAvatar } from '@/features/friend-ui';
+import { BecomeRecommender, canVouch, recommenderPath } from '@/features/become-recommender';
 
 import { useLoad } from '@/lib/use-load';
 import { radius, rounded, space, type as typeRamp } from '@/theme/tokens';
@@ -67,6 +68,12 @@ export default function MyCircle() {
   const c = useColors();
   // `new`: start another circle (ADR 0033), with its own name, members and settings.
   const fresh = useLocalSearchParams<{ new?: string }>().new === '1';
+  // Approved to start circles? Asked once; a failure here never blocks (the server decides).
+  const [standing, setStanding] = useState<MyRecommenderStatus | null>();
+  const loadStanding = () => api<MyRecommenderStatus>(recommenderPath).then(setStanding, () => setStanding(null));
+  useEffect(() => {
+    void loadStanding();
+  }, []);
   const { data, setData, error, setError, refreshing, refresh, reload } = useLoad(() =>
     fresh ? Promise.resolve(null) : api<{ circle: MyCircleView | null }>(minePath()).then((r) => r.circle),
   );
@@ -135,9 +142,18 @@ export default function MyCircle() {
     ]);
   }
 
-  if (data === undefined) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind={fresh ? 'form' : 'circle'} />;
+  if (data === undefined || (data === null && standing === undefined)) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind={fresh ? 'form' : 'circle'} />;
 
   if (!data) {
+    // ADR 0064: starting a circle is for team-approved recommenders. Everyone else applies first.
+    if (!canVouch(standing)) {
+      return (
+        <>
+          <Stack.Screen options={{ headerShown: false }} />
+          <BecomeRecommender onApproved={() => void loadStanding()} />
+        </>
+      );
+    }
     return (
       <CreateCircle
         fresh={fresh}
@@ -156,7 +172,7 @@ export default function MyCircle() {
   const title = data.circle.name ?? 'My Circle';
   return (
     <Screen onRefresh={refresh} refreshing={refreshing}>
-      <Stack.Screen options={{ title }} />
+      <Stack.Screen options={{ title, headerShown: true }} />
 
       {/* Cover with the circle's name and numbers on glass. */}
       <View style={{ marginHorizontal: space.lg, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden' }}>
@@ -472,7 +488,7 @@ function CreateCircle({
   const ok = (fresh ? trimmed.length >= 2 : trimmed.length !== 1) && enough;
   return (
     <Screen onRefresh={onRefresh} refreshing={refreshing}>
-      <Stack.Screen options={{ title: fresh ? 'New Circle' : 'Your Circle' }} />
+      <Stack.Screen options={{ title: fresh ? 'New Circle' : 'Your Circle', headerShown: true }} />
 
       {/* Live preview: what people will see. */}
       <Animated.View entering={reduce ? undefined : FadeInDown.duration(420)} style={{ marginHorizontal: space.lg, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 4 }}>

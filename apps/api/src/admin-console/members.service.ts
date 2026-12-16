@@ -25,6 +25,7 @@ import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
 import type { AuthContext } from '../common/request-context';
 import { CryptoService } from '../crypto/crypto.service';
+import { RecommendersService } from '../recommenders/recommenders.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SafetyReviewService } from '../safety/safety-review.service';
 import { VerificationService } from '../verification/verification.service';
@@ -75,6 +76,7 @@ export class AdminMembersService {
     private readonly crypto: CryptoService,
     private readonly audit: AuditService,
     private readonly safety: SafetyReviewService,
+    private readonly recommenders: RecommendersService,
   ) {}
 
   /**
@@ -260,6 +262,7 @@ export class AdminMembersService {
     if (user.appleSubHash) methods.push('APPLE');
     const last = lastSeen._max.lastSeenAt;
 
+    const vouchedBy = await this.recommenders.vouchesFor(userId);
     await this.audit.record({
       actorType: 'ADMIN',
       actorUserId: actor.userId,
@@ -297,6 +300,7 @@ export class AdminMembersService {
           (i): AdminSafetyEvent => ({ action: i.action, reasonCode: i.reasonCode, createdAt: i.createdAt.toISOString() }),
         ),
       },
+      vouchedBy,
       consents: consents.map((c) => ({
         type: c.type,
         status: c.status,

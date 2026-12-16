@@ -24,6 +24,7 @@ import { NominationsService } from '../nominations/nominations.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { InvalidJpegError, sanitiseJpeg } from '../participants/jpeg';
 import { MAX_PHOTO_BYTES } from '../participants/photos.service';
+import { RecommendersService } from '../recommenders/recommenders.service';
 import { PrismaService, type Db } from '../prisma/prisma.service';
 
 const DAY = 86_400_000;
@@ -70,6 +71,7 @@ export class ProfileDraftsService {
     private readonly nominations: NominationsService,
     @Inject(EMAIL_PROVIDER) private readonly email: EmailProvider,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly recommenders: RecommendersService,
   ) {}
 
   // ─── The coordinator ──────────────────────────────────────────────────────
@@ -77,6 +79,7 @@ export class ProfileDraftsService {
   /** Step 1: the photo. Kept unsent (seen by nobody) until `send`. */
   async addPhoto(ownerId: string, body: unknown, circleId?: string, requestId?: string): Promise<{ id: string }> {
     const circle = await this.ownedCircle(ownerId, circleId);
+    await this.recommenders.assertCanVouch(this.prisma, ownerId);
     if (!Buffer.isBuffer(body) || body.length === 0) throw invalid('Send the photo as a JPEG image.');
     if (body.length > MAX_PHOTO_BYTES) throw invalid('That photo is too large. Please choose a smaller one.');
     let img;
@@ -206,6 +209,7 @@ export class ProfileDraftsService {
       await lockKey(tx, `profile-draft:${d.id}`);
       const fresh = await this.byToken(tx, dto.token);
       if (this.status(fresh, now) !== 'OPEN') throw CLOSED();
+      await this.recommenders.assertCanVouch(tx, fresh.coordinatorId, { forSomeoneElse: true });
       const n = fresh.nomination!;
       const inv = n.invitation!;
       // An address that already has an account answers in the app: its own settings stay in charge.

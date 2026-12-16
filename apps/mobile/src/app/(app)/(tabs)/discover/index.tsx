@@ -5,7 +5,7 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } 
 import { useScreen } from '@/lib/screen';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { companionFor, type DiscoverPass, type DiscoverView, type InterestResult, type ParticipantView, type PersonCard } from '@alarina/shared';
+import { companionFor, type DiscoverPass, type DiscoverView, type InterestResult, type ParticipantView, type PersonCard, type ReceivedRecommendation } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { loadLater, markSwipeHintSeen, saveLater, swipeHintSeen, takeFront } from '@/lib/deck';
 import { rememberPeople } from '@/lib/people';
@@ -665,10 +665,15 @@ function GetStarted({ pool, canBeOpen, onOpened, onRefresh, refreshing }: { pool
     t.set(withRepeat(withTiming(1, { duration: 6000, easing: Easing.linear }), -1, false));
   }, [t]);
   const [busy, setBusy] = useState(false);
+  // A recommendation waiting for your yes is the quickest way in (ADR 0064).
+  const [waiting, setWaiting] = useState<ReceivedRecommendation[]>([]);
+  useEffect(() => {
+    void api<ReceivedRecommendation[]>('/recommendations/me').then((r) => setWaiting(r.filter((x) => x.status === 'PENDING')), () => setWaiting([]));
+  }, []);
   const blocked = pool.status === 'OPTED_IN' && !pool.considered;
   // "Be open" is earned: a circle you're in, or a friend's recommendation, comes first.
   const locked = !canBeOpen && pool.status === 'OPTED_OUT';
-  const line = locked ? 'Unlocks once you’re in a circle or a friend recommends you' : pool.status === 'PAUSED' ? 'On a break' : blocked ? (pool.blockers[0] ?? 'Almost there') : 'See singles who fit';
+  const line = locked ? 'Get vouched by a recommender you know' : pool.status === 'PAUSED' ? 'On a break' : blocked ? (pool.blockers[0] ?? 'Almost there') : 'See singles who fit';
   async function open() {
     setBusy(true);
     try {
@@ -702,6 +707,22 @@ function GetStarted({ pool, canBeOpen, onOpened, onRefresh, refreshing }: { pool
           </Text>
         </Glass>
       </Animated.View>
+      {waiting.length ? (
+        <Pressable
+          onPress={() => router.push('/vouch')}
+          accessibilityRole="button"
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: 22, borderCurve: 'continuous', backgroundColor: pressed ? c.surfacePressed : c.surface })}
+        >
+          <Icon name="quote" size={20} color={c.tint} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="headline">{waiting.length === 1 ? `${waiting[0]!.recommenderName ?? 'A friend'} recommended you` : `${waiting.length} recommendations for you`}</Text>
+            <Text variant="footnote" color="secondaryLabel">
+              Accept to unlock Be open
+            </Text>
+          </View>
+          <Icon name="chevron" size={13} color={c.tertiaryLabel} />
+        </Pressable>
+      ) : null}
       <View style={{ gap: 4, alignItems: 'center', marginBottom: space.sm }}>
         <Text weight="800" align="center" style={{ fontSize: 30, lineHeight: 35, letterSpacing: -0.7 }}>
           Ways to meet someone
@@ -715,7 +736,8 @@ function GetStarted({ pool, canBeOpen, onOpened, onRefresh, refreshing }: { pool
       <Pressable
         onPress={() => {
           haptic.tap();
-          if (locked) return router.navigate('/circles');
+          // ADR 0064: how to get vouched, and any recommendation waiting for a yes.
+          if (locked) return router.push('/vouch');
           if (!blocked) ask();
         }}
         disabled={busy}

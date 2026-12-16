@@ -36,6 +36,7 @@ import { CryptoService } from '../crypto/crypto.service';
 import { AppError } from '../common/app-error';
 import { lockKey } from '../common/db-lock';
 import { MatchingService } from '../matching/matching.service';
+import { RecommendersService } from '../recommenders/recommenders.service';
 import { PrismaService, type Db } from '../prisma/prisma.service';
 import {
   VerificationService,
@@ -122,6 +123,7 @@ export class ParticipantsService {
     private readonly consent: ConsentService,
     private readonly verification: VerificationService,
     private readonly matching: MatchingService,
+    private readonly recommenders: RecommendersService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -140,21 +142,22 @@ export class ParticipantsService {
   }
 
   private async trustFacts(userId: string, now: Date): Promise<TrustFacts> {
-    const [verification, user, acceptedRecommendations, circles] = await Promise.all([
+    const [verification, user, vouch] = await Promise.all([
       this.verification.summary(this.prisma, userId, now),
       this.prisma.user.findUniqueOrThrow({
         where: { id: userId },
         select: { phoneVerifiedAt: true, relationshipStatus: true },
       }),
-      this.prisma.recommendation.count({ where: { participantId: userId, status: 'ACCEPTED' } }),
-      this.prisma.circleMember.count({ where: { userId, status: 'ACTIVE' } }),
+      // ADR 0064: with recommender approval on, only approved recommenders' vouches count.
+      this.recommenders.vouchFacts(this.prisma, userId),
     ]);
+    const { acceptedRecommendations, inCircle } = vouch;
     return {
       verification,
       phoneVerified: user.phoneVerifiedAt !== null,
       acceptedRecommendations,
       relationshipStatus: user.relationshipStatus,
-      inCircle: circles > 0,
+      inCircle,
     };
   }
 
@@ -293,6 +296,8 @@ export class ParticipantsService {
       matchingDetailsEnabled: this.pairings.length > 0,
       standardsAgreed: !!p?.standardsAgreedAt,
       canBeOpen: this.vouched(trust),
+      vouched: trust.inCircle || trust.acceptedRecommendations > 0,
+      vouchedLaunch: this.config.recommenders.vouchedLaunch,
       allowedPairings: this.pairings,
       activatedAt: p?.activatedAt?.toISOString() ?? null,
     };

@@ -5,6 +5,7 @@ import { AppError } from '../common/app-error';
 import { lockKey } from '../common/db-lock';
 import { CryptoService } from '../crypto/crypto.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { RecommendersService } from '../recommenders/recommenders.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { befriend, sameWorld } from '../friends/friends.service';
 import { CirclesService } from './circles.service';
@@ -38,6 +39,7 @@ export class CircleLinksService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly circles: CirclesService,
+    private readonly recommenders: RecommendersService,
   ) {}
 
   /**
@@ -46,6 +48,8 @@ export class CircleLinksService {
    */
   async create(userId: string, circleId: string, requestId?: string): Promise<CircleLinkView> {
     const role = await this.roleIn(userId, circleId);
+    // ADR 0064: a coordinator's link lets people in, so it's for approved recommenders.
+    if (role === 'COORDINATOR') await this.recommenders.assertCanVouch(this.prisma, userId);
     const token = this.crypto.randomToken();
     const now = new Date();
     const link = await this.prisma.$transaction(async (tx) => {

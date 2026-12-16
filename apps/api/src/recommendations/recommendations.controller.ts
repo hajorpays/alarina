@@ -15,7 +15,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { GivenRecommendation, ReceivedRecommendation } from '@alarina/shared';
 import { CurrentAuth, Roles } from '../auth/decorators';
 import { requestIdOf, type AppRequest, type AuthContext } from '../common/request-context';
-import { CreateRecommendationDto, ShareNoteDto } from './dto';
+import { CreateRecommendationDto, FriendRecommendationDto, ShareNoteDto } from './dto';
 import { RecommendationsService } from './recommendations.service';
 
 /**
@@ -39,6 +39,17 @@ export class RecommendationsController {
     @Req() req: AppRequest,
   ): Promise<GivenRecommendation> {
     return this.recs.create(auth.userId, dto, requestIdOf(req));
+  }
+
+  @Post('friend')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Recommend a friend (ADR 0064). Approved recommenders, mutual friends only.' })
+  recommendFriend(
+    @CurrentAuth() auth: AuthContext,
+    @Body() dto: FriendRecommendationDto,
+    @Req() req: AppRequest,
+  ): Promise<GivenRecommendation> {
+    return this.recs.createForFriend(auth.userId, dto, requestIdOf(req));
   }
 
   @Post(':id/revoke')

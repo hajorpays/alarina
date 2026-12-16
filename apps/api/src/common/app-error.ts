@@ -56,6 +56,12 @@ export type ErrorCode =
   | 'PHOTOS_NOT_AGREED'
   /** "Be open" needs someone who knows you: a circle, or a friend's recommendation. */
   | 'OPEN_NEEDS_VOUCH'
+  /** ADR 0064: only team-approved recommenders let people in or recommend. */
+  | 'RECOMMENDER_NOT_APPROVED'
+  | 'RECOMMENDER_PAUSED'
+  | 'ALREADY_APPLIED'
+  /** ADR 0064: you can only recommend a friend. */
+  | 'NOT_FRIENDS'
   | 'NOT_FOUND'
   | 'CSRF_HEADER_MISSING'
   | 'ROLE_NOT_GRANTABLE'

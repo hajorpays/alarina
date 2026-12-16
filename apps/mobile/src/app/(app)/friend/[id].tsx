@@ -154,9 +154,35 @@ export default function Friend() {
     </View>
   ) : null;
 
+  // ADR 0064: vouch for a friend. Offered for every friend alike, so it never says who is looking.
+  const vouch = f.recommend ? (
+    <Pressable
+      onPress={f.recommend === 'SENT' ? undefined : () => router.push(f.recommend === 'CAN' ? { pathname: '/friend/recommend', params: { id: f.userId, name: first } } : '/recommender')}
+      disabled={f.recommend === 'SENT'}
+      accessibilityRole="button"
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: 22, borderCurve: 'continuous', backgroundColor: pressed ? c.surfacePressed : c.surface })}
+    >
+      <Icon name={f.recommend === 'SENT' ? 'checkCircle' : 'shield'} size={20} color={c.tint} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="headline" weight="700">
+          {f.recommend === 'SENT' ? `You recommended ${first}` : `Recommend ${first}`}
+        </Text>
+        <Text variant="footnote" color="secondaryLabel">
+          {f.recommend === 'SENT'
+            ? 'Thanks for vouching.'
+            : f.recommend === 'CAN'
+              ? 'Vouch for them so they can start meeting people.'
+              : 'Become a recommender to vouch for friends.'}
+        </Text>
+      </View>
+      {f.recommend === 'SENT' ? null : <Icon name="chevron" size={13} color={c.tertiaryLabel} />}
+    </Pressable>
+  ) : null;
+
   const body = (
     <View style={{ gap: space.xl }}>
       {chatError ? <Banner inline message={chatError} /> : null}
+      {vouch}
       {circleSection}
       {f.profile?.bio || f.profile?.interests.length || f.circles.length ? <SectionTitle icon="person" title={`About ${first}`} /> : null}
       {about}

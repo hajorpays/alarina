@@ -15,6 +15,8 @@ export function Toggle(props: SwitchProps) {
       trackColor={{ false: off, true: c.tint }}
       ios_backgroundColor={off}
       thumbColor={Platform.OS === 'android' ? (props.value ? '#FFFFFF' : '#F4F4F6') : '#FFFFFF'}
+      // react-native-web paints the "on" knob with its own teal unless told otherwise.
+      {...(Platform.OS === 'web' ? ({ activeThumbColor: '#FFFFFF' } as object) : null)}
       style={[props.disabled ? { opacity: 0.5 } : null, props.style]}
     />
   );

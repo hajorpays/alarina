@@ -12,6 +12,7 @@ import { AppError } from '../common/app-error';
 import { lockKey } from '../common/db-lock';
 import { PrismaService, type Db } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { RecommendersService } from '../recommenders/recommenders.service';
 import type { CreateRecommendationDto } from './dto';
 
 const FALLBACK_NAME = 'A friend';
@@ -41,6 +42,7 @@ export class RecommendationsService {
     private readonly audit: AuditService,
     private readonly consent: ConsentService,
     private readonly notifications: NotificationsService,
+    private readonly recommenders: RecommendersService,
   ) {}
 
   private async log(
@@ -87,6 +89,42 @@ export class RecommendationsService {
         select: { participantId: true },
       });
       if (!grant) throw notFound();
+      return this.write(tx, recommenderId, grant.participantId, dto, requestId);
+    });
+  }
+
+  /**
+   * Recommend a friend (ADR 0064): mutual friends only, from an approved recommender. Every
+   * answer about the friend reads the same, so it reveals nothing about them.
+   */
+  async createForFriend(
+    recommenderId: string,
+    dto: Omit<CreateRecommendationDto, 'trustId'> & { friendId: string },
+    requestId?: string,
+  ): Promise<GivenRecommendation> {
+    return this.prisma.$transaction(async (tx) => {
+      const friendId = dto.friendId;
+      const [lowId, highId] = recommenderId < friendId ? [recommenderId, friendId] : [friendId, recommenderId];
+      const friends = friendId !== recommenderId && (await tx.friendship.count({ where: { lowId, highId, status: 'ACCEPTED' } })) > 0;
+      if (!friends) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FRIENDS', 'You can recommend people once you’re friends on MyAlárinà.');
+      // Accepted the same way whatever the friend's situation, so it never says whether they're
+      // looking: they see it once they take part in matchmaking (GET /recommendations/me).
+      const ok = await tx.user.count({ where: { id: friendId, status: 'ACTIVE', hostedAt: null } });
+      if (!ok) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FRIENDS', 'You can recommend people once you’re friends on MyAlárinà.');
+      return this.write(tx, recommenderId, friendId, dto, requestId);
+    });
+  }
+
+  private async write(
+    tx: Prisma.TransactionClient,
+    recommenderId: string,
+    participantId: string,
+    dto: Omit<CreateRecommendationDto, 'trustId'>,
+    requestId?: string,
+  ): Promise<GivenRecommendation> {
+    {
+      // ADR 0064: only approved recommenders vouch for people.
+      await this.recommenders.assertCanVouch(tx, recommenderId);
       const me = await tx.user.findUniqueOrThrow({
         where: { id: recommenderId },
         select: { preferredName: true },
@@ -98,7 +136,6 @@ export class RecommendationsService {
           'Add the name your friends know you by first, so they can see it is from you.',
         );
       }
-      const participantId = grant.participantId;
       await lockKey(tx, `recommendation:${participantId}:${recommenderId}`);
       const existing = await tx.recommendation.findUnique({
         where: { participantId_recommenderId: { participantId, recommenderId } },
@@ -134,7 +171,7 @@ export class RecommendationsService {
         hideRecommender: dto.hideMyName ?? false,
       });
       return toGiven(rec);
-    });
+    }
   }
 
   /** The author withdraws it at any time; the note is deleted. */

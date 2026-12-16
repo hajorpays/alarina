@@ -56,6 +56,7 @@ import { activeSisters, ownerSisterView } from './sister-links';
 import { ConversationsService } from '../conversations/conversations.service';
 import { CryptoService } from '../crypto/crypto.service';
 import { befriend, FriendsService } from '../friends/friends.service';
+import { RecommendersService } from '../recommenders/recommenders.service';
 import { MatchingService } from '../matching/matching.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService, type Db } from '../prisma/prisma.service';
@@ -155,6 +156,7 @@ export class CirclesService {
     private readonly conversations: ConversationsService,
     private readonly notifications: NotificationsService,
     private readonly friendships: FriendsService,
+    private readonly recommenders: RecommendersService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -192,6 +194,8 @@ export class CirclesService {
       const name = clean(dto.name);
       const existing = fresh ? null : await this.ownedCircle(tx, ownerId, circleId);
       if (circleId && !existing) throw notFound();
+      // ADR 0064: starting a circle, or putting people in one, is for approved recommenders.
+      if (!existing || dto.members?.length) await this.recommenders.assertCanVouch(tx, ownerId);
       if (fresh && (await tx.circle.count({ where: { ownerId } })) >= MAX_OWNED_CIRCLES) {
         throw conflict('TOO_MANY_CIRCLES', `You can run up to ${MAX_OWNED_CIRCLES} circles.`);
       }
@@ -534,6 +538,7 @@ export class CirclesService {
         where: { id: memberId, status: 'REQUESTED', circle: { ownerId } },
       });
       if (!m) throw notFound();
+      if (decision === 'APPROVE') await this.recommenders.assertCanVouch(tx, ownerId);
       // Someone who asked to join on their own may be a stranger: approving them needs no vouch.
       if (decision === 'APPROVE' && !vouch && !(m.broughtById === null && m.relation === 'NOT_MET')) throw invalid('Say how you know them.');
       await tx.circleMember.update({
@@ -949,6 +954,7 @@ export class CirclesService {
       if (!circle) throw notFound();
       circleId = circle.id;
       if (friendId === ownerId || !(await this.areFriends(tx, ownerId, friendId))) throw notFound();
+      await this.recommenders.assertCanVouch(tx, ownerId);
       await lockKey(tx, `circle-member:${circle.id}:${friendId}`);
       const existing = await tx.circleMember.findUnique({ where: { circleId_userId: { circleId: circle.id, userId: friendId } } });
       if (existing?.status === 'ACTIVE' || existing?.status === 'INVITED') return;
@@ -1095,6 +1101,7 @@ export class CirclesService {
       const show = dto.showInCircle !== false;
       const now = new Date();
       if (m.vouch) {
+        await this.recommenders.assertCanVouch(tx, m.circle.ownerId, { forSomeoneElse: true });
         await tx.circleMember.update({
           where: { id: m.id },
           data: { status: 'ACTIVE', joinedAt: now, decidedAt: now, showInCircle: show, quietEntrance: dto.quietEntrance === true },
@@ -1515,7 +1522,14 @@ export class CirclesService {
   async friend(userId: string, friendId: string): Promise<FriendView> {
     const [f] = await this.friends(userId, friendId);
     if (!f) throw notFound();
-    return f;
+    // ADR 0064: can I vouch for them? Shown for every friend, whatever their situation, so it
+    // never says whether they're looking. "SENT" whatever became of it, so a decline never shows.
+    const [standing, rec] = await Promise.all([
+      this.recommenders.mine(userId),
+      this.prisma.recommendation.findUnique({ where: { participantId_recommenderId: { participantId: friendId, recommenderId: userId } }, select: { status: true } }),
+    ]);
+    const recommend = rec && rec.status !== 'REVOKED' ? 'SENT' : standing.canVouch ? 'CAN' : standing.approvalRequired ? 'APPLY' : 'CAN';
+    return { ...f, recommend };
   }
 
   /**

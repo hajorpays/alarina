@@ -485,6 +485,11 @@ export interface FriendView {
   circles: FriendCircle[];
   /** You're a single in matchmaking, so you can ask to join or visit (recommenders can't). */
   canJoin: boolean;
+  /**
+   * Only on a single friend's page (ADR 0064): CAN, you may recommend them; SENT, you already did
+   * (whatever became of it); APPLY, become a recommender first. Shown for every friend alike.
+   */
+  recommend?: 'CAN' | 'SENT' | 'APPLY';
 }
 
 /** A circle a friend runs, and where you stand with it. */

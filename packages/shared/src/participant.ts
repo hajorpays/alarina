@@ -478,6 +478,10 @@ export interface ParticipantView {
   standardsAgreed: boolean;
   /** "Be open" is unlocked: you're in a circle or a friend has recommended you. */
   canBeOpen: boolean;
+  /** An approved recommender has vouched for you: a place in their circle, or their recommendation (ADR 0064). */
+  vouched: boolean;
+  /** Vouched launch (ADR 0064): you're seen, browse and chat once vouched for; no ID check yet. */
+  vouchedLaunch: boolean;
   dateOfBirth: string | null;
   age: number | null;
   state: NigerianState | null;

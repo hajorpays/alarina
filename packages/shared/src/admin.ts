@@ -1,6 +1,7 @@
 // Admin dashboard API (ADR 0062). Staff-only, least privilege, every look at a person audited.
 // Nothing here carries messages, chat media, photos, preferences, genotype, faith, private notes,
 // recommendation text or who reported whom.
+import type { AdminVouch } from './recommenders';
 
 import type { InvitationChannel, InvitationStatus } from './nominations';
 import type { VerificationStatus } from './participant';
@@ -152,6 +153,8 @@ export interface AdminMemberDetail extends AdminMemberRow {
     history: AdminSafetyEvent[];
   };
   consents: AdminConsentSummary[];
+  /** Who vouched for them (ADR 0064): the recommenders who let them into a circle or recommended them. */
+  vouchedBy: AdminVouch[];
   /** SUPER_ADMIN only; null for every other role. */
   profile: AdminMemberProfile | null;
 }

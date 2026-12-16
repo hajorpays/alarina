@@ -229,6 +229,17 @@ const EnvSchema = z
     REQUIRE_PHOTO: z.enum(['true', 'false']).default('true'),
     /** "Be open" needs a circle or a friend's recommendation first (strangers don't meet strangers). */
     OPEN_NEEDS_VOUCH: z.enum(['true', 'false']).default('true'),
+    /**
+     * ADR 0064: launch before ID checks. A vouch from an approved recommender (a place in their
+     * circle, or their accepted recommendation) is what lets someone be seen, browse, be open and
+     * chat; the ID checks are off. Turns on RECOMMENDER_APPROVAL and OPEN_NEEDS_VOUCH. Production
+     * may run this way on purpose; it may never run with neither a vouch nor an ID check.
+     */
+    VOUCHED_LAUNCH: z.enum(['true', 'false']).default('false'),
+    /** ADR 0064: the team approves who may run circles and recommend friends. */
+    RECOMMENDER_APPROVAL: z.enum(['true', 'false']).default('true'),
+    /** ADR 0064: days before someone who wasn't approved may apply again. */
+    RECOMMENDER_REAPPLY_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     // ADR 0034: the engine no longer sends anonymous "someone may be right for you" proposals; it
     // orders open singles in Discover instead. Kept behind a switch for its tests.
     PLATFORM_PROPOSALS: z.enum(['true', 'false']).default('false'),
@@ -308,8 +319,11 @@ const EnvSchema = z
       ctx.addIssue({ code: 'custom', path: ['FIELD_ENCRYPTION_KEY_ID'], message: 'FIELD_ENCRYPTION_KEY_ID must name a key in FIELD_ENCRYPTION_KEYS' });
     }
     const deployed = env.NODE_ENV === 'production' || env.NODE_ENV === 'staging';
-    if (env.NODE_ENV === 'production' && env.REQUIRE_ID_VERIFICATION === 'false') {
-      ctx.addIssue({ code: 'custom', path: ['REQUIRE_ID_VERIFICATION'], message: 'Production needs REQUIRE_ID_VERIFICATION on: everyone is verified before they can be seen.' });
+    if (env.NODE_ENV === 'production' && env.REQUIRE_ID_VERIFICATION === 'false' && env.VOUCHED_LAUNCH !== 'true') {
+      ctx.addIssue({ code: 'custom', path: ['REQUIRE_ID_VERIFICATION'], message: 'Production needs REQUIRE_ID_VERIFICATION on (or VOUCHED_LAUNCH=true, ADR 0064): everyone is verified or vouched for before they can be seen.' });
+    }
+    if (env.VOUCHED_LAUNCH === 'true' && env.REQUIRE_ID_VERIFICATION === 'true') {
+      ctx.addIssue({ code: 'custom', path: ['VOUCHED_LAUNCH'], message: 'VOUCHED_LAUNCH replaces the ID check: leave REQUIRE_ID_VERIFICATION unset, or turn VOUCHED_LAUNCH off.' });
     }
     // Encryption in transit inside our own network too: the database and Redis carry personal
     // data (and Redis the realtime signals), so a deployed API never talks to them in plain text.
@@ -502,6 +516,14 @@ export interface AppConfig {
     requirePhoto: boolean;
     openNeedsVouch: boolean;
   };
+  /** ADR 0064. */
+  recommenders: {
+    /** Only team-approved recommenders run circles, let people in and recommend friends. */
+    approval: boolean;
+    reapplyDays: number;
+    /** A vouch stands in for the ID check (and only approved recommenders' vouches count). */
+    vouchedLaunch: boolean;
+  };
   verification: {
     provider: Env['VERIFICATION_PROVIDER'];
     /** ADR 0047. Present when the provider is Dojah. */
@@ -658,7 +680,12 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       trustInviteTtlDays: e.TRUST_INVITE_TTL_DAYS,
       maxPauseDays: e.POOL_MAX_PAUSE_DAYS,
       requirePhoto: e.REQUIRE_PHOTO === 'true',
-      openNeedsVouch: e.OPEN_NEEDS_VOUCH === 'true',
+      openNeedsVouch: e.OPEN_NEEDS_VOUCH === 'true' || e.VOUCHED_LAUNCH === 'true',
+    },
+    recommenders: {
+      approval: e.RECOMMENDER_APPROVAL === 'true' || e.VOUCHED_LAUNCH === 'true',
+      reapplyDays: e.RECOMMENDER_REAPPLY_DAYS,
+      vouchedLaunch: e.VOUCHED_LAUNCH === 'true',
     },
     verification: {
       provider: e.VERIFICATION_PROVIDER,
@@ -678,8 +705,9 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       maxAttempts: e.VERIFICATION_MAX_ATTEMPTS,
       attemptWindowDays: e.VERIFICATION_ATTEMPT_WINDOW_DAYS,
       pendingHours: e.VERIFICATION_PENDING_HOURS,
-      required: (e.REQUIRE_ID_VERIFICATION ?? (e.NODE_ENV === 'production' || e.NODE_ENV === 'staging' ? 'true' : 'false')) === 'true',
-      forMessaging: e.REQUIRE_ID_FOR_MESSAGING === 'true',
+      // ADR 0064: in a vouched launch the vouch replaces both ID checks.
+      required: e.VOUCHED_LAUNCH !== 'true' && (e.REQUIRE_ID_VERIFICATION ?? (e.NODE_ENV === 'production' || e.NODE_ENV === 'staging' ? 'true' : 'false')) === 'true',
+      forMessaging: e.VOUCHED_LAUNCH !== 'true' && e.REQUIRE_ID_FOR_MESSAGING === 'true',
     },
     circles: {
       passDays: e.CIRCLE_PASS_DAYS,
