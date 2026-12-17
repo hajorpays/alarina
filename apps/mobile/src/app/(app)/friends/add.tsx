@@ -7,6 +7,7 @@ import { api, errorMessage } from '@/lib/api';
 import { WEB_URL } from '@/lib/config';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { useLoad } from '@/lib/use-load';
+import { usePlus } from '@/lib/plus';
 import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { confirm, showActionSheet } from '@/ui/action-sheet';
@@ -32,6 +33,7 @@ type Tab = 'ON' | 'NEW';
  */
 export default function AddFriends() {
   const c = useColors();
+  const plus = usePlus();
   const { data, setData, error, setError, refreshing, refresh, reload } = useLoad(async () => {
     const [code, owned] = await Promise.all([api<FriendCodeView>('/friends/code'), api<OwnedCircleSummary[]>('/circles/owned').catch(() => [])]);
     return { ...code, owned };
@@ -102,6 +104,7 @@ ${WEB_URL}/f/${data.code}`).then((r) => r === 'copied' && toast.success('Link co
     ]);
   }
 
+  const referralDays = plus?.referralDays ?? 0;
   return (
     <RefreshScroll onRefresh={refresh} refreshing={refreshing} contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: space.lg, paddingTop: space.xl, paddingBottom: 80, gap: space.xl }} keyboardShouldPersistTaps="handled">
       <View style={{ marginHorizontal: -space.lg }}>
@@ -121,6 +124,8 @@ ${WEB_URL}/f/${data.code}`).then((r) => r === 'copied' && toast.success('Link co
             icon="link"
             title="Send a private link"
             body={owned.length ? 'Share it on WhatsApp or anywhere. You can invite them to a circle too.' : 'Share it on WhatsApp or anywhere. They sign up and you’re friends.'}
+            // Bring a friend, both get a few days of Plus (ADR 0066), only while referrals are on.
+            tag={referralDays ? `You both get ${referralDays} days of Plus` : undefined}
             busy={sharing}
             onPress={sendLink}
           />

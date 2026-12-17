@@ -30,7 +30,7 @@ export const PLUS_FEATURES = [
 export type PlusFeature = (typeof PLUS_FEATURES)[number];
 
 /** Where someone's Plus comes from, when they have it. */
-export type PlusSourceView = 'TRIAL' | 'FOUNDING' | 'APP_STORE' | 'PLAY_STORE' | 'PAYSTACK' | 'STAFF' | 'MOCK' | 'EVERYONE';
+export type PlusSourceView = 'TRIAL' | 'FOUNDING' | 'APP_STORE' | 'PLAY_STORE' | 'PAYSTACK' | 'STAFF' | 'REFERRAL' | 'MOCK' | 'EVERYONE';
 
 export interface PlusPrice {
   plan: PlusPlan;
@@ -54,6 +54,8 @@ export interface PlusStatus {
   interestsPerDay: number;
   /** Web prices (the stores show their own). */
   prices: PlusPrice[];
+  /** Days of Plus a friend you bring and you each get (ADR 0066); 0 when referrals are off. */
+  referralDays: number;
 }
 
 /** POST /plus/checkout (web). */

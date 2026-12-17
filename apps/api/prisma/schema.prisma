@@ -2292,6 +2292,8 @@ enum PlusSource {
   PAYSTACK
   /// Granted by the team (support, apology), audited.
   STAFF
+  /// Bring a friend, both get a few days (ADR 0066). Granted in a weekly batch.
+  REFERRAL
   /// Development and tests only; refused when the paywall is on in staging or production.
   MOCK
 }

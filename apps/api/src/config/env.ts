@@ -250,6 +250,10 @@ const EnvSchema = z
     PLUS_TRIAL_DAYS: z.coerce.number().int().min(0).max(60).default(7),
     /** Days of free Plus for pilot members when the paywall is first switched on. */
     FOUNDING_PLUS_DAYS: z.coerce.number().int().min(0).max(365).default(90),
+    /** ADR 0066: bring a friend, both get REFERRAL_REWARD_DAYS of Plus. Off by default. */
+    REFERRALS_ENABLED: z.enum(['true', 'false']).default('false'),
+    REFERRAL_REWARD_DAYS: z.coerce.number().int().min(1).max(30).default(2),
+    REFERRAL_REWARDS_PER_YEAR: z.coerce.number().int().min(0).max(52).default(8),
     /** Plus's fair-use ceiling on Interested a day (free stays at INTERESTS_PER_DAY). */
     PLUS_INTERESTS_PER_DAY: z.coerce.number().int().min(1).max(1000).default(100),
     /** Plus: days before visiting the same circle again (free waits 30, ADR 0065 §2.7). */
@@ -555,6 +559,10 @@ export interface AppConfig {
     forEveryone: boolean;
     trialDays: number;
     foundingDays: number;
+    /** ADR 0066: bring a friend, both get `referralDays` of Plus, at most `referralsPerYear` a year. */
+    referrals: boolean;
+    referralDays: number;
+    referralsPerYear: number;
     interestsPerDay: number;
     /** Plus: days before visiting the same circle again. */
     visitAgainDays: number;
@@ -736,6 +744,9 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       forEveryone: e.PLUS_FOR_EVERYONE === 'true',
       trialDays: e.PLUS_TRIAL_DAYS,
       foundingDays: e.FOUNDING_PLUS_DAYS,
+      referrals: e.REFERRALS_ENABLED === 'true',
+      referralDays: e.REFERRAL_REWARD_DAYS,
+      referralsPerYear: e.REFERRAL_REWARDS_PER_YEAR,
       interestsPerDay: e.PLUS_INTERESTS_PER_DAY,
       visitAgainDays: e.PLUS_VISIT_AGAIN_DAYS,
       visitorPassDays: e.PLUS_VISITOR_PASS_DAYS,

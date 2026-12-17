@@ -78,7 +78,14 @@ export class PlusService {
       trialAvailable: this.paywall && this.config.plus.trialDays > 0 && trialUsed === 0,
       interestsPerDay: plus ? this.config.plus.interestsPerDay : this.config.circles.interestsPerDay,
       prices: PLUS_PLANS.filter((p) => this.config.plus.prices[p]).map((plan) => ({ plan, amount: this.config.plus.prices[plan]! })),
+      referralDays: this.config.plus.referrals && this.paywall && !this.config.plus.forEveryone ? this.config.plus.referralDays : 0,
     };
+  }
+
+  /** When the Plus they have now ends (back-to-back periods run on), or `now` if they have none. */
+  async currentEnd(userId: string, now = new Date()): Promise<Date> {
+    const cur = await this.current(userId, now);
+    return cur ? this.chainEnd(userId, cur.endsAt) : now;
   }
 
   /** Periods bought back to back (buying again while you have Plus) run on: the end of the last one. */

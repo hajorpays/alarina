@@ -307,7 +307,7 @@ function HavePlus({ plus, welcome }: { plus: PlusStatus; welcome: boolean }) {
     : plus.source === 'EVERYONE'
       ? 'On for everyone while we test.'
       : 'Everything below is yours.';
-  const kicker = plus.source === 'TRIAL' ? 'Your free week' : plus.source === 'FOUNDING' ? 'Founding member' : null;
+  const kicker = plus.source === 'TRIAL' ? 'Your free week' : plus.source === 'FOUNDING' ? 'Founding member' : plus.source === 'REFERRAL' ? 'For bringing friends' : null;
   const note = store
     ? `Cancel any time in ${plus.source === 'APP_STORE' ? 'your App Store' : 'Google Play'} subscriptions.`
     : plus.source === 'PAYSTACK' || plus.source === 'MOCK'

@@ -5,6 +5,7 @@ import { InvitationDeliveryService } from '../nominations/invitation-delivery.se
 import { MaintenanceService } from '../maintenance/maintenance.service';
 import { MatchingService } from '../matching/matching.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { ReferralsService } from '../plus/referrals.service';
 import {
   JobQueueService,
   QUEUE,
@@ -31,6 +32,7 @@ export class WorkersService implements OnModuleInit, OnModuleDestroy {
     private readonly maintenance: MaintenanceService,
     private readonly matching: MatchingService,
     private readonly notifications: NotificationsService,
+    private readonly referrals: ReferralsService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -49,7 +51,12 @@ export class WorkersService implements OnModuleInit, OnModuleDestroy {
       },
       { ...opts, concurrency: 5 },
     );
-    const maintenance = new Worker(QUEUE.maintenance, () => this.maintenance.run(), {
+    // Referral rewards (ADR 0066) ride along: they go out only on Mondays and each one once.
+    const maintenance = new Worker(QUEUE.maintenance, async () => {
+      const result = await this.maintenance.run();
+      await this.referrals.sweep();
+      return result;
+    }, {
       ...opts,
       concurrency: 1,
     });
