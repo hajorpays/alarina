@@ -52,8 +52,8 @@ export function VoiceNote({ conversationId, m }: { conversationId: string; m: Me
   const total = m.media?.durationMs ?? (status.duration ? status.duration * 1000 : 0);
   const at = status.currentTime * 1000;
   const progress = total ? Math.min(1, at / total) : 0;
-  const ink = m.mine ? c.background : c.label;
-  const soft = m.mine ? `${c.background}66` : c.tertiaryLabel;
+  const ink = c.tint;
+  const soft = c.tertiaryLabel;
   const gone = m.media?.state === 'GONE';
 
   useEffect(() => {
@@ -96,12 +96,12 @@ export function VoiceNote({ conversationId, m }: { conversationId: string; m: Me
         accessibilityRole="button"
         accessibilityLabel={status.playing ? 'Pause voice note' : 'Play voice note'}
         hitSlop={6}
-        style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: m.mine ? c.background : c.tint, opacity: gone || failed ? 0.4 : pressed ? 0.75 : 1 })}
+        style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint, opacity: gone || failed ? 0.4 : pressed ? 0.75 : 1 })}
       >
         {loading ? (
-          <ActivityIndicator size="small" color={m.mine ? c.label : '#FFFFFF'} />
+          <ActivityIndicator size="small" color="#FFFFFF" />
         ) : (
-          <Icon name={status.playing ? 'pause' : 'play'} size={36} color={m.mine ? c.label : '#FFFFFF'} />
+          <Icon name={status.playing ? 'pause' : 'play'} size={36} color="#FFFFFF" />
         )}
       </Pressable>
       <View style={{ flex: 1, gap: 4 }}>
@@ -110,7 +110,7 @@ export function VoiceNote({ conversationId, m }: { conversationId: string; m: Me
             <View key={i} style={{ flex: 1, height: Math.max(3, v * 22), borderRadius: 2, backgroundColor: i / shape.length <= progress ? ink : soft }} />
           ))}
         </View>
-        <Text variant="caption2" weight="600" style={{ color: m.mine ? `${c.background}AA` : c.secondaryLabel }}>
+        <Text variant="caption2" weight="600" style={{ color: c.secondaryLabel }}>
           {failed || gone ? 'Not available' : clock(status.playing || at > 0 ? at : total)}
         </Text>
       </View>
@@ -120,7 +120,7 @@ export function VoiceNote({ conversationId, m }: { conversationId: string; m: Me
           accessibilityRole="button"
           accessibilityLabel={`Playback speed ${speed} times. Change`}
           hitSlop={6}
-          style={({ pressed }) => ({ minWidth: 40, height: 24, paddingHorizontal: 6, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: m.mine ? `${c.background}33` : c.fill, opacity: pressed ? 0.7 : 1 })}
+          style={({ pressed }) => ({ minWidth: 40, height: 24, paddingHorizontal: 6, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill, opacity: pressed ? 0.7 : 1 })}
         >
           <Text variant="caption1" weight="800" style={{ color: ink }}>
             {speed}×

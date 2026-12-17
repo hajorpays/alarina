@@ -9,9 +9,7 @@ import { space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
 import { haptic, Text } from '@/ui/primitives';
-
-/** Your own chat bubbles: one solid colour, as in Messages. */
-export const MINE_GRADIENT = ['#F2454B', '#F2454B', '#F2454B'] as const;
+import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 
 /** ✓ sent, ✓✓ read, or a clock while sending. */
 export function Ticks({ read, pending, size = 13, color }: { read?: boolean; pending?: boolean; size?: number; color?: string }) {
@@ -65,7 +63,7 @@ export function SystemLine({ m, name }: { m: ChatMessage; name: string | null })
   const c = useColors();
   return (
     <View style={{ alignItems: 'center', marginVertical: space.sm, paddingHorizontal: space.xl }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, backgroundColor: c.fill }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 9, backgroundColor: c.bubbleIn }}>
         <Icon name={m.kind === 'SCREENSHOT' ? 'screenshot' : 'timer'} size={12} color={m.kind === 'SCREENSHOT' ? c.tint : c.secondaryLabel} />
         <Text variant="caption1" weight="600" color="secondaryLabel" align="center" style={{ flexShrink: 1 }}>
           {describe(m, m.senderName ?? name)}
@@ -77,11 +75,38 @@ export function SystemLine({ m, name }: { m: ChatMessage; name: string | null })
 
 /** Up to 70pt of drag to the right; past REPLY_AT it's a reply. */
 const REPLY_AT = 56;
+/** Bubble corner radius, and the little tail on the first bubble of a run. */
+const R = 10;
+const TAIL_W = 8;
+const TAIL_H = 12;
+
+/** The time, ticks and small marks that sit inside a bubble, bottom right. */
+function Meta({ m, time, onPhoto = false }: { m: ChatMessage; time: string; onPhoto?: boolean }) {
+  const c = useColors();
+  const tone = onPhoto ? 'rgba(255,255,255,0.92)' : c.secondaryLabel;
+  return (
+    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 3 }, onPhoto ? { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 9, backgroundColor: 'rgba(0,0,0,0.38)' } : null]}>
+      {m.saved ? <Icon name="bookmark" size={10} color={onPhoto ? tone : c.tint} /> : null}
+      {m.starred ? <Icon name="star" size={10} color={tone} /> : null}
+      {m.expiresAt ? <Icon name="timer" size={10} color={tone} /> : null}
+      {m.edited ? (
+        <Text variant="caption2" style={{ color: tone }}>
+          Edited
+        </Text>
+      ) : null}
+      <Text variant="caption2" style={{ color: tone, fontVariant: ['tabular-nums'] }}>
+        {time}
+      </Text>
+      {m.mine && !m.group && !m.deleted ? <Ticks read={m.read} pending={m.pending} size={12} color={onPhoto && !m.read ? tone : undefined} /> : null}
+    </View>
+  );
+}
 
 /**
- * A message. Yours are solid, theirs sit on a clean card. Bubbles in a run hug each other (the
- * joining corners tighten), and the time shows once, under the last one. Swipe right to reply,
- * press and hold for more; in select mode a tap picks it.
+ * A message, in the familiar chat shape: yours on the right in soft coral, theirs on the left in
+ * white, on a warm wallpaper. The first bubble of a run has a tail; the time and ticks sit inside
+ * every bubble, bottom right (on a photo, over it). Swipe right to reply, press and hold for more;
+ * in select mode a tap picks it.
  */
 export function Bubble({
   m,
@@ -114,16 +139,14 @@ export function Bubble({
   const c = useColors();
   const reduce = useReducedMotion();
   const mine = m.mine;
-  const meta = timeOfDay(m.sentAt);
-  const R = 22;
-  const r = 7;
-  const corners = mine
-    ? { borderTopLeftRadius: R, borderBottomLeftRadius: R, borderTopRightRadius: first ? R : r, borderBottomRightRadius: last ? R : r }
-    : { borderTopRightRadius: R, borderBottomRightRadius: R, borderTopLeftRadius: first ? R : r, borderBottomLeftRadius: last ? R : r };
-  const ink = mine ? c.background : c.label;
+  const time = timeOfDay(m.sentAt);
   const canAct = !m.pending && !m.deleted;
   // A sticker stands on its own: big, with no bubble around it (ADR 0057).
   const sticker = m.kind === 'STICKER' && !m.deleted && !m.replyTo;
+  // A photo or video fills its bubble, with the time laid over it.
+  const visual = !!media && !m.deleted && !m.pending && !m.media?.viewOnce && (m.kind === 'PHOTO' || m.kind === 'VIDEO');
+  const bg = mine ? c.bubbleMine : c.bubbleIn;
+  const tail = first && !sticker;
 
   const dx = useSharedValue(0);
   const armed = useSharedValue(false);
@@ -152,12 +175,86 @@ export function Bubble({
   const hint = useAnimatedStyle(() => ({ opacity: Math.min(1, dx.get() / REPLY_AT), transform: [{ scale: 0.6 + Math.min(1, dx.get() / REPLY_AT) * 0.4 }] }));
 
   const reactions = m.reactions ?? [];
-  const label = `${mine ? 'You' : (m.senderName ?? 'Them')}, ${meta}: ${describe(m)}${m.saved ? ', saved' : ''}${m.edited ? ', edited' : ''}${m.starred ? ', starred' : ''}${mine && !m.group ? (m.read ? ', read' : ', sent') : ''}`;
+  const label = `${mine ? 'You' : (m.senderName ?? 'Them')}, ${time}: ${describe(m)}${m.saved ? ', saved' : ''}${m.edited ? ', edited' : ''}${m.starred ? ', starred' : ''}${mine && !m.group ? (m.read ? ', read' : ', sent') : ''}`;
+
+  const quote = m.replyTo ? (
+    <Pressable
+      onPress={() => m.replyTo && onQuote?.(m.replyTo.id)}
+      disabled={!onQuote || selecting}
+      accessibilityRole="button"
+      accessibilityLabel={`Reply to ${m.replyTo.mine ? 'you' : (m.replyTo.senderName ?? 'them')}: ${describe({ ...m.replyTo, text: m.replyTo.text })}`}
+      style={{ marginBottom: 4, paddingVertical: 6, paddingLeft: 9, paddingRight: 10, borderRadius: 7, borderLeftWidth: 4, borderLeftColor: c.tint, backgroundColor: mine ? 'rgba(0,0,0,0.06)' : c.fill, overflow: 'hidden' }}
+    >
+      <Text variant="footnote" weight="700" style={{ color: c.tint }} numberOfLines={1}>
+        {m.replyTo.mine ? 'You' : (m.replyTo.senderName ?? 'Them')}
+      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        {kindIcon(m.replyTo.kind) && !m.replyTo.deleted ? <Icon name={kindIcon(m.replyTo.kind)!} size={12} color={c.secondaryLabel} /> : null}
+        <Text variant="footnote" color="secondaryLabel" style={{ fontStyle: m.replyTo.deleted ? 'italic' : 'normal', flexShrink: 1 }} numberOfLines={2}>
+          {describe({ ...m.replyTo, text: m.replyTo.text })}
+        </Text>
+      </View>
+    </Pressable>
+  ) : null;
+
+  let body: ReactNode;
+  if (m.deleted) {
+    body = (
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+          <Icon name="block" size={13} color={c.secondaryLabel} />
+          <Text variant="body" color="secondaryLabel" style={{ fontStyle: 'italic' }}>
+            {describe(m)}
+          </Text>
+        </View>
+        <View style={{ marginLeft: 'auto' }}>
+          <Meta m={m} time={time} />
+        </View>
+      </View>
+    );
+  } else if (visual) {
+    body = (
+      <View>
+        {media}
+        <View style={{ position: 'absolute', right: 6, bottom: 6 }} pointerEvents="none">
+          <Meta m={m} time={time} onPhoto />
+        </View>
+      </View>
+    );
+  } else if (media) {
+    // A voice note: the player, then the time under it on the right.
+    body = (
+      <View>
+        {media}
+        <View style={{ alignSelf: 'flex-end', marginTop: 2 }}>
+          <Meta m={m} time={time} />
+        </View>
+      </View>
+    );
+  } else if (m.kind === 'STICKER') {
+    body = (
+      <Text style={{ fontSize: 64, lineHeight: 74 }} accessibilityLabel="Sticker">
+        {STICKERS[m.text as StickerKey] ?? '✨'}
+      </Text>
+    );
+  } else {
+    // Text and the time share the last line when there's room, as in any messaging app.
+    body = (
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: 10 }}>
+        <Text variant="body" selectable={!selecting} style={{ lineHeight: 21, color: c.label, flexShrink: 1 }}>
+          {m.text}
+        </Text>
+        <View style={{ marginBottom: 1, marginLeft: 'auto' }}>
+          <Meta m={m} time={time} />
+        </View>
+      </View>
+    );
+  }
 
   return (
     <Animated.View
       entering={(m.pending || fresh) && !reduce ? FadeInDown.duration(200) : undefined}
-      style={{ marginTop: first ? space.md : 3, backgroundColor: selected ? c.tintedFill : 'transparent' }}
+      style={{ marginTop: first ? space.sm : 2, marginBottom: reactions.length ? 16 : 0, backgroundColor: selected ? c.tintedFill : 'transparent' }}
     >
       <GestureDetector gesture={pan}>
         <Pressable
@@ -167,104 +264,75 @@ export function Bubble({
           accessibilityLabel={label}
           accessibilityActions={canAct ? [{ name: 'longpress', label: 'More' }, ...(onReply ? [{ name: 'activate' as const, label: 'Reply' }] : [])] : undefined}
           onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'longpress' ? onLongPress?.() : onReply?.())}
-          style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg }}
+          style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md + 4 }}
         >
           {selecting ? (
             <View style={{ marginRight: space.md }}>
               <Icon name={selected ? 'checkCircle' : 'selectCircle'} size={22} color={selected ? c.tint : c.tertiaryLabel} />
             </View>
           ) : null}
-          <Animated.View style={[{ position: 'absolute', left: space.lg - 4 }, hint]} pointerEvents="none">
-            <View style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="reply" size={20} color={c.secondaryLabel} />
+          <Animated.View style={[{ position: 'absolute', left: space.md }, hint]} pointerEvents="none">
+            <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bubbleIn }}>
+              <Icon name="reply" size={17} color={c.secondaryLabel} />
             </View>
           </Animated.View>
           <Animated.View style={[{ flex: 1, alignItems: mine ? 'flex-end' : 'flex-start' }, slide]}>
-            {/* In a group (a check-in), who said it. */}
-            {!mine && first && m.senderName ? (
-              <Text variant="caption1" weight="700" color="secondaryLabel" style={{ marginLeft: 8, marginBottom: 3 }}>
-                {m.senderName}
-              </Text>
-            ) : null}
-            <View
-              style={[
-                { maxWidth: '80%', paddingHorizontal: 14, paddingVertical: 10, overflow: 'hidden', borderCurve: 'continuous', backgroundColor: mine ? c.label : c.surface, opacity: m.deleted ? 0.75 : 1 },
-                corners,
-                mine ? null : { borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator },
-                sticker ? { backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 2, paddingVertical: 0 } : null,
-              ]}
-            >
-              {m.replyTo ? (
-                <Pressable
-                  onPress={() => m.replyTo && onQuote?.(m.replyTo.id)}
-                  disabled={!onQuote || selecting}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Reply to ${m.replyTo.mine ? 'you' : (m.replyTo.senderName ?? 'them')}: ${describe({ ...m.replyTo, text: m.replyTo.text })}`}
-                  style={{ marginBottom: 6, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 12, borderLeftWidth: 3, borderLeftColor: c.tint, backgroundColor: mine ? `${c.background}1F` : c.fill }}
-                >
-                  <Text variant="caption1" weight="700" style={{ color: mine ? c.background : c.tint }} numberOfLines={1}>
-                    {m.replyTo.mine ? 'You' : (m.replyTo.senderName ?? 'Them')}
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    {kindIcon(m.replyTo.kind) && !m.replyTo.deleted ? <Icon name={kindIcon(m.replyTo.kind)!} size={11} color={mine ? `${c.background}B3` : c.secondaryLabel} /> : null}
-                    <Text variant="footnote" style={{ color: mine ? `${c.background}CC` : c.secondaryLabel, fontStyle: m.replyTo.deleted ? 'italic' : 'normal' }} numberOfLines={2}>
-                      {describe({ ...m.replyTo, text: m.replyTo.text })}
-                    </Text>
-                  </View>
-                </Pressable>
+            <View style={{ maxWidth: '80%' }}>
+              {tail ? (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    { position: 'absolute', top: 0, width: 0, height: 0, borderTopWidth: TAIL_H, borderTopColor: bg },
+                    mine ? { right: -TAIL_W + 1, borderRightWidth: TAIL_W, borderRightColor: 'transparent' } : { left: -TAIL_W + 1, borderLeftWidth: TAIL_W, borderLeftColor: 'transparent' },
+                  ]}
+                />
               ) : null}
-              {m.deleted ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Icon name="block" size={13} color={mine ? `${c.background}B3` : c.secondaryLabel} />
-                  <Text variant="body" style={{ fontStyle: 'italic', color: mine ? `${c.background}CC` : c.secondaryLabel }}>
-                    {describe(m)}
+              <View
+                style={[
+                  {
+                    borderRadius: R,
+                    overflow: 'hidden',
+                    backgroundColor: bg,
+                    opacity: m.deleted ? 0.85 : 1,
+                    padding: visual ? 3 : undefined,
+                    paddingHorizontal: visual ? 3 : 9,
+                    paddingTop: visual ? 3 : 6,
+                    paddingBottom: visual ? 3 : 5,
+                    shadowColor: '#000',
+                    shadowOpacity: 0.06,
+                    shadowRadius: 1,
+                    shadowOffset: { width: 0, height: 1 },
+                    elevation: 1,
+                  },
+                  tail ? (mine ? { borderTopRightRadius: 0 } : { borderTopLeftRadius: 0 }) : null,
+                  sticker ? { backgroundColor: 'transparent', padding: 0, paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0, shadowOpacity: 0, elevation: 0 } : null,
+                ]}
+              >
+                {/* In a group (a check-in), who said it, inside the bubble. */}
+                {!mine && first && m.senderName ? (
+                  <Text variant="footnote" weight="700" style={{ color: c.tint, marginBottom: 2, marginHorizontal: visual ? 6 : 0, marginTop: visual ? 3 : 0 }}>
+                    {m.senderName}
                   </Text>
+                ) : null}
+                {quote ? <View style={visual ? { margin: 3, marginBottom: 0 } : null}>{quote}</View> : null}
+                {body}
+              </View>
+              {sticker ? (
+                <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', marginTop: 2, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 9, backgroundColor: c.bubbleIn }}>
+                  <Meta m={m} time={time} />
                 </View>
-              ) : media ? (
-                media
-              ) : m.kind === 'STICKER' ? (
-                <Text style={{ fontSize: 64, lineHeight: 74 }} accessibilityLabel="Sticker">
-                  {STICKERS[m.text as StickerKey] ?? '✨'}
-                </Text>
-              ) : (
-                <Text variant="body" selectable={!selecting} style={{ lineHeight: 22, color: ink }}>
-                  {m.text}
-                </Text>
-              )}
-              {/* Saved in the chat (it stays for both) and edited, said quietly under it. */}
-              {!m.deleted && (m.saved || m.edited) ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
-                  {m.saved ? <Icon name="bookmark" size={10} color={sticker ? c.tint : mine ? `${c.background}B3` : c.tint} /> : null}
-                  <Text variant="caption2" weight="700" style={{ color: sticker ? c.secondaryLabel : mine ? `${c.background}B3` : c.secondaryLabel }}>
-                    {[m.saved ? 'Saved' : null, m.edited ? 'Edited' : null].filter(Boolean).join(' · ')}
-                  </Text>
+              ) : null}
+              {reactions.length ? (
+                <View style={{ position: 'absolute', bottom: -16, [mine ? 'right' : 'left']: 10, flexDirection: 'row', gap: 2, paddingHorizontal: 5, height: 22, borderRadius: 11, alignItems: 'center', backgroundColor: c.bubbleIn, borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator }}>
+                  {reactions.map((x) => (
+                    <Text key={x.emoji} variant="caption1" accessibilityLabel={`${x.emoji} ${x.count}${x.mine ? ', including you' : ''}`}>
+                      {x.emoji}
+                      {x.count > 1 ? <Text variant="caption2" weight="700" color="secondaryLabel">{` ${x.count}`}</Text> : null}
+                    </Text>
+                  ))}
                 </View>
               ) : null}
             </View>
-            {reactions.length ? (
-              <View style={{ flexDirection: 'row', gap: 3, marginTop: -6, marginHorizontal: 10, paddingHorizontal: 6, height: 24, borderRadius: 12, alignItems: 'center', backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator }}>
-                {reactions.map((x) => (
-                  <Text key={x.emoji} variant="caption1" accessibilityLabel={`${x.emoji} ${x.count}${x.mine ? ', including you' : ''}`}>
-                    {x.emoji}
-                    {x.count > 1 ? <Text variant="caption2" weight="700" color="secondaryLabel">{` ${x.count}`}</Text> : null}
-                  </Text>
-                ))}
-              </View>
-            ) : null}
-            {last ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, marginHorizontal: 6 }}>
-                {m.starred ? <Icon name="star" size={10} color={c.tertiaryLabel} /> : null}
-                {m.expiresAt ? <Icon name="timer" size={10} color={c.tertiaryLabel} /> : null}
-                <Text variant="caption2" weight="600" color="tertiaryLabel">
-                  {meta}
-                </Text>
-                {mine && !m.group && !m.deleted ? <Ticks read={m.read} pending={m.pending} size={11} color={m.read ? c.label : undefined} /> : null}
-              </View>
-            ) : m.starred ? (
-              <View style={{ marginTop: 2, marginHorizontal: 6 }}>
-                <Icon name="star" size={10} color={c.tertiaryLabel} />
-              </View>
-            ) : null}
           </Animated.View>
         </Pressable>
       </GestureDetector>
@@ -287,8 +355,9 @@ export function TypingBubble() {
     loop(d, 320);
   }, [reduce, a, b, d]);
   return (
-    <Animated.View entering={reduce ? undefined : FadeInDown.duration(200)} style={{ paddingHorizontal: space.lg, marginTop: space.md, alignItems: 'flex-start' }}>
-      <View accessibilityLabel="Typing" style={{ flexDirection: 'row', gap: 5, paddingHorizontal: 16, height: 42, alignItems: 'center', borderRadius: 21, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator }}>
+    <Animated.View entering={reduce ? undefined : FadeInDown.duration(200)} style={{ paddingHorizontal: space.md + 4, marginTop: space.sm, alignItems: 'flex-start' }}>
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: space.md + 4 - TAIL_W + 1, width: 0, height: 0, borderTopWidth: TAIL_H, borderTopColor: c.bubbleIn, borderLeftWidth: TAIL_W, borderLeftColor: 'transparent' }} />
+      <View accessibilityLabel="Typing" style={{ flexDirection: 'row', gap: 4, paddingHorizontal: 12, height: 34, alignItems: 'center', borderRadius: R, borderTopLeftRadius: 0, backgroundColor: c.bubbleIn }}>
         <Dot v={a} />
         <Dot v={b} />
         <Dot v={d} />
@@ -300,7 +369,7 @@ export function TypingBubble() {
 function Dot({ v }: { v: SharedValue<number> }) {
   const c = useColors();
   const style = useAnimatedStyle(() => ({ opacity: 0.35 + v.get() * 0.65, transform: [{ translateY: -v.get() * 3 }] }));
-  return <Animated.View style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.secondaryLabel }, style]} />;
+  return <Animated.View style={[{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: c.secondaryLabel }, style]} />;
 }
 
 /** "typing" with three small bouncing dots, for the chat header. */
@@ -337,22 +406,37 @@ function MiniDot({ v }: { v: SharedValue<number> }) {
   return <Animated.View style={[{ width: 4.5, height: 4.5, borderRadius: 2.25, backgroundColor: c.tint }, style]} />;
 }
 
-/** "Today", "Yesterday"… as a small centred capsule. */
+/** "Today", "Yesterday"… as a small centred capsule on the wallpaper. */
 export function DayPill({ label }: { label: string }) {
+  const c = useColors();
   return (
-    <View style={{ alignItems: 'center', marginTop: space.xl, marginBottom: space.xs }}>
-      <Text variant="caption1" weight="700" color="tertiaryLabel" style={{ letterSpacing: 0.4 }}>
-        {label.toUpperCase()}
-      </Text>
+    <View style={{ alignItems: 'center', marginTop: space.lg, marginBottom: space.xs }}>
+      <View style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 9, backgroundColor: c.bubbleIn, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 1, shadowOffset: { width: 0, height: 1 }, elevation: 1 }}>
+        <Text variant="caption1" weight="600" color="secondaryLabel">
+          {label}
+        </Text>
+      </View>
     </View>
   );
 }
 
-/** A clean backdrop with a soft warm glow at the top. */
+/** The chat wallpaper: a warm plain colour with a faint pattern of small rings and dots. */
 export function ChatBackdrop() {
   const c = useColors();
+  const ink = c.label;
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]} pointerEvents="none">
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: c.chatWall }]} pointerEvents="none">
+      <Svg width="100%" height="100%" style={{ opacity: 0.045 }}>
+        <Defs>
+          <Pattern id="wall" width={44} height={44} patternUnits="userSpaceOnUse">
+            <Circle cx={10} cy={10} r={4} stroke={ink} strokeWidth={1.4} fill="none" />
+            <Circle cx={32} cy={30} r={1.6} fill={ink} />
+            <Circle cx={34} cy={8} r={1} fill={ink} />
+            <Circle cx={12} cy={34} r={1} fill={ink} />
+          </Pattern>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#wall)" />
+      </Svg>
     </View>
   );
 }

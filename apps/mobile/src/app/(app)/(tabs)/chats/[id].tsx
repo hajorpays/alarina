@@ -35,6 +35,7 @@ import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { Bubble, ChatBackdrop, DayPill, describe, HeaderTyping, kindIcon, SystemLine, TypingBubble, type ChatMessage } from '@/features/chat-ui';
 import { MediaTile, MediaViewer, SendPreview, type Picked } from '@/features/chat-media';
 import { StickerPicker } from '@/features/sticker-picker';
+import { AttachSheet } from '@/features/chat-attach';
 import { clipboard, hasAudio, screenCapture } from '@/lib/native';
 import { MessageMenu, type MenuAction } from '@/features/chat-menu';
 import { toUploadJpeg } from '@/features/upload-jpeg';
@@ -114,6 +115,7 @@ export default function Conversation() {
   // ADR 0057: the message you're editing, and the sticker picker.
   const [editing, setEditing] = useState<MessageView | null>(null);
   const [stickers, setStickers] = useState(false);
+  const [attaching, setAttaching] = useState(false);
   const list = useRef<FlatList<Row>>(null);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   if (view && !seen) setSeen(new Set(view.messages.map((m) => m.id)));
@@ -385,14 +387,14 @@ export default function Conversation() {
       if (allow) haptic.success();
     });
 
-  function attach() {
-    haptic.tap();
+  /** Photos may still need both people's yes (match and circle chats). True when they can send. */
+  function photosOpen(): boolean {
     // Match and circle chats: photos and videos open up once you both agree (no unsolicited photos).
     const ph = view?.photos;
     if (ph?.required && !(ph.mine && ph.theirs)) {
       if (ph.mine) {
         setNotice(`Photos open up once ${first} agrees too.`);
-        return;
+        return false;
       }
       confirm(
         `Share photos with ${first}?`,
@@ -401,12 +403,19 @@ export default function Conversation() {
         () => allowPhotos(true),
         false,
       );
-      return;
+      return false;
     }
-    showActionSheet('Send a photo or video', undefined, [
-      ...(IS_WEB ? [] : [{ label: 'Camera', system: true, onPress: () => void pick('camera') }]),
-      { label: 'Photo & Video Library', system: true, onPress: () => void pick('library') },
-    ]);
+    return true;
+  }
+
+  function attach() {
+    haptic.tap();
+    setAttaching(true);
+  }
+
+  function camera() {
+    haptic.tap();
+    if (photosOpen()) void pick('camera');
   }
 
   async function report(category: ReportCategory, block: boolean, messageId?: string) {
@@ -642,7 +651,7 @@ export default function Conversation() {
   // Presence only counts while our own socket is connected, and only between two people.
   const live = open && connected && !group;
   const data = rows([...view.messages, ...pending].map((m) => (group ? { ...m, group: true } : m)));
-  const header = insets.top + 64;
+  const header = insets.top + 56;
   // Friend and circle chats (ADR 0036, 0053) work alike: no introduction behind them.
   const friend = view.kind === 'FRIEND' || view.kind === 'CIRCLE';
   const photo = !open || group ? null : friend ? `/conversations/${view.id}/photo` : `/introductions/${view.introductionId}/photo`;
@@ -739,7 +748,7 @@ export default function Conversation() {
             onDelete={() => picks.length && remove(picks)}
           />
         ) : canType ? (
-          <View style={{ paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: bottom }}>
+          <View style={{ paddingHorizontal: space.sm, paddingTop: 6, paddingBottom: bottom, backgroundColor: c.background, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }}>
             {view.photos?.required && view.photos.theirs && !view.photos.mine && !editing && !replyTo ? (
               <PhotosAsk name={first} onAllow={() => allowPhotos(true)} />
             ) : null}
@@ -753,48 +762,34 @@ export default function Conversation() {
             ) : replyTo ? (
               <ReplyBar m={replyTo} name={first} onClose={() => setReplyTo(null)} />
             ) : null}
-            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
               {!voice.recording ? (
                 <Pressable
                   onPress={attach}
                   accessibilityRole="button"
-                  accessibilityLabel="Send a photo or video"
+                  accessibilityLabel="Send a photo, video or sticker"
                   hitSlop={6}
-                  style={({ pressed }) => ({ width: 42, height: 52, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+                  style={({ pressed }) => ({ width: 36, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.55 : 1 })}
                 >
-                  <Icon name="plus" size={24} color={c.label} weight="semibold" />
+                  <Icon name="plus" size={26} color={c.label} weight="regular" />
                 </Pressable>
               ) : null}
+              {/* The text box, with the sticker button inside it on the right. */}
               <View
                 style={{
                   flex: 1,
                   flexDirection: 'row',
                   alignItems: 'flex-end',
-                  gap: space.sm,
-                  padding: 5,
-                  paddingLeft: space.lg,
-                  minHeight: 52,
-                  borderRadius: 26,
+                  minHeight: 44,
+                  paddingLeft: 14,
+                  paddingRight: 4,
+                  borderRadius: 22,
                   borderCurve: 'continuous',
-                  backgroundColor: c.surface,
+                  backgroundColor: c.bubbleIn,
                   borderWidth: StyleSheet.hairlineWidth,
                   borderColor: c.separator,
                 }}
               >
-                {voice.recording && Voice ? null : (
-                  <Pressable
-                    onPress={() => {
-                      haptic.tap();
-                      setStickers(true);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel="Stickers"
-                    hitSlop={6}
-                    style={({ pressed }) => ({ width: 30, height: 42, alignItems: 'center', justifyContent: 'center', marginLeft: -6, opacity: pressed ? 0.5 : 1 })}
-                  >
-                    <Icon name="smiley" size={22} color={c.secondaryLabel} />
-                  </Pressable>
-                )}
                 {voice.recording && Voice ? (
                   <Voice.RecordingBar durationMs={voice.durationMs} onCancel={() => void voice.stop(false)} onSend={() => void voice.stop(true)} />
                 ) : (
@@ -804,7 +799,7 @@ export default function Conversation() {
                       value={text}
                       onChangeText={changeText}
                       onBlur={stopTyping}
-                      placeholder={group ? 'Message everyone' : `Message ${first}`}
+                      placeholder={group ? 'Message everyone' : 'Message'}
                       placeholderTextColor={c.placeholder}
                       selectionColor={c.tint}
                       multiline
@@ -812,22 +807,49 @@ export default function Conversation() {
                       accessibilityLabel="Message"
                       style={[typeRamp.body, { flex: 1, maxHeight: 130, color: c.label, paddingTop: Platform.OS === 'ios' ? 11 : 8, paddingBottom: Platform.OS === 'ios' ? 11 : 8 }]}
                     />
-                    {hasText || IS_WEB || !Voice ? (
-                      <SendButton on={hasText} onPress={() => void send()} />
-                    ) : (
-                      <Pressable
-                        onPress={() => void voice.start()}
-                        accessibilityRole="button"
-                        accessibilityLabel="Record a voice note"
-                        hitSlop={6}
-                        style={({ pressed }) => ({ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? c.fill : 'transparent' })}
-                      >
-                        <Icon name="mic" size={20} color={c.label} />
-                      </Pressable>
-                    )}
+                    <Pressable
+                      onPress={() => {
+                        haptic.tap();
+                        setStickers(true);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Stickers"
+                      hitSlop={6}
+                      style={({ pressed }) => ({ width: 36, height: 42, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}
+                    >
+                      <Icon name="smiley" size={22} color={c.secondaryLabel} />
+                    </Pressable>
                   </>
                 )}
               </View>
+              {/* Camera straight away, then a round mic that turns into send once you type. */}
+              {!voice.recording && !hasText && !IS_WEB ? (
+                <Pressable
+                  onPress={camera}
+                  accessibilityRole="button"
+                  accessibilityLabel="Take a photo or video"
+                  hitSlop={6}
+                  style={({ pressed }) => ({ width: 36, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.55 : 1 })}
+                >
+                  <Icon name="cameraLine" size={23} color={c.label} />
+                </Pressable>
+              ) : null}
+              {voice.recording ? null : hasText || IS_WEB || !Voice ? (
+                <SendButton on={hasText} onPress={() => void send()} />
+              ) : (
+                <Pressable
+                  onPress={() => void voice.start()}
+                  accessibilityRole="button"
+                  accessibilityLabel="Record a voice note"
+                  hitSlop={6}
+                >
+                  {({ pressed }) => (
+                    <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint, transform: [{ scale: pressed ? 0.92 : 1 }] }}>
+                      <Icon name="mic" size={20} color="#FFFFFF" />
+                    </View>
+                  )}
+                </Pressable>
+              )}
             </View>
           </View>
         ) : open && view.messagingConsented && view.needsVerification ? (
@@ -849,7 +871,7 @@ export default function Conversation() {
             </Text>
           </View>
         ) : (
-          <View style={{ height: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, gap: space.md }}>
+          <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.xs, gap: space.sm }}>
             <RoundButton icon="back" label="Back" onPress={() => router.back()} />
             <Pressable
               onPress={() => {
@@ -865,17 +887,17 @@ export default function Conversation() {
             >
               <View>
                 {group ? (
-                  <View style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill }}>
+                  <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill }}>
                     <Icon name="people" size={19} color={c.secondaryLabel} weight="regular" />
                   </View>
                 ) : (
-                  <PersonPhoto path={photo} style={{ width: 42, height: 42, borderRadius: 21 }} />
+                  <PersonPhoto path={photo} style={{ width: 38, height: 38, borderRadius: 19 }} />
                 )}
                 {live && theyOnline ? <View style={{ position: 'absolute', right: -1, bottom: -1, width: 14, height: 14, borderRadius: 7, backgroundColor: c.green, borderWidth: 2.5, borderColor: c.surface }} /> : null}
               </View>
               <View style={{ flex: 1, gap: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text variant="headline" weight="800" numberOfLines={1} style={{ flexShrink: 1 }}>
+                  <Text variant="headline" weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {view.name ?? 'Conversation'}
                   </Text>
                   {/* Streak (ADR 0057): days in a row you've both written; an hourglass if it ends tonight. */}
@@ -936,6 +958,15 @@ export default function Conversation() {
           onReport={open && !group ? () => startReport(viewer.id) : undefined}
         />
       ) : null}
+      <AttachSheet
+        visible={attaching}
+        onClose={() => setAttaching(false)}
+        options={[
+          { key: 'photos', icon: 'photo', label: 'Photos', onPress: () => photosOpen() && void pick('library') },
+          ...(IS_WEB ? [] : [{ key: 'camera', icon: 'cameraLine' as const, label: 'Camera', onPress: () => photosOpen() && void pick('camera') }]),
+          { key: 'stickers', icon: 'smiley', label: 'Stickers', onPress: () => setStickers(true) },
+        ]}
+      />
       <StickerPicker visible={stickers} onClose={() => setStickers(false)} onSticker={(k) => void sendSticker(k)} />
       {picked ? (
         <SendPreview
@@ -950,12 +981,12 @@ export default function Conversation() {
   );
 }
 
-function PendingMedia({ label, mine }: { label: string; mine: boolean }) {
+function PendingMedia({ label }: { label: string; mine?: boolean }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
-      <Icon name="clock" size={14} color={mine ? c.background : c.secondaryLabel} />
-      <Text variant="subheadline" weight="600" style={{ color: mine ? c.background : c.label }}>
+      <Icon name="clock" size={14} color={c.secondaryLabel} />
+      <Text variant="subheadline" weight="600" style={{ color: c.label }}>
         {label}
       </Text>
     </View>
@@ -1059,9 +1090,9 @@ function RoundButton({ icon, label, onPress }: { icon: IconName; label: string; 
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill, transform: [{ scale: pressed ? 0.92 : 1 }] })}
+      style={({ pressed }) => ({ width: 36, height: 40, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.55 : 1 })}
     >
-      <Icon name={icon} size={17} color={c.label} weight="bold" />
+      <Icon name={icon} size={icon === 'back' ? 22 : 20} color={c.label} weight="semibold" />
     </Pressable>
   );
 }
@@ -1076,7 +1107,7 @@ function SendButton({ on, onPress }: { on: boolean; onPress: () => void }) {
   const style = useAnimatedStyle(() => ({ opacity: 0.35 + s.get() * 0.65, transform: [{ scale: 0.82 + s.get() * 0.18 }] }));
   return (
     <Pressable onPress={onPress} disabled={!on} accessibilityRole="button" accessibilityLabel="Send" hitSlop={6}>
-      <Animated.View style={[{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint }, style]}>
+      <Animated.View style={[{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint }, style]}>
         <Icon name="send" size={17} color="#FFFFFF" weight="bold" />
       </Animated.View>
     </Pressable>

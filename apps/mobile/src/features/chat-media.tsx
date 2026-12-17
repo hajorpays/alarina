@@ -76,16 +76,16 @@ export function MediaTile({ conversationId, m, onOpen }: { conversationId: strin
           justifyContent: 'center',
           backgroundColor: filled ? c.tint : 'transparent',
           borderWidth: filled ? 0 : 2,
-          borderColor: gone ? c.tertiaryLabel : m.mine ? c.background : c.tint,
+          borderColor: gone ? c.tertiaryLabel : c.tint,
         }}
       >
-        <Icon name={replay ? 'replay' : media.viewOnce ? 'viewOnce' : 'play'} size={15} color={filled ? '#FFFFFF' : gone ? c.tertiaryLabel : m.mine ? c.background : c.tint} weight="semibold" />
+        <Icon name={replay ? 'replay' : media.viewOnce ? 'viewOnce' : 'play'} size={15} color={filled ? '#FFFFFF' : gone ? c.tertiaryLabel : c.tint} weight="semibold" />
       </View>
       <View>
-        <Text variant="subheadline" weight="700" style={{ color: m.mine ? c.background : c.label }}>
+        <Text variant="subheadline" weight="700" style={{ color: c.label }}>
           {what}
         </Text>
-        <Text variant="caption1" weight="600" style={{ color: m.mine ? `${c.background}AA` : c.secondaryLabel }}>
+        <Text variant="caption1" weight="600" style={{ color: c.secondaryLabel }}>
           {status}
         </Text>
       </View>
