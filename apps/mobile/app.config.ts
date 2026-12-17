@@ -27,7 +27,12 @@ const APP_LINK_PATHS = ['/i/', '/c/', '/p/', '/r/', '/f/'];
  * directly, proven by the files the website serves under /.well-known. Another app can't claim
  * them, unlike the `alarina://` scheme, so a link's token goes only to this app.
  */
-export default ({ config }: ConfigContext): ExpoConfig => {
+export default ({ config: base }: ConfigContext): ExpoConfig => {
+  // The fingerprint runtime version hashes the whole project, and the dev server recomputes it on
+  // every manifest request (about 25 s here), so a phone times out before the app loads. A local
+  // dev server started with ALARINA_DEV_SERVER=1 uses a fixed label instead; EAS builds, updates
+  // and the workflow's fingerprint job never set it, so they keep the real fingerprint.
+  const config = process.env.ALARINA_DEV_SERVER === '1' ? { ...base, runtimeVersion: 'dev-server' } : base;
   const web = process.env.EXPO_PUBLIC_WEB_URL;
   const host = web?.startsWith('https://') ? new URL(web).host : null;
   if (!host) return withDisplayName(config as ExpoConfig);
