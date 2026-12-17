@@ -1,5 +1,5 @@
 import { fakeJpeg } from './jpeg-fixtures';
-import { api, createTestApp, H, onboard, resetDb, signInNamed, type TestContext } from './helpers';
+import { api, createTestApp, givePlus, H, onboard, resetDb, signInNamed, type TestContext } from './helpers';
 
 // All people and numbers are fictional.
 type Person = { phone: string; e164: string; name: string };
@@ -103,6 +103,9 @@ describe('Prompts, likes and verified chats', () => {
     await m.a.post(`/discover/${w.id}`, { action: 'INTERESTED', liked: 'photo:5' }).expect(400);
     await m.a.post(`/discover/${w.id}`, { action: 'INTERESTED', comment: 'Hi' }).expect(400);
     await m.a.post(`/discover/${w.id}`, { action: 'INTERESTED', liked: 'bio' }).expect(400);
+    // The Likes list is Plus (ADR 0065).
+    await givePlus(ctx, w.id);
+    await givePlus(ctx, m.id);
     expect((await w.a.get('/interests').expect(200)).body).toEqual([]);
 
     await m.a
@@ -122,6 +125,7 @@ describe('Prompts, likes and verified chats', () => {
     const w = await single(W, 'WOMAN');
     const m = await single(M, 'MAN');
     await m.a.post(`/discover/${w.id}`, { action: 'INTERESTED', liked: 'photo:0', comment: 'Great smile' }).expect(200);
+    await givePlus(ctx, w.id); // the Likes list is Plus (ADR 0065)
     const [i] = (await w.a.get('/interests').expect(200)).body;
     expect(i.liked).toEqual({ target: { kind: 'PHOTO', position: 0 }, answer: null });
 
@@ -129,6 +133,7 @@ describe('Prompts, likes and verified chats', () => {
     const w2 = await single(W, 'WOMAN');
     const m2 = await single(M, 'MAN');
     await m2.a.post(`/discover/${w2.id}`, { action: 'INTERESTED' }).expect(200);
+    await givePlus(ctx, w2.id);
     const [j] = (await w2.a.get('/interests').expect(200)).body;
     expect(j.liked).toBeNull();
     expect(j.comment).toBeNull();

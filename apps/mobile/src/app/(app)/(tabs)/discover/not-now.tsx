@@ -12,6 +12,8 @@ import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { PersonPhoto } from '@/ui/kit';
 import { Banner, Button, EmptyState, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
+import { usePlus } from '@/lib/plus';
+import { PlusSheet } from '@/features/plus-sheet';
 
 /**
  * Second thoughts: everyone you said "Not now" to in the last day. Taking one back puts them at
@@ -26,6 +28,8 @@ export default function SecondThoughts() {
   });
   const [busy, setBusy] = useState<string>();
   const [back, setBack] = useState(0);
+  const plus = usePlus();
+  const [sheet, setSheet] = useState(false);
 
   async function takeBack(p: PersonCard) {
     setBusy(p.userId);
@@ -43,6 +47,17 @@ export default function SecondThoughts() {
     }
   }
 
+  // Taking back a Not now is part of Plus (ADR 0065 §2.6), e.g. after a trial ends.
+  if (plus && !plus.plus) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.background, padding: space.lg, gap: space.md }}>
+        <EmptyState icon="undo" title="Second thoughts, with Plus" message="Take back a Not now within a day, and keep going in Discover." />
+        {plus.paywall ? <Button title="See Plus" onPress={() => setSheet(true)} /> : null}
+        <Button kind="tinted" title="Back to Discover" onPress={() => router.back()} />
+        <PlusSheet feature="UNDO" visible={sheet} onClose={() => setSheet(false)} />
+      </View>
+    );
+  }
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="grid" />;
 
   return (

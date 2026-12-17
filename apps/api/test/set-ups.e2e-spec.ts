@@ -1,7 +1,7 @@
 import { fakeJpeg } from './jpeg-fixtures';
 import { InvitationDeliveryService } from '../src/nominations/invitation-delivery.service';
 import { ProfileDraftsService } from '../src/circles/profile-drafts.service';
-import { api, createTestApp, dobForAge, H, onboard, resetDb, signInByEmail, signInNamed, type TestContext } from './helpers';
+import { api, createTestApp, dobForAge, givePlus, H, onboard, resetDb, signInByEmail, signInNamed, type TestContext } from './helpers';
 
 const tokenFromLink = (link: string) => link.split('/s/')[1]!;
 
@@ -186,6 +186,7 @@ describe('Set up a friend’s profile', () => {
     const ada = await who(await signInByEmail(ctx, FRIEND_EMAIL));
     expect(ada.id).toBe(hosted.id);
     expect((await ctx.prisma.user.findUniqueOrThrow({ where: { id: ada.id } })).hostedAt).toBeNull();
+    await givePlus(ctx, ada.id); // the Likes list is Plus (ADR 0065)
     expect((await ada.a.get('/interests').expect(200)).body).toHaveLength(1);
     expect((await r.a.get('/circles/mine/set-ups').expect(200)).body).toEqual([expect.objectContaining({ id, status: 'JOINED' })]);
     const [lowId, highId] = [r.id, ada.id].sort();

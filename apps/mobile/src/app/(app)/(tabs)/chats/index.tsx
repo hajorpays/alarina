@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, FadeInRight, useReducedMotion } from 'react-native-reanimated';
-import type { CheckInRequest, ConversationSummary, IncomingInterest } from '@alarina/shared';
+import type { CheckInRequest, ConversationSummary, IncomingInterest, LikesSummary } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { chatListTime } from '@/lib/format';
@@ -21,6 +21,9 @@ import { describe, kindIcon, Ticks } from '@/features/chat-ui';
 import { confirm, showActionSheet } from '@/ui/action-sheet';
 import { Segmented } from '@/features/circle-ui';
 import { CheckInRequests } from '@/features/check-in';
+import { LikesMoment } from '@/features/likes-ui';
+import { PlusSheet } from '@/features/plus-sheet';
+import { isPlusRequired, usePlus } from '@/lib/plus';
 
 type Filter = 'all' | 'unread' | 'favourites' | 'friends';
 type Folder = 'main' | 'archived' | 'ended';
@@ -37,15 +40,24 @@ export default function Chats() {
   const c = useColors();
   const scroll = useRef<ScrollView>(null);
   const { data, error, setError, refreshing, refresh, reload } = useLoad(async () => {
-    const [chats, likes, checkIns] = await Promise.all([
+    const [chats, summary, checkIns] = await Promise.all([
       api<ConversationSummary[]>('/conversations'),
-      api<IncomingInterest[]>('/interests'),
+      api<LikesSummary>('/interests/summary'),
       api<CheckInRequest[]>('/conversations/check-ins'),
     ]);
+    // The list of who likes you is Plus (ADR 0065); free members get the count.
+    const likes = summary.unlocked
+      ? await api<IncomingInterest[]>('/interests').catch((e: unknown) => {
+          if (isPlusRequired(e)) return [];
+          throw e;
+        })
+      : [];
     rememberPeople(likes.map((l) => l.person));
     rememberLikes(likes);
-    return { chats, likes, checkIns };
+    return { chats, likes, summary, checkIns };
   });
+  const plus = usePlus();
+  const [likesSheet, setLikesSheet] = useState(false);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [folder, setFolder] = useState<Folder>('main');
@@ -99,6 +111,9 @@ export default function Chats() {
     // Favourites first, as pinned chats.
     .sort((a, b) => Number(b.favourite) - Number(a.favourite));
   const unreadCount = chats.filter((cv) => cv.unread > 0).length;
+  // Free members: how many people like them, met one by one in Discover (ADR 0065 §1).
+  const likesCount = data?.summary.count ?? 0;
+  const lockedLikes = !data?.summary.unlocked && likesCount > 0;
   const newCount = folder === 'main' ? likes.length + fresh.length : 0;
   const archivedUnread = archived.reduce((n, cv) => n + (cv.unread > 0 ? 1 : 0), 0);
 
@@ -205,9 +220,13 @@ export default function Chats() {
         />
       ) : null}
 
+      {folder === 'main' && lockedLikes && !term ? (
+        <LikesMoment count={likesCount} offer={!!plus?.paywall && !plus.plus} onSeeAll={() => setLikesSheet(true)} onDiscover={() => router.navigate('/discover')} />
+      ) : null}
+
       {newCount && !term ? (
         <>
-          <Heading title="New for you" count={newCount} />
+          <Heading title="New for you" count={newCount} onSeeAll={likes.length ? () => router.push('/chats/likes') : undefined} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={112 + space.md} decelerationRate="fast" contentContainerStyle={{ gap: space.md, paddingHorizontal: space.lg }}>
             {likes.map((l, i) => (
               <NewCard
@@ -278,11 +297,12 @@ export default function Chats() {
           Only the people in a chat can read it. Nobody else can.
         </Text>
       </View>
+      <PlusSheet feature="LIKES" visible={likesSheet} onClose={() => setLikesSheet(false)} />
     </RefreshScroll>
   );
 }
 
-function Heading({ title, count }: { title: string; count: number }) {
+function Heading({ title, count, onSeeAll }: { title: string; count: number; onSeeAll?: () => void }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginHorizontal: space.xl, marginTop: space.xl, marginBottom: space.md }}>
@@ -294,6 +314,23 @@ function Heading({ title, count }: { title: string; count: number }) {
           {count}
         </Text>
       </View>
+      {onSeeAll ? (
+        <Pressable
+          onPress={() => {
+            haptic.tap();
+            onSeeAll();
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="See everyone who likes you"
+          style={({ pressed }) => ({ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Text variant="subheadline" weight="700" color="tint">
+            Likes you
+          </Text>
+          <Icon name="chevron" size={12} color={c.tint} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }

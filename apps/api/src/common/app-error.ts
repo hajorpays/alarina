@@ -58,6 +58,8 @@ export type ErrorCode =
   | 'OPEN_NEEDS_VOUCH'
   /** ADR 0064: only team-approved recommenders let people in or recommend. */
   | 'RECOMMENDER_NOT_APPROVED'
+  /** ADR 0065: a MyAlárinà Plus feature. The app shows the Plus sheet. */
+  | 'PLUS_REQUIRED'
   | 'RECOMMENDER_PAUSED'
   | 'ALREADY_APPLIED'
   /** ADR 0064: you can only recommend a friend. */

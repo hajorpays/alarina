@@ -240,6 +240,32 @@ const EnvSchema = z
     RECOMMENDER_APPROVAL: z.enum(['true', 'false']).default('true'),
     /** ADR 0064: days before someone who wasn't approved may apply again. */
     RECOMMENDER_REAPPLY_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+    /**
+     * ADR 0065: MyAlárinà Plus. Off = nobody is asked to pay and there is no trial; everyone has
+     * the free tier (PLUS_FOR_EVERYONE gives everyone Plus, for testing and the pilot).
+     */
+    PAYWALL_ENABLED: z.enum(['true', 'false']).default('false'),
+    PLUS_FOR_EVERYONE: z.enum(['true', 'false']).default('false'),
+    /** Days of the one-time trial, from the first Discover visit after being vouched. */
+    PLUS_TRIAL_DAYS: z.coerce.number().int().min(0).max(60).default(7),
+    /** Days of free Plus for pilot members when the paywall is first switched on. */
+    FOUNDING_PLUS_DAYS: z.coerce.number().int().min(0).max(365).default(90),
+    /** Plus's fair-use ceiling on Interested a day (free stays at INTERESTS_PER_DAY). */
+    PLUS_INTERESTS_PER_DAY: z.coerce.number().int().min(1).max(1000).default(100),
+    /** Plus: days before visiting the same circle again (free waits 30, ADR 0065 §2.7). */
+    PLUS_VISIT_AGAIN_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+    /** Plus: days a visitor pass lasts when granted to a Plus member (free: 24 hours). */
+    PLUS_VISITOR_PASS_DAYS: z.coerce.number().int().min(1).max(7).default(3),
+    /** Prices in kobo, "weekly:150000,monthly:450000,quarterly:1000000". Shown on the web; stores set their own. */
+    PLUS_PRICES: z
+      .string()
+      .regex(/^(weekly|monthly|quarterly):\d+(,(weekly|monthly|quarterly):\d+)*$/)
+      .default('weekly:150000,monthly:450000,quarterly:1000000'),
+    /** Web purchases: mock (dev and tests only) or paystack. */
+    PAYMENT_PROVIDER: z.enum(['mock', 'paystack']).default('mock'),
+    PAYSTACK_SECRET_KEY: z.string().min(10).optional(),
+    /** Shared secret RevenueCat sends in the Authorization header of its webhooks. */
+    REVENUECAT_WEBHOOK_SECRET: z.string().min(16).optional(),
     // ADR 0034: the engine no longer sends anonymous "someone may be right for you" proposals; it
     // orders open singles in Discover instead. Kept behind a switch for its tests.
     PLATFORM_PROPOSALS: z.enum(['true', 'false']).default('false'),
@@ -321,6 +347,12 @@ const EnvSchema = z
     const deployed = env.NODE_ENV === 'production' || env.NODE_ENV === 'staging';
     if (env.NODE_ENV === 'production' && env.REQUIRE_ID_VERIFICATION === 'false' && env.VOUCHED_LAUNCH !== 'true') {
       ctx.addIssue({ code: 'custom', path: ['REQUIRE_ID_VERIFICATION'], message: 'Production needs REQUIRE_ID_VERIFICATION on (or VOUCHED_LAUNCH=true, ADR 0064): everyone is verified or vouched for before they can be seen.' });
+    }
+    if (env.PAYMENT_PROVIDER === 'mock' && env.PAYWALL_ENABLED === 'true' && (env.NODE_ENV === 'production' || env.NODE_ENV === 'staging')) {
+      ctx.addIssue({ code: 'custom', path: ['PAYMENT_PROVIDER'], message: 'The mock payment provider would hand out Plus for free: set PAYMENT_PROVIDER=paystack before PAYWALL_ENABLED.' });
+    }
+    if (env.PAYMENT_PROVIDER === 'paystack' && !env.PAYSTACK_SECRET_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['PAYSTACK_SECRET_KEY'], message: 'PAYMENT_PROVIDER=paystack needs PAYSTACK_SECRET_KEY.' });
     }
     if (env.VOUCHED_LAUNCH === 'true' && env.REQUIRE_ID_VERIFICATION === 'true') {
       ctx.addIssue({ code: 'custom', path: ['VOUCHED_LAUNCH'], message: 'VOUCHED_LAUNCH replaces the ID check: leave REQUIRE_ID_VERIFICATION unset, or turn VOUCHED_LAUNCH off.' });
@@ -517,6 +549,23 @@ export interface AppConfig {
     openNeedsVouch: boolean;
   };
   /** ADR 0064. */
+  /** ADR 0065: MyAlárinà Plus. */
+  plus: {
+    paywall: boolean;
+    forEveryone: boolean;
+    trialDays: number;
+    foundingDays: number;
+    interestsPerDay: number;
+    /** Plus: days before visiting the same circle again. */
+    visitAgainDays: number;
+    /** Plus: days a granted visitor pass lasts. */
+    visitorPassDays: number;
+    /** Price in kobo per plan. */
+    prices: Partial<Record<'weekly' | 'monthly' | 'quarterly', number>>;
+    provider: 'mock' | 'paystack';
+    paystackSecret?: string;
+    revenueCatSecret?: string;
+  };
   recommenders: {
     /** Only team-approved recommenders run circles, let people in and recommend friends. */
     approval: boolean;
@@ -681,6 +730,19 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       maxPauseDays: e.POOL_MAX_PAUSE_DAYS,
       requirePhoto: e.REQUIRE_PHOTO === 'true',
       openNeedsVouch: e.OPEN_NEEDS_VOUCH === 'true' || e.VOUCHED_LAUNCH === 'true',
+    },
+    plus: {
+      paywall: e.PAYWALL_ENABLED === 'true',
+      forEveryone: e.PLUS_FOR_EVERYONE === 'true',
+      trialDays: e.PLUS_TRIAL_DAYS,
+      foundingDays: e.FOUNDING_PLUS_DAYS,
+      interestsPerDay: e.PLUS_INTERESTS_PER_DAY,
+      visitAgainDays: e.PLUS_VISIT_AGAIN_DAYS,
+      visitorPassDays: e.PLUS_VISITOR_PASS_DAYS,
+      prices: Object.fromEntries(e.PLUS_PRICES.split(',').map((p) => { const [k, v] = p.split(':'); return [k, Number(v)] as const; })) as AppConfig['plus']['prices'],
+      provider: e.PAYMENT_PROVIDER,
+      paystackSecret: e.PAYSTACK_SECRET_KEY,
+      revenueCatSecret: e.REVENUECAT_WEBHOOK_SECRET,
     },
     recommenders: {
       approval: e.RECOMMENDER_APPROVAL === 'true' || e.VOUCHED_LAUNCH === 'true',

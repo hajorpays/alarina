@@ -20,3 +20,4 @@ export * from './companion';
 export * from './help';
 export * from './admin';
 export * from './recommenders';
+export * from './plus';

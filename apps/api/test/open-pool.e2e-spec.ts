@@ -1,6 +1,6 @@
 import { MatchingService } from '../src/matching/matching.service';
 import { fakeJpeg } from './jpeg-fixtures';
-import { api, createTestApp, H, onboard, resetDb, signInNamed, type TestContext } from './helpers';
+import { api, createTestApp, givePlus, H, onboard, resetDb, signInNamed, type TestContext } from './helpers';
 
 // All people and numbers are fictional.
 type Person = { phone: string; e164: string; name: string };
@@ -125,6 +125,7 @@ describe('Open singles', () => {
     const first = (await w.a.post(`/discover/${m.id}`, { action: 'INTERESTED' }).expect(200)).body;
     expect(first.matched).toBe(false);
     expect((await discover(w)).cards).toEqual([]);
+    await givePlus(ctx, m.id); // the Likes list is Plus (ADR 0065)
     const incoming = (await m.a.get('/interests').expect(200)).body;
     expect(incoming).toHaveLength(1);
     expect(incoming[0]).toMatchObject({ source: 'OPEN', circleName: 'Open on MyAlárinà' });
@@ -142,6 +143,9 @@ describe('Open singles', () => {
   it('"Not now" stays private, can be taken back, and a reply works from Interested too', async () => {
     const w = await single(W, 'WOMAN');
     const m = await single(M, 'MAN');
+    // The Likes list and undo are Plus (ADR 0065).
+    await givePlus(ctx, w.id);
+    await givePlus(ctx, m.id);
 
     await w.a.post(`/discover/${m.id}`, { action: 'NOT_NOW' }).expect(200);
     expect((await discover(w)).cards).toEqual([]);

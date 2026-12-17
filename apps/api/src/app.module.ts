@@ -40,6 +40,7 @@ import { ConversationsModule } from './conversations/conversations.module';
 import { SafetyModule } from './safety/safety.module';
 import { HelpModule } from './help/help.module';
 import { RecommendersModule } from './recommenders/recommenders.module';
+import { PlusModule } from './plus/plus.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { RealtimeGatewayModule, RealtimeModule } from './realtime/realtime.module';
@@ -151,6 +152,7 @@ export class AppModule implements NestModule {
         SafetyModule,
         HelpModule,
         RecommendersModule,
+        PlusModule,
         OperationsModule,
         RealtimeGatewayModule,
         AnalyticsModule,

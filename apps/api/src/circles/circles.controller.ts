@@ -19,6 +19,7 @@ import {
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type {
+  LikesSummary,
   IncomingPassOffer,
   SisterOption,
   PassLinkClaim,
@@ -447,7 +448,7 @@ export class CirclesController {
   @Post(':circleId/visit')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 10, ttl: 60 * 60_000 } })
-  @ApiOperation({ summary: 'Get a 24-hour visitor pass (automatic) or ask the coordinator.' })
+  @ApiOperation({ summary: 'Get a visitor pass (automatic; 24 hours, 3 days with Plus) or ask the coordinator. PLUS_REQUIRED (PASSES) when only Plus could visit again this soon.' })
   requestVisit(@CurrentAuth() auth: AuthContext, @Param('circleId', UUID) circleId: string, @Req() req: AppRequest): Promise<VisitView> {
     return this.circles.requestVisit(auth.userId, circleId, requestIdOf(req));
   }
@@ -540,7 +541,7 @@ export class DiscoverController {
   }
 
   @Get('discover/not-now')
-  @ApiOperation({ summary: 'Second thoughts: people you said "Not now" to in the last day.' })
+  @ApiOperation({ summary: 'Plus: second thoughts, people you said "Not now" to in the last day.' })
   notNows(@CurrentAuth() auth: AuthContext): Promise<PersonCard[]> {
     return this.circles.notNows(auth.userId);
   }
@@ -548,7 +549,7 @@ export class DiscoverController {
   @Post('discover/:userId/undo')
   @HttpCode(HttpStatus.NO_CONTENT)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Take back a recent "Not now". Nobody is told.' })
+  @ApiOperation({ summary: 'Plus: take back a recent "Not now". Nobody is told.' })
   async undoNotNow(@CurrentAuth() auth: AuthContext, @Param('userId', UUID) userId: string, @Req() req: AppRequest): Promise<void> {
     await this.circles.undoNotNow(auth.userId, userId, requestIdOf(req));
   }
@@ -567,10 +568,16 @@ export class DiscoverController {
     return this.circles.act(auth.userId, userId, dto.circleId ?? null, dto.action, requestIdOf(req), { target: dto.liked, comment: dto.comment });
   }
 
+  @Get('interests/summary')
+  @ApiOperation({ summary: 'How many people said "Interested" in you and are waiting, and whether you can see the list (Plus).' })
+  likesSummary(@CurrentAuth() auth: AuthContext): Promise<LikesSummary> {
+    return this.circles.likesSummary(auth.userId);
+  }
+
   @Get('interests')
-  @ApiOperation({ summary: 'People who said "Interested" in you and are waiting.' })
+  @ApiOperation({ summary: 'Plus: people who said "Interested" in you and are waiting. Free members meet them in Discover.' })
   incoming(@CurrentAuth() auth: AuthContext): Promise<IncomingInterest[]> {
-    return this.circles.incoming(auth.userId);
+    return this.circles.likes(auth.userId);
   }
 
   @Post('interests/:id/respond')

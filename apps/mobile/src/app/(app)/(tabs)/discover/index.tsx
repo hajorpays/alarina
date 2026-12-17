@@ -6,7 +6,7 @@ import { useScreen } from '@/lib/screen';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { companionFor, type DiscoverPass, type DiscoverView, type InterestResult, type ParticipantView, type PersonCard, type ReceivedRecommendation } from '@alarina/shared';
-import { api, errorMessage } from '@/lib/api';
+import { api, ApiError, errorMessage } from '@/lib/api';
 import { loadLater, markSwipeHintSeen, saveLater, swipeHintSeen, takeFront } from '@/lib/deck';
 import { rememberPeople } from '@/lib/people';
 import { useLoad } from '@/lib/use-load';
@@ -27,8 +27,11 @@ import { untilDate } from '@/features/circle-cards';
 import { NextCard, SwipeCard, type SwipeDir, type SwipeHandle } from '@/features/swipe-deck';
 import { confirmBeOpen } from '@/features/open-switch';
 import { BestFitSheet, CompanionPick, bestFitAsked, markBestFitAsked } from '@/features/best-fit';
+import { DailyBestFit } from '@/features/daily-best-fit';
 import { mascotName } from '@/ui/mascot';
 import { syncPassActivity } from '@/lib/pass-activity';
+import { isPlusRequired, refreshPlus, usePlus, type PlusFeature } from '@/lib/plus';
+import { PlusSheet } from '@/features/plus-sheet';
 
 /** Whether the last Discover load was for someone who helps friends (picks the loading shape). */
 let lastHelper = false;
@@ -70,6 +73,9 @@ export default function Discover() {
   const [, setClosedTick] = useState(0);
   const [note, setNote] = useState<string>();
   const deckRef = useRef<SwipeHandle>(null);
+  // MyAlárinà Plus (ADR 0065): undo a Not now and unlimited Interested open the one Plus sheet.
+  const plus = usePlus();
+  const [plusSheet, setPlusSheet] = useState<PlusFeature | null>(null);
 
   const [hint, setHint] = useState(false);
   useEffect(() => {
@@ -128,7 +134,18 @@ export default function Discover() {
   const selected = passes.find((p) => p.circleId === discover.circleId) ?? null;
   const fitTarget = selected ?? (passes.length === 1 ? passes[0] : null);
   const passOf = (p: PersonCard) => passes.find((x) => x.circleId === p.circleId);
+  // Only for the hint line. Interested stays tappable at the limit: someone who already likes you
+  // can always be answered (the server says DAILY_LIMIT for anyone else, ADR 0065 §1).
   const canLike = discover.interestsLeft > 0;
+  const hasPlus = !!plus?.plus;
+  // Undo is Plus: shown to Plus members, and as an offer while the paywall is on.
+  const canUndo = hasPlus || !!plus?.paywall;
+  const offerOrRun = (feature: PlusFeature, run: () => void) => {
+    if (hasPlus) return run();
+    haptic.tap();
+    setPlusSheet(feature);
+  };
+  const skipped = () => offerOrRun('UNDO', () => router.push('/discover/not-now'));
 
   const persistLater = (ids: string[]) => {
     setLater(ids);
@@ -203,6 +220,7 @@ export default function Discover() {
     } catch (e) {
       restore(person, liked);
       if (!liked) setLastNotNow(null);
+      if (e instanceof ApiError && e.code === 'DAILY_LIMIT') return blocked();
       setError(errorMessage(e));
     }
   }
@@ -210,12 +228,18 @@ export default function Discover() {
   async function undo() {
     const person = lastNotNow;
     if (!person) return;
+    if (!hasPlus) return setPlusSheet('UNDO');
     setLastNotNow(null);
     try {
       await api(`/discover/${person.userId}/undo`, { method: 'POST' });
       haptic.success();
       restore(person, false);
     } catch (e) {
+      if (isPlusRequired(e)) {
+        void refreshPlus().catch(() => undefined);
+        setLastNotNow(person);
+        return setPlusSheet('UNDO');
+      }
       setError(errorMessage(e));
     }
   }
@@ -223,6 +247,7 @@ export default function Discover() {
   const blocked = () => {
     haptic.warning();
     setNote('You’ve used today’s Interested. More tomorrow.');
+    if (!hasPlus) setPlusSheet('MORE_INTERESTED');
   };
   const openProfile = (p: PersonCard) => router.push({ pathname: '/person/[id]', params: { id: p.userId, from: 'discover' } });
 
@@ -263,6 +288,17 @@ export default function Discover() {
           </View>
         ) : null}
         {p.newcomer ? <NewcomerRibbon welcomedBy={p.newcomer.welcomedBy} /> : null}
+        {/* Plus: someone you said Not now to a while ago, back once. Only you see this. */}
+        {p.secondLook && !p.newcomer ? (
+          <View style={{ position: 'absolute', top: space.xl + (ps ? 38 : 0), left: space.lg }} pointerEvents="none">
+            <Glass onPhoto style={{ borderRadius: radius.capsule, paddingHorizontal: 12, height: 30, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Icon name="undo" size={12} color="#FFFFFF" />
+              <Text variant="footnote" weight="700" style={{ color: '#FFFFFF' }}>
+                A second look
+              </Text>
+            </Glass>
+          </View>
+        ) : null}
         {p.intention ? (
           <View style={{ position: 'absolute', top: space.xl, right: space.lg, maxWidth: '40%' }} pointerEvents="none">
             <Glass onPhoto style={{ borderRadius: radius.capsule, paddingHorizontal: 12, height: 30, justifyContent: 'center' }}>
@@ -308,7 +344,7 @@ export default function Discover() {
                   )}
                 </Pressable>
               ) : null}
-              {passes.length || discover.open ? <GlassButton icon="list" label="People You Skipped" size={36} onPress={() => router.push('/discover/not-now')} /> : null}
+              {(passes.length || discover.open) && canUndo ? <GlassButton icon="list" label="People You Skipped" size={36} onPress={skipped} /> : null}
             </View>
           ) : undefined
         }
@@ -333,6 +369,7 @@ export default function Discover() {
               ))}
             </ScrollView>
           ) : null}
+          {!discover.circleId ? <DailyBestFit onAnswered={() => void reload()} /> : null}
           {/* One quiet line: where you're browsing. */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.xl, paddingBottom: space.sm, minHeight: 28 }}>
             <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -372,7 +409,7 @@ export default function Discover() {
                   card={card}
                   width={deckWidth}
                   height={cardHeight}
-                  canLike={canLike}
+                  canLike
                   onSwiped={(dir) => void decide(card, dir)}
                   onBlocked={blocked}
                   extra={pills(card)}
@@ -404,17 +441,17 @@ export default function Discover() {
               <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-start', gap: space.xl }}>
                 {/* Three clear choices, each named under its button (no icon to decode). */}
                 <RoundButton icon="close" label="Not Now" caption="Not Now" size={60} color={c.label} onPress={() => deckRef.current?.swipe('left')} />
-                <RoundButton icon="heart" label="Interested" caption="Interested" size={76} solid color={c.tint} disabled={!canLike} onPress={() => deckRef.current?.swipe('right')} />
+                <RoundButton icon="heart" label="Interested" caption="Interested" size={76} solid color={c.tint} onPress={() => deckRef.current?.swipe('right')} />
                 <RoundButton icon="clock" label="Save for Later" caption="Later" size={60} color={AMBER_DARK} onPress={() => deckRef.current?.swipe('up')} />
               </View>
               </TourTarget>
               </View>
               {/* How many Interested are left today, and Undo right after a Not now. */}
               <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space.sm, marginTop: 6, minHeight: 22 }}>
-                <Text variant="footnote" color="secondaryLabel" align="center">
-                  {note ?? (canLike ? `${discover.interestsLeft} Interested left today` : 'You’ve used today’s Interested. More tomorrow.')}
+                <Text variant="footnote" color="secondaryLabel" align="center" onPress={!canLike && !hasPlus ? () => setPlusSheet('MORE_INTERESTED') : undefined}>
+                  {note ?? (hasPlus && discover.interestsLeft > 10 ? 'Interested as often as you like' : canLike ? `${discover.interestsLeft} Interested left today` : 'You’ve used today’s Interested. More tomorrow.')}
                 </Text>
-                {lastNotNow ? (
+                {lastNotNow && canUndo ? (
                   <Pressable
                     onPress={() => void undo()}
                     hitSlop={10}
@@ -435,15 +472,15 @@ export default function Discover() {
               body="You've seen everyone else. Have another look when you're ready."
               action="Review Them"
               onPress={review}
-              secondary={lastNotNow ? { label: 'Undo Last Not Now', onPress: () => void undo() } : undefined}
+              secondary={lastNotNow && canUndo ? { label: 'Undo Last Not Now', onPress: () => void undo() } : undefined}
             />
           ) : (
             <Welcome
               title={selected ? `You've seen everyone in ${selected.circleName}` : "You're all caught up"}
               body={discover.open ? 'New people show up as more singles join.' : 'New people appear as friends join the circle.'}
-              action={selected && passes.some((p) => p.left > 0) ? 'See Other Circles' : 'People You Skipped'}
-              onPress={() => (selected && passes.some((p) => p.left > 0) ? void choose(null) : router.push('/discover/not-now'))}
-              secondary={lastNotNow ? { label: 'Undo Last Not Now', onPress: () => void undo() } : { label: 'Refresh', onPress: () => void reload() }}
+              action={selected && passes.some((p) => p.left > 0) ? 'See Other Circles' : canUndo ? 'People You Skipped' : 'Refresh'}
+              onPress={() => (selected && passes.some((p) => p.left > 0) ? void choose(null) : canUndo ? skipped() : void reload())}
+              secondary={lastNotNow && canUndo ? { label: 'Undo Last Not Now', onPress: () => void undo() } : canUndo ? { label: 'Refresh', onPress: () => void reload() } : undefined}
             />
           )}
         </>
@@ -456,7 +493,7 @@ export default function Discover() {
         circle={best?.circle ?? null}
         ask={best?.ask ?? false}
         onClose={() => setBest(null)}
-        canLike={canLike}
+        canLike
         onView={(fit) => {
           setBest(null);
           // Closed without answering: they wait on top of the deck.
@@ -464,11 +501,11 @@ export default function Discover() {
         }}
         onDecide={(fit, liked) => {
           setBest(null);
-          if (liked && !canLike) return blocked();
           void decide(fit.card, liked ? 'right' : 'left');
         }}
       />
       <MatchSheet match={match} myPhotoVersion={me.photos[0]?.updatedAt ?? null} onClose={() => setMatch(null)} />
+      <PlusSheet feature={plusSheet} visible={!!plusSheet} onClose={() => setPlusSheet(null)} />
     </View>
   );
 }

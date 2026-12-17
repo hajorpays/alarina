@@ -145,6 +145,11 @@ model User {
   hostedBy             ProfileDraft?             @relation("DraftHosted")
   /// Approval to run circles and recommend friends (ADR 0064). Null: never applied.
   recommenderApproval  RecommenderApproval?      @relation("RecommenderApplicant")
+  plusEntitlements     Entitlement[]
+  plusSettings         PlusSettings?
+  bestFitsFor          DailyBestFit[]            @relation("BestFitFor")
+  bestFitsAs           DailyBestFit[]            @relation("BestFitSubject")
+  cardViewDays         CardViewDay[]
   recommenderDecisions RecommenderApproval[]     @relation("RecommenderDecider")
 
   @@map("users")
@@ -2066,6 +2071,8 @@ model Interest {
   likedTarget      String?        @map("liked_target") @db.VarChar(60)
   /// Their short comment on it, encrypted. Shown only to the person it was sent to.
   commentEncrypted String?        @map("comment_encrypted")
+  /// ADR 0065 "second look": when a PASSED card came back to a Plus member, once.
+  secondLookAt     DateTime?      @map("second_look_at") @db.Timestamptz(3)
 
   from   User    @relation("InterestFrom", fields: [fromId], references: [id], onDelete: Cascade)
   to     User    @relation("InterestTo", fields: [toId], references: [id], onDelete: Cascade)
@@ -2271,4 +2278,101 @@ model ProfileDraft {
   @@index([coordinatorId, createdAt])
   @@index([circleId])
   @@map("profile_drafts")
+}
+
+// ─── ADR 0065: MyAlárinà Plus ──────────────────────────────────────────────────────────────────
+
+enum PlusSource {
+  /// The one-time trial from the first Discover visit after being vouched.
+  TRIAL
+  /// Free Plus for pilot members when the paywall is first switched on.
+  FOUNDING
+  APP_STORE
+  PLAY_STORE
+  PAYSTACK
+  /// Granted by the team (support, apology), audited.
+  STAFF
+  /// Development and tests only; refused when the paywall is on in staging or production.
+  MOCK
+}
+
+enum EntitlementStatus {
+  ACTIVE
+  /// Won't renew; still Plus until ends_at.
+  CANCELLED
+  /// Refunded or revoked by the store or provider: no longer Plus.
+  REVOKED
+}
+
+/// A period of Plus. Someone has Plus while any ACTIVE or CANCELLED row covers now. Written only
+/// by the server from verified store or provider notifications, the trial and founding grants.
+model Entitlement {
+  id          String            @id @default(uuid()) @db.Uuid
+  userId      String            @map("user_id") @db.Uuid
+  source      PlusSource
+  status      EntitlementStatus @default(ACTIVE)
+  /// weekly | monthly | quarterly, or the store product id.
+  plan        String?           @db.VarChar(80)
+  startsAt    DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt      DateTime          @map("ends_at") @db.Timestamptz(3)
+  /// Idempotency: "trial:<user>", "founding:<user>", a Paystack reference or a store transaction id.
+  externalRef String            @unique @map("external_ref") @db.VarChar(200)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, endsAt])
+  @@map("entitlements")
+}
+
+/// A Plus member's own choices. Kept while Plus lapses, applied only while they have Plus.
+model PlusSettings {
+  userId                 String         @id @map("user_id") @db.Uuid
+  /// Seen in Discover only by people in their circles and people they said Interested to.
+  privateMode            Boolean        @default(false) @map("private_mode")
+  /// Trust filters on what they see. Never reveal who vouched or which circle.
+  onlyVerifiedId         Boolean        @default(false) @map("only_verified_id")
+  onlyRecommendedTwice   Boolean        @default(false) @map("only_recommended_twice")
+  onlyVouchedInMyCircles Boolean        @default(false) @map("only_vouched_in_my_circles")
+  /// Travel Mode: meet open singles in another place until travel_until.
+  travelState            NigerianState? @map("travel_state")
+  travelCity             String?        @map("travel_city") @db.VarChar(60)
+  /// True when they're abroad and want to meet people in travel_state (no city of their own).
+  travelFromAbroad       Boolean        @default(false) @map("travel_from_abroad")
+  travelUntil            DateTime?      @map("travel_until") @db.Timestamptz(3)
+  updatedAt              DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("plus_settings")
+}
+
+/// Today's Best Fit, fixed for the day (Lagos date) so it doesn't change on every visit.
+model DailyBestFit {
+  userId    String   @map("user_id") @db.Uuid
+  day       DateTime @db.Date
+  /// Null when nobody fit that day.
+  subjectId String?  @map("subject_id") @db.Uuid
+  /// Plain reasons, never a score.
+  reasons   String[]
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User  @relation("BestFitFor", fields: [userId], references: [id], onDelete: Cascade)
+  subject User? @relation("BestFitSubject", fields: [subjectId], references: [id], onDelete: SetNull)
+
+  @@id([userId, day])
+  @@map("daily_best_fits")
+}
+
+/// How many times someone's card was shown in Discover on a day. Counts only, never who saw it.
+model CardViewDay {
+  userId String   @map("user_id") @db.Uuid
+  day    DateTime @db.Date
+  views  Int      @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@map("card_view_days")
 }

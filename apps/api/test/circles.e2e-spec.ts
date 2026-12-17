@@ -1,7 +1,7 @@
 import { CompanionService } from '../src/circles/companion.service';
 import { CryptoService } from '../src/crypto/crypto.service';
 import { fakeJpeg } from './jpeg-fixtures';
-import { api, createTestApp, H, onboard, resetDb, signInNamed, type TestContext } from './helpers';
+import { api, createTestApp, givePlus, H, onboard, resetDb, signInNamed, type TestContext } from './helpers';
 
 // All people and numbers are fictional.
 type Person = { phone: string; e164: string; name: string };
@@ -356,7 +356,8 @@ describe('Circles', () => {
     expect(res.matched).toBe(false);
     // The card does not come back.
     expect((await s.w.a.get('/discover').expect(200)).body.cards).toHaveLength(0);
-    // Musa sees Wunmi waiting, with her photo now visible to him.
+    // Musa sees Wunmi waiting (the list is Plus, ADR 0065), with her photo now visible to him.
+    await givePlus(ctx, s.m1.id);
     const incoming = (await s.m1.a.get('/interests').expect(200)).body;
     expect(incoming).toHaveLength(1);
     expect(incoming[0].person.firstName).toBe('Wunmi');
@@ -388,6 +389,9 @@ describe('Circles', () => {
     await s.r.a.post('/circles/mine/passes', { memberId: s.ids.w }).expect(200);
     await s.w.a.post(`/discover/${s.m1.id}`, { circleId: s.circleId, action: 'NOT_NOW' }).expect(200);
     expect((await s.w.a.get('/discover').expect(200)).body.cards).toHaveLength(0);
+    // Undo is Plus (ADR 0065).
+    await givePlus(ctx, s.w.id);
+    await givePlus(ctx, s.m1.id);
     const second = (await s.w.a.get('/discover/not-now').expect(200)).body;
     expect(second.map((c: { firstName: string }) => c.firstName)).toEqual(['Musa']);
     // Only you see your Not nows.
@@ -407,6 +411,7 @@ describe('Circles', () => {
     const s = await setup();
     await s.r.a.post('/circles/mine/passes', { memberId: s.ids.w }).expect(200);
     await s.w.a.post(`/discover/${s.m1.id}`, { circleId: s.circleId, action: 'INTERESTED' }).expect(200);
+    await givePlus(ctx, s.m1.id);
     const [i] = (await s.m1.a.get('/interests').expect(200)).body;
     await s.m1.a.post(`/interests/${i.id}/respond`, { accept: false }).expect(200);
     expect((await s.m1.a.get('/interests').expect(200)).body).toHaveLength(0);
@@ -824,6 +829,8 @@ describe('Circles', () => {
     expect(offer).toBeTruthy();
     const sent = (await s.w.a.post(`/circles/spotlights/${offer.id}/accept`).expect(200)).body;
     expect(sent.sent).toBe(1);
+    await givePlus(ctx, s.m1.id);
+    await givePlus(ctx, s.m2.id);
     const incoming = (await s.m1.a.get('/interests').expect(200)).body;
     expect(incoming).toHaveLength(1);
     expect(incoming[0].source).toBe('SPOTLIGHT');
@@ -846,6 +853,7 @@ describe('Circles', () => {
     await s.r.a.post('/circles/mine/spotlights', { memberId: s.ids.w }).expect(200);
     const offer = (await s.w.a.get('/circles/memberships').expect(200)).body[0].spotlightOffer;
     await s.w.a.post(`/circles/spotlights/${offer.id}/accept`).expect(200);
+    await givePlus(ctx, s.m1.id);
     expect((await s.m1.a.get('/interests').expect(200)).body).toHaveLength(1);
     // Only the coordinator can withdraw it.
     await s.m1.a.del(`/circles/mine/spotlights/${offer.id}`).expect(404);

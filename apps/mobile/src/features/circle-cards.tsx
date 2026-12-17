@@ -3,6 +3,8 @@ import { router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { REQUIREMENT_LABELS, VISITOR_PASS_HOURS, type CircleCoverKey, type RequirementCheck, type VisitView } from '@alarina/shared';
+import { isPlusRequired, usePlus } from '@/lib/plus';
+import { PlusSheet } from './plus-sheet';
 import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
@@ -524,9 +526,11 @@ export function Checks({ checks, compact }: { checks: RequirementCheck[]; compac
  */
 export function VisitCard({ circleId, owner }: { circleId: string; owner: string }) {
   const c = useColors();
+  const plus = usePlus();
   const [view, setView] = useState<VisitView | null | undefined>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [sheet, setSheet] = useState(false);
   const first = owner.split(' ')[0];
   useEffect(() => {
     let live = true;
@@ -549,12 +553,17 @@ export function VisitCard({ circleId, owner }: { circleId: string; owner: string
       setView(await api<VisitView>(`/circles/${circleId}/visit`, { method: 'POST' }));
       haptic.success();
     } catch (e) {
-      setError(errorMessage(e));
+      if (isPlusRequired(e)) setSheet(true);
+      else setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
   };
-  const until = view.pass ? timeOfDay(view.pass.expiresAt) : null;
+  // Plus (ADR 0065 §2.7): longer passes, and visiting again sooner. Offered only while it applies.
+  const offerPlus = !!plus?.paywall && !plus.plus;
+  const sooner = view.plusSooner && offerPlus;
+  const length = passLength(view.passHours);
+  const until = view.pass ? (view.passHours > VISITOR_PASS_HOURS ? untilDate(view.pass.expiresAt) : timeOfDay(view.pass.expiresAt)) : null;
   // A browse pass: look through members who chose to be shown to visitors, without joining.
   // Automatic when the coordinator allows it (you meet the requirements), or by asking them.
   const title = view.pass
@@ -565,7 +574,7 @@ export function VisitCard({ circleId, owner }: { circleId: string; owner: string
         ? 'Members only for now'
         : view.mode === 'ASK'
           ? 'Ask for a browse pass'
-          : `Get a ${VISITOR_PASS_HOURS}-hour browse pass`;
+          : `Get a ${length} browse pass`;
   const body = view.pass
     ? 'You see members who chose to be shown to visitors.'
     : view.asked
@@ -577,12 +586,14 @@ export function VisitCard({ circleId, owner }: { circleId: string; owner: string
           : view.blocked === 'REQUIREMENTS'
             ? 'This circle asks for a few things first.'
             : view.blocked === 'RECENT'
-              ? 'One browse pass a month per circle. Try again later.'
+              ? sooner
+                ? 'Loved it? Go again now with Plus.'
+                : 'Back for another look soon.'
               : view.blocked === 'FULL'
                 ? 'Passes are full for today. Try tomorrow.'
                 : view.mode === 'ASK'
-                  ? `Look around without joining. ${first} decides.`
-                  : `Look around without joining. Free, once a month.`;
+                  ? `Look around for ${length.replace('-', ' ')}s without joining. ${first} decides.`
+                  : `Look around for ${length.replace('-', ' ')}s without joining.`;
   return (
     <View style={{ padding: space.lg, gap: space.md, borderRadius: radius.card - 6, borderCurve: 'continuous', backgroundColor: c.surface }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
@@ -604,13 +615,35 @@ export function VisitCard({ circleId, owner }: { circleId: string; owner: string
         <Button size="medium" kind="tinted" title="Browse Now" icon="arrowRight" onPress={() => router.navigate({ pathname: '/discover', params: { circle: circleId } })} />
       ) : !view.asked && !view.blocked ? (
         <Button size="medium" kind="gray" title={busy ? '…' : view.mode === 'ASK' ? 'Ask for a Pass' : 'Get Browse Pass'} icon="ticket" disabled={busy} onPress={() => void go()} />
+      ) : sooner ? (
+        <Button size="medium" kind="tinted" title="Go Again with Plus" icon="sparklesLine" onPress={() => setSheet(true)} />
       ) : null}
+      {offerPlus && !view.pass && !view.asked && !view.blocked ? <PlusHint onPress={() => setSheet(true)} /> : null}
       {error ? (
         <Text variant="footnote" style={{ color: c.red }}>
           {error}
         </Text>
       ) : null}
+      <PlusSheet feature="PASSES" visible={sheet} onClose={() => setSheet(false)} />
     </View>
+  );
+}
+
+/** "24-hour" or "3-day": how long a visitor pass lasts. */
+function passLength(hours: number): string {
+  return hours >= 48 && hours % 24 === 0 ? `${hours / 24}-day` : `${hours}-hour`;
+}
+
+/** The quiet Plus line under a pass you can take (ADR 0065 §2.7): coral, tappable, one line. */
+function PlusHint({ onPress }: { onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="3 days with Plus" hitSlop={8} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', opacity: pressed ? 0.6 : 1 })}>
+      <Icon name="sparklesLine" size={14} color={c.tint} />
+      <Text variant="footnote" weight="800" style={{ color: c.tint }}>
+        3 days with Plus
+      </Text>
+    </Pressable>
   );
 }
 
@@ -621,6 +654,8 @@ export function VisitCard({ circleId, owner }: { circleId: string; owner: string
  */
 export function JoinOrVisit({ circleId, circleName, owner, onChanged, prefetch }: { circleId: string; circleName: string; owner: string; onChanged?: () => void; /** Load where you stand first (a few cards only; long lists check on tap). */ prefetch?: boolean }) {
   const c = useColors();
+  const plus = usePlus();
+  const [sheet, setSheet] = useState(false);
   const [joining, setJoining] = useState(false);
   const [visit, setVisit] = useState<VisitView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -646,8 +681,14 @@ export function JoinOrVisit({ circleId, circleName, owner, onChanged, prefetch }
       haptic.success();
       if (v.pass) router.navigate({ pathname: '/discover', params: { circle: circleId } });
     } catch (e) {
-      setError(errorMessage(e));
-      haptic.warning();
+      if (isPlusRequired(e)) {
+        setSheet(true);
+        // Learn where they stand, so the card shows "Go again with Plus" from now on.
+        void api<VisitView>(`/circles/${circleId}/visit`).then(setVisit, () => undefined);
+      } else {
+        setError(errorMessage(e));
+        haptic.warning();
+      }
     } finally {
       setBusy(false);
     }
@@ -659,12 +700,14 @@ export function JoinOrVisit({ circleId, circleName, owner, onChanged, prefetch }
     <SmallAction icon="heart" label="Browse" onPress={() => router.navigate({ pathname: '/discover', params: { circle: circleId } })} />
   ) : visit.asked ? (
     <SmallAction icon="clock" label="Pass asked" disabled />
+  ) : visit.plusSooner && plus?.paywall && !plus.plus ? (
+    <SmallAction icon="sparklesLine" label="Go again" onPress={() => setSheet(true)} />
   ) : visit.blocked ? (
     <SmallAction icon="ticket" label="Browse pass" disabled />
   ) : (
     <SmallAction icon="ticket" label={busy ? '…' : visit.mode === 'ASK' ? 'Ask for pass' : 'Browse pass'} disabled={busy} onPress={() => void go()} />
   );
-  const note = visit?.blocked === 'NOT_READY' ? 'Finish your profile to get a browse pass.' : visit?.blocked === 'REQUIREMENTS' ? 'This circle asks for a few things first.' : visit?.blocked === 'RECENT' ? 'One browse pass a month per circle.' : visit?.blocked === 'FULL' ? 'Passes are full today.' : visit?.asked ? `It shows here if ${owner} says yes.` : null;
+  const note = visit?.blocked === 'NOT_READY' ? 'Finish your profile to get a browse pass.' : visit?.blocked === 'REQUIREMENTS' ? 'This circle asks for a few things first.' : visit?.blocked === 'RECENT' ? (visit.plusSooner && plus?.paywall && !plus.plus ? 'Go again now with Plus.' : 'Back for another look soon.') : visit && !visit.blocked && !visit.pass && visit.passHours > VISITOR_PASS_HOURS ? 'Your browse pass lasts 3 days.' : visit?.blocked === 'FULL' ? 'Passes are full today.' : visit?.asked ? `It shows here if ${owner} says yes.` : null;
 
   return (
     <View style={{ gap: space.sm }}>
@@ -677,6 +720,7 @@ export function JoinOrVisit({ circleId, circleName, owner, onChanged, prefetch }
           {error ?? note}
         </Text>
       ) : null}
+      <PlusSheet feature="PASSES" visible={sheet} onClose={() => setSheet(false)} />
       <JoinSheet
         open={joining}
         circleId={circleId}

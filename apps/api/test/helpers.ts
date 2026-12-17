@@ -1,4 +1,4 @@
-import { Test } from '@nestjs/testing';
+﻿import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request, { type Test as Req } from 'supertest';
 import { CLIENT_HEADER, CLIENT_HEADER_VALUE } from '@alarina/shared';
@@ -125,7 +125,7 @@ export function tokenFromLink(link: string): string {
   return t;
 }
 
-// ─── Participation helpers (fictional data) ─────────────────────────────────
+// â”€â”€â”€ Participation helpers (fictional data) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export function dobForAge(age: number, now = new Date()): string {
   const d = new Date(Date.UTC(now.getUTCFullYear() - age, now.getUTCMonth(), now.getUTCDate()));
@@ -178,4 +178,14 @@ export async function onboard(ctx: TestContext, cookie: string) {
   await a.patch('/participants/me/preferences', COMPLETE_PREFS).expect(200);
   // ADR 0038: AA meets anyone, so suites about other rules aren't affected by genotype.
   await a.put('/participants/me/genotype', { genotype: 'AA', consent: true }).expect(200);
+}
+
+/** MyAlÃ¡rinÃ  Plus for one person (ADR 0065), as a staff grant: for suites that use Plus routes. */
+export async function givePlus(ctx: TestContext, userId: string): Promise<void> {
+  const externalRef = `test-plus:${userId}`;
+  await ctx.prisma.entitlement.upsert({
+    where: { externalRef },
+    create: { userId, source: 'STAFF', startsAt: new Date(Date.now() - 60_000), endsAt: new Date(Date.now() + 30 * 86_400_000), externalRef },
+    update: {},
+  });
 }

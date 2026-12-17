@@ -9,6 +9,7 @@ import { CryptoService } from '../crypto/crypto.service';
 import { PrismaService, type Db } from '../prisma/prisma.service';
 import { InvalidJpegError, sanitiseJpeg } from './jpeg';
 import { PhotoScreenService } from '../safety/photo-screen.service';
+import { AudienceService } from '../plus/audience.service';
 
 /** Upload cap. The apps resize to about 1080px before upload, so real photos are far smaller. */
 export const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
@@ -35,6 +36,7 @@ export class PhotosService {
     private readonly audit: AuditService,
     private readonly matching: MatchingService,
     private readonly screen: PhotoScreenService,
+    private readonly audience: AudienceService,
   ) {}
 
   /**
@@ -283,7 +285,9 @@ export class PhotosService {
     if (viaInterest > 0) return 'ALL';
     if (viaPass + viaMember > 0) return 'DISCOVER';
     // Both open and a fit for each other (ADR 0034): the photos they chose for Discover.
-    return (await this.matching.openPair(db, viewerId, subjectId, now)) ? 'DISCOVER' : null;
+    if (!(await this.matching.openPair(db, viewerId, subjectId, now))) return null;
+    // ADR 0065: someone in Private Mode isn't reachable through the open pool (nor past the viewer's trust filters).
+    return (await this.audience.filter(db, viewerId, [{ userId: subjectId, circleId: null }], now)).has(subjectId) ? 'DISCOVER' : null;
   }
 
   /**

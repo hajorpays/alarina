@@ -1,4 +1,4 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+﻿import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import type { ApiErrorBody } from '@alarina/shared';
@@ -7,7 +7,7 @@ import { MetricsService } from '../observability/metrics.service';
 import { routeOf } from '../observability/observability.module';
 
 /**
- * Centralised error responses. Unknown errors become a generic 500 — no stack traces,
+ * Centralised error responses. Unknown errors become a generic 500 â€” no stack traces,
  * SQL, or entity data ever reach the client.
  */
 @Catch()
@@ -49,7 +49,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return;
     }
 
-    // Report the error type, code and stack only — never bodies, raw URLs or database messages,
+    // Report the error type, code and stack only â€” never bodies, raw URLs or database messages,
     // which can quote personal data from the failed query (ADR 0018).
     const req = host.switchToHttp().getRequest<Request & { id?: unknown }>();
     const type = exception instanceof Error ? exception.name : 'NonError';

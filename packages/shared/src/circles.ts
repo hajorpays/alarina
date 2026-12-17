@@ -130,6 +130,8 @@ export interface PersonCard {
   newcomer: { welcomedBy: string } | null;
   /** A profile their friend set up, shown with their yes before they joined the app (ADR 0055). */
   setUpBy: string | null;
+  /** Plus (ADR 0065): someone you said "Not now" to a while ago, back once. Only the viewer sees this. */
+  secondLook?: boolean;
 }
 
 /**
@@ -616,6 +618,10 @@ export interface VisitView {
   asked: boolean;
   /** Why you can't visit right now, if you can't. */
   blocked: 'OFF' | 'NOT_READY' | 'REQUIREMENTS' | 'RECENT' | 'FULL' | null;
+  /** How long a visitor pass would last for you if given now: 24, or 72 with Plus (ADR 0065 §2.7). */
+  passHours: number;
+  /** You've had this circle's visit this month, and with Plus you could visit again now. */
+  plusSooner: boolean;
 }
 
 // ─── Email invites into a circle (ADR 0037) ─────────────────────────────────

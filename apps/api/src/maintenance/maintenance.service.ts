@@ -6,6 +6,7 @@ import { ProfileDraftsService } from '../circles/profile-drafts.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VerificationService } from '../verification/verification.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PlusStatsService } from '../plus/plus-stats.service';
 
 const DAY_MS = 86_400_000;
 const CLOSED_UNACCEPTED = ['DECLINED', 'EXPIRED', 'WITHDRAWN'] as const;
@@ -38,6 +39,8 @@ export interface MaintenanceResult {
   chatMediaPurged: number;
   reportMediaPurged: number;
   helpRequestsPurged: number;
+  /** ADR 0065: daily card-view counts after 35 days, past days' best fits after a week. */
+  plusStatsPurged: number;
 }
 
 /** Pilot feedback ratings are kept for a year, then deleted (ADR 0020). */
@@ -61,6 +64,7 @@ export class MaintenanceService {
     private readonly checkIns: CheckInsService,
     private readonly chat: ChatActionsService,
     private readonly drafts: ProfileDraftsService,
+    private readonly plusStats: PlusStatsService,
   ) {}
 
   async run(now = new Date()): Promise<MaintenanceResult> {
@@ -271,6 +275,7 @@ export class MaintenanceService {
           where: { status: 'CLOSED', closedAt: { lt: new Date(now.getTime() - this.config.safety.helpRetentionDays * DAY_MS) } },
         })
       ).count,
+      plusStatsPurged: await this.plusStats.purge(now),
     };
     this.logger.log(result, 'Maintenance run complete');
     return result;

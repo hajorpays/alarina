@@ -1,4 +1,5 @@
 import { OpenSwitch } from '@/features/open-switch';
+import { WeekNumbersCard } from '@/features/week-numbers';
 import { TourTarget, useTour } from '@/features/tour';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -14,6 +15,7 @@ import { setParticipation } from '@/lib/participation';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { WEB_URL } from '@/lib/config';
 import { forgetPeople } from '@/lib/people';
+import { usePlus } from '@/lib/plus';
 import { useSession } from '@/lib/session';
 import { useLoad } from '@/lib/use-load';
 import { radius, rounded, space } from '@/theme/tokens';
@@ -154,6 +156,7 @@ export default function Profile() {
               <TourTarget id="you.open" scroll={scroll}>
                 <OpenSwitch pool={data.pool} onChange={(pool) => setData((d) => (d ? { ...d, pool } : d))} />
               </TourTarget>
+              <WeekNumbersCard />
             </>
           ) : null}
 
@@ -209,9 +212,11 @@ export default function Profile() {
           </View>
           <EditPill label="Edit" />
         </Pressable>
+        <PlusRow />
         <AccountRow icon="personAdd" title="Friend code" onPress={() => router.push('/friends/add')} />
         {data ? <AccountRow icon="heartLine" title="Relationship status" detail={data.relationshipStatus ? RELATIONSHIP_STATUSES[data.relationshipStatus] : 'Add'} onPress={changeStatus} /> : null}
         {dating ? <AccountRow icon="quoteLine" title="Prompts" onPress={() => router.push('/prompts')} /> : null}
+        {dating ? <AccountRow icon="privateEye" title="Private Mode and travel" detail="Plus" onPress={() => router.push('/plus-settings')} /> : null}
         {dating ? <AccountRow icon="shieldLine" title={data.verificationStatus === 'VERIFIED' ? 'ID verified' : 'Verify your ID'} onPress={() => router.push('/verify')} /> : null}
         <AccountRow icon="helpLine" title="Help" detail={helpUnread ? `${helpUnread} new` : undefined} onPress={() => router.push('/help')} />
         <AccountRow icon="lockLine" title="Privacy and data" onPress={() => router.push('/privacy')} />
@@ -538,6 +543,13 @@ function PhotoStrip({ view }: { view: ParticipantView }) {
       </ScrollView>
     </>
   );
+}
+
+/** MyAlárinà Plus (ADR 0065): hidden while nobody is asked to pay, unless they have it. */
+function PlusRow() {
+  const plus = usePlus();
+  if (!plus || (!plus.paywall && !plus.plus)) return null;
+  return <AccountRow icon="sparklesLine" title="MyAlárinà Plus" detail={plus.plus ? 'On' : 'Get Plus'} onPress={() => router.push('/plus')} />;
 }
 
 /** Web build only: put MyAlárinà on the home screen or desktop. Hidden once it's installed. */

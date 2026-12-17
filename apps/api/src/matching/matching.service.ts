@@ -21,6 +21,7 @@ import {
   type Genotype,
   type City,
   type Gender,
+  type NigerianState,
   type Interest,
   type MatchProfile,
   type MatchReason,
@@ -32,6 +33,7 @@ import { lockKey } from '../common/db-lock';
 import { PrismaService, type Db } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PausesService } from '../operations/pauses.service';
+import { PlusService } from '../plus/plus.service';
 
 const DAY = 86_400_000;
 export const OPEN_STATUSES: ProposalStatus[] = ['QUEUED', 'AWAITING_RESPONSES', 'CONFIRMED'];
@@ -82,6 +84,7 @@ export class MatchingService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly notifications: NotificationsService,
     private readonly pauses: PausesService,
+    private readonly plus: PlusService,
   ) {}
 
   private get pairings() {
@@ -94,7 +97,7 @@ export class MatchingService {
    * Participants who may be introduced now: account and profile active, both participation
    * consents, identity VERIFIED (when required, ADR 0031), available to meet, not paused, and every required answer given.
    */
-  async ready(db: Db, now: Date, userIds?: string[]): Promise<Map<string, Ready>> {
+  async ready(db: Db, now: Date, userIds?: string[], opts: { travel?: boolean } = {}): Promise<Map<string, Ready>> {
     const rows = await db.participantProfile.findMany({
       where: {
         status: 'ACTIVE',
@@ -151,7 +154,45 @@ export class MatchingService {
         reviewDemo: r.user.reviewDemo,
       });
     }
+    return opts.travel ? this.withTravel(db, out, now) : out;
+  }
+
+  /**
+   * Travel Mode (ADR 0065 §2.5), for open singles only: while a Plus member's travel is on, they
+   * are placed at the travel state/city in both directions and want to meet people there. Others'
+   * location preferences must accept that place. Every other rule is unchanged.
+   * Lapsed Plus or an ended trip: home again. Returns a copy; `ready` is left as it was.
+   */
+  async withTravel(db: Db, ready: Map<string, Ready>, now: Date): Promise<Map<string, Ready>> {
+    const out = new Map(ready);
+    if (!ready.size) return out;
+    const rows = await db.plusSettings.findMany({
+      where: { travelState: { not: null }, travelUntil: { gt: now }, ...(ready.size <= 500 ? { userId: { in: [...ready.keys()] } } : {}) },
+      select: { userId: true, travelState: true, travelCity: true },
+    });
+    const travelling = rows.filter((r) => ready.has(r.userId));
+    if (!travelling.length) return out;
+    const withPlus = await this.plus.withPlus(travelling.map((r) => r.userId), now);
+    for (const t of travelling) {
+      const r = ready.get(t.userId);
+      if (!r || !withPlus.has(t.userId)) continue;
+      // Owner, 2026-12-16: the trip is where they want to meet people, so the destination is
+      // their location preference while it lasts ("Lagos only" at home still meets Abuja on a trip).
+      const area = (t.travelCity ?? null) as City | null;
+      out.set(t.userId, {
+        ...r,
+        profile: { ...r.profile, state: t.travelState as NigerianState, area, partnerStates: [t.travelState as NigerianState], partnerAreas: area ? [area] : [] },
+      });
+    }
     return out;
+  }
+
+  /** A trip that has ended leaves nothing behind: the place is cleared (data minimisation). */
+  private async clearEndedTravel(now: Date): Promise<void> {
+    await this.prisma.plusSettings.updateMany({
+      where: { travelUntil: { lte: now } },
+      data: { travelState: null, travelCity: null, travelFromAbroad: false, travelUntil: null },
+    });
   }
 
   private toProfile(
@@ -326,7 +367,7 @@ export class MatchingService {
    */
   async openCandidates(db: Db, userId: string, now = new Date()): Promise<string[]> {
     if (this.pairings.length === 0) return [];
-    const all = await this.ready(db, now);
+    const all = await this.ready(db, now, undefined, { travel: true });
     const me = all.get(userId);
     if (!me?.discoverable) return [];
     const others = [...all.values()].filter((r) => r.discoverable && r.profile.userId !== userId && r.reviewDemo === me.reviewDemo);
@@ -350,8 +391,8 @@ export class MatchingService {
    * with the reasons the subject lets be shown (their disclosure settings; values never).
    * Scores order the list and are never returned.
    */
-  async rank(db: Db, viewer: string, candidates: string[], now = new Date()): Promise<{ id: string; reasons: string[] }[]> {
-    const ready = await this.ready(db, now, [viewer, ...candidates]);
+  async rank(db: Db, viewer: string, candidates: string[], now = new Date(), opts: { travel?: boolean } = {}): Promise<{ id: string; reasons: string[] }[]> {
+    const ready = await this.ready(db, now, [viewer, ...candidates], opts);
     const me = ready.get(viewer);
     if (!me) return [];
     return candidates
@@ -368,7 +409,7 @@ export class MatchingService {
   /** Whether `viewer` may see `subject` as an open single right now (same rules as above). */
   async openPair(db: Db, viewer: string, subject: string, now = new Date()): Promise<boolean> {
     if (this.pairings.length === 0 || viewer === subject) return false;
-    const ready = await this.ready(db, now, [viewer, subject]);
+    const ready = await this.ready(db, now, [viewer, subject], { travel: true });
     const a = ready.get(viewer);
     const b = ready.get(subject);
     if (!a?.discoverable || !b?.discoverable) return false;
@@ -628,6 +669,7 @@ export class MatchingService {
   /** The scheduled job: expire, activate waiting suggestions, then discover. Idempotent. */
   async tick(now = new Date()): Promise<MatchingRunResult> {
     const expired = await this.expire(now);
+    await this.clearEndedTravel(now);
     const activated = await this.activateQueued(now);
     const discovery = await this.discover(now);
     const result = { expired, activated, ...discovery };
