@@ -1,0 +1,44 @@
+# Keeps the staging phone app current on every push to mvp-build.
+# If the native side is unchanged (same fingerprint as an existing preview build), it publishes an
+# over-the-air update to the "staging" channel: installed apps pick it up on their next launch.
+# If the native side changed (a new native library, app.json plugins), it starts a new preview
+# build instead, and that build becomes the one to install.
+# Android only for now: iOS internal builds need registered devices (add the same jobs with
+# platform: ios once `eas device:create` is done).
+name: Staging app
+
+on:
+  push:
+    branches: ['mvp-build']
+    paths: ['apps/mobile/**', 'packages/shared/**', 'pnpm-lock.yaml']
+
+jobs:
+  fingerprint:
+    name: Fingerprint
+    type: fingerprint
+    environment: preview
+  get_android_build:
+    name: Check for an Android build with this fingerprint
+    needs: [fingerprint]
+    type: get-build
+    params:
+      fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+      profile: preview
+      wait_for_in_progress: true
+  build_android:
+    name: Build Android (native side changed)
+    needs: [get_android_build]
+    if: ${{ !needs.get_android_build.outputs.build_id }}
+    type: build
+    params:
+      platform: android
+      profile: preview
+  publish_android_update:
+    name: Publish Android update
+    needs: [get_android_build]
+    if: ${{ needs.get_android_build.outputs.build_id }}
+    type: update
+    environment: preview
+    params:
+      channel: staging
+      platform: android

@@ -7,6 +7,12 @@
     "icon": "./assets/images/icon.png",
     "scheme": "alarina",
     "userInterfaceStyle": "automatic",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/690d10bb-3951-4124-b54e-c68c3f77d3c6"
+    },
     "ios": {
       "bundleIdentifier": "ng.alarina.app",
       "supportsTablet": false,
