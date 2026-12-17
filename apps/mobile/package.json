@@ -64,7 +64,8 @@
     "web": "expo start --web",
     "build:web": "expo export --platform web --output-dir dist",
     "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "eas-build-post-install": "pnpm --filter @alarina/shared build"
   },
   "private": true
 }

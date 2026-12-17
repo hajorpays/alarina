@@ -42,3 +42,8 @@ jobs:
     params:
       channel: staging
       platform: android
+    hooks:
+      # The app imports the compiled shared package (packages/shared/dist), which git doesn't hold.
+      # Builds do the same through the eas-build-post-install script in package.json.
+      after_install_node_modules:
+        - run: pnpm --filter @alarina/shared build
