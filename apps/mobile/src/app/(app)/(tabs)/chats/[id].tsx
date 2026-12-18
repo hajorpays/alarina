@@ -3,8 +3,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { AppState, BackHandler, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   DISAPPEAR_LABELS,
@@ -34,8 +34,7 @@ import { Glass, PersonPhoto } from '@/ui/kit';
 import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { Bubble, ChatBackdrop, DayPill, describe, HeaderTyping, kindIcon, SystemLine, TypingBubble, type ChatMessage } from '@/features/chat-ui';
 import { MediaTile, MediaViewer, SendPreview, type Picked } from '@/features/chat-media';
-import { StickerPicker } from '@/features/sticker-picker';
-import { AttachSheet, type RecentItem } from '@/features/chat-attach';
+import { ChatPanel, type PanelMode, type RecentItem } from '@/features/chat-attach';
 import { clipboard, hasAudio, mediaLibrary, screenCapture } from '@/lib/native';
 import { MessageMenu, type MenuAction } from '@/features/chat-menu';
 import { toUploadJpeg } from '@/features/upload-jpeg';
@@ -114,8 +113,9 @@ export default function Conversation() {
   const [selected, setSelected] = useState<Set<string> | null>(null);
   // ADR 0057: the message you're editing, and the sticker picker.
   const [editing, setEditing] = useState<MessageView | null>(null);
-  const [stickers, setStickers] = useState(false);
-  const [attaching, setAttaching] = useState(false);
+  /** The + panel or the stickers, docked where the keyboard goes. */
+  const [panel, setPanel] = useState<PanelMode>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const list = useRef<FlatList<Row>>(null);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   if (view && !seen) setSeen(new Set(view.messages.map((m) => m.id)));
@@ -181,7 +181,20 @@ export default function Conversation() {
   }, [id]);
 
   useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboard(true));
+    if (!panel) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setPanel(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [panel]);
+
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
+      setKeyboard(true);
+      setPanel(null);
+      if (e.endCoordinates.height > 200) setKeyboardHeight(e.endCoordinates.height);
+    });
     const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboard(false));
     return () => {
       show.remove();
@@ -296,7 +309,6 @@ export default function Conversation() {
   }
 
   async function sendSticker(key: StickerKey) {
-    setStickers(false);
     const answering = replyTo;
     setReplyTo(null);
     try {
@@ -426,9 +438,16 @@ export default function Conversation() {
     return true;
   }
 
-  function attach() {
+  /** Opens the + panel or the stickers in place of the keyboard; the same button again brings the keyboard back. */
+  function togglePanel(mode: Exclude<PanelMode, null>) {
     haptic.tap();
-    setAttaching(true);
+    if (panel === mode) {
+      setPanel(null);
+      input.current?.focus();
+      return;
+    }
+    Keyboard.dismiss();
+    setPanel(mode);
   }
 
   function camera() {
@@ -680,7 +699,7 @@ export default function Conversation() {
   const canType = view.canSend;
   const hasText = !!text.trim();
   const picks = selected ? view.messages.filter((m) => selected.has(m.id)) : [];
-  const bottom = keyboard ? space.sm : Math.max(insets.bottom, space.sm) + TAB_BAR;
+  const bottom = keyboard ? space.sm : panel ? 0 : Math.max(insets.bottom, space.sm) + TAB_BAR;
 
   const mediaFor = (m: ChatMessage) => {
     if (!m.media || m.deleted) return undefined;
@@ -703,6 +722,7 @@ export default function Conversation() {
           inverted
           keyExtractor={(r) => r.key}
           keyboardDismissMode="interactive"
+          onScrollBeginDrag={() => panel && setPanel(null)}
           keyboardShouldPersistTaps="handled"
           onEndReached={() => void loadOlder()}
           onEndReachedThreshold={0.3}
@@ -783,13 +803,13 @@ export default function Conversation() {
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
               {!voice.recording ? (
                 <Pressable
-                  onPress={attach}
+                  onPress={() => togglePanel('attach')}
                   accessibilityRole="button"
                   accessibilityLabel="Send a photo, video or sticker"
                   hitSlop={6}
                   style={({ pressed }) => ({ width: 36, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.55 : 1 })}
                 >
-                  <Icon name="plus" size={26} color={c.label} weight="regular" />
+                  <PlusIcon open={panel === 'attach'} />
                 </Pressable>
               ) : null}
               {/* The text box, with the sticker button inside it on the right. */}
@@ -817,6 +837,7 @@ export default function Conversation() {
                       value={text}
                       onChangeText={changeText}
                       onBlur={stopTyping}
+                      onFocus={() => setPanel(null)}
                       placeholder={group ? 'Message everyone' : 'Message'}
                       placeholderTextColor={c.placeholder}
                       selectionColor={c.tint}
@@ -826,16 +847,13 @@ export default function Conversation() {
                       style={[typeRamp.body, { flex: 1, maxHeight: 130, color: c.label, paddingTop: Platform.OS === 'ios' ? 11 : 8, paddingBottom: Platform.OS === 'ios' ? 11 : 8 }]}
                     />
                     <Pressable
-                      onPress={() => {
-                        haptic.tap();
-                        setStickers(true);
-                      }}
+                      onPress={() => togglePanel('stickers')}
                       accessibilityRole="button"
-                      accessibilityLabel="Stickers"
+                      accessibilityLabel={panel === 'stickers' ? 'Keyboard' : 'Stickers'}
                       hitSlop={6}
                       style={({ pressed }) => ({ width: 36, height: 42, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}
                     >
-                      <Icon name="smiley" size={22} color={c.secondaryLabel} />
+                      <Icon name={panel === 'stickers' ? 'keyboard' : 'smiley'} size={22} color={c.secondaryLabel} />
                     </Pressable>
                   </>
                 )}
@@ -869,6 +887,20 @@ export default function Conversation() {
                 </Pressable>
               )}
             </View>
+            <ChatPanel
+              mode={panel}
+              height={keyboardHeight || 300 + insets.bottom}
+              onRecent={IS_WEB ? undefined : (r) => {
+                setPanel(null);
+                void sendRecent(r);
+              }}
+              onSticker={(k) => void sendSticker(k)}
+              options={[
+                { key: 'photos', icon: 'photo', label: 'Photos', onPress: () => photosOpen() && void pick('library') },
+                ...(IS_WEB ? [] : [{ key: 'camera', icon: 'cameraLine' as const, label: 'Camera', onPress: () => photosOpen() && void pick('camera') }]),
+                { key: 'stickers', icon: 'smiley', label: 'Stickers', onPress: () => setPanel('stickers') },
+              ]}
+            />
           </Glass>
         ) : open && view.messagingConsented && view.needsVerification ? (
           <VerifyCard first={first} bottom={Math.max(insets.bottom, space.sm) + TAB_BAR} />
@@ -976,17 +1008,6 @@ export default function Conversation() {
           onReport={open && !group ? () => startReport(viewer.id) : undefined}
         />
       ) : null}
-      <AttachSheet
-        visible={attaching}
-        onClose={() => setAttaching(false)}
-        onRecent={IS_WEB ? undefined : (r) => void sendRecent(r)}
-        options={[
-          { key: 'photos', icon: 'photo', label: 'Photos', onPress: () => photosOpen() && void pick('library') },
-          ...(IS_WEB ? [] : [{ key: 'camera', icon: 'cameraLine' as const, label: 'Camera', onPress: () => photosOpen() && void pick('camera') }]),
-          { key: 'stickers', icon: 'smiley', label: 'Stickers', onPress: () => setStickers(true) },
-        ]}
-      />
-      <StickerPicker visible={stickers} onClose={() => setStickers(false)} onSticker={(k) => void sendSticker(k)} />
       {picked ? (
         <SendPreview
           item={picked}
@@ -1095,6 +1116,21 @@ function SelectionBar({ count, bottom, canStar, allStarred, onStar, onDelete }: 
       {item(allStarred ? 'starOutline' : 'star', allStarred ? 'Unstar' : 'Star', onStar, canStar)}
       {item('trash', count > 1 ? `Delete ${count}` : 'Delete', onDelete, count > 0, c.tint)}
     </View>
+  );
+}
+
+/** The + turns gently into a × while its panel is open. */
+function PlusIcon({ open }: { open: boolean }) {
+  const c = useColors();
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    turn.set(withTiming(open ? 1 : 0, { duration: 220, easing: Easing.out(Easing.cubic) }));
+  }, [open, turn]);
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 45}deg` }] }));
+  return (
+    <Animated.View style={style}>
+      <Icon name="plus" size={26} color={c.label} weight="regular" />
+    </Animated.View>
   );
 }
 

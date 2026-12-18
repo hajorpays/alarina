@@ -154,6 +154,7 @@ const ICONS = {
   bookmarkLine: ['bookmark', 'bookmark_border'],
   flame: ['flame.fill', 'local_fire_department'],
   smiley: ['face.smiling', 'mood'],
+  keyboard: ['keyboard', 'keyboard'],
   bellSlash: ['bell.slash', 'notifications_off'],
   scribble: ['scribble', 'draw'],
   textFormat: ['textformat', 'title'],

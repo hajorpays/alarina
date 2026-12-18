@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, useWindowDimensions, View } from 'react-native';
 import { PhotoMarkup, type MarkupHandle } from './photo-markup';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, Keyframe, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { screenCapture } from '@/lib/native';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -302,6 +302,12 @@ export interface Picked {
  * The picked photo or video before it goes: view once (always, in a match chat) or kept in the
  * chat, then Send.
  */
+/** A slight zoom with a fade: how a chosen photo settles into its preview. */
+const SETTLE = new Keyframe({
+  0: { opacity: 0, transform: [{ scale: 0.94 }] },
+  100: { opacity: 1, transform: [{ scale: 1 }], easing: Easing.out(Easing.cubic) },
+}).duration(260);
+
 export function SendPreview({
   item,
   name,
@@ -327,16 +333,20 @@ export function SendPreview({
     p.play();
   });
   const viewOnce = lockedViewOnce || once;
+  const reduce = useReducedMotion();
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onCancel}>
-      <View style={{ flex: 1, backgroundColor: '#000000' }}>
-        {item.kind === 'VIDEO' ? (
-          <VideoView player={player} style={{ flex: 1 }} contentFit="contain" nativeControls={false} />
-        ) : (
-          <View style={{ flex: 1, paddingTop: insets.top + 60, paddingBottom: 190 + insets.bottom }}>
-            <PhotoMarkup ref={markup} uri={item.uri} width={item.width} height={item.height} maxWidth={width} maxHeight={height - insets.top - 60 - 190 - insets.bottom} />
-          </View>
-        )}
+    <Modal visible animationType="fade" presentationStyle="overFullScreen" transparent onRequestClose={onCancel}>
+      <Animated.View entering={reduce ? undefined : FadeIn.duration(200)} style={{ flex: 1, backgroundColor: '#000000' }}>
+        {/* The photo settles in with a slight zoom, rather than the screen sliding over the chat. */}
+        <Animated.View entering={reduce ? undefined : SETTLE} style={{ flex: 1 }}>
+          {item.kind === 'VIDEO' ? (
+            <VideoView player={player} style={{ flex: 1 }} contentFit="contain" nativeControls={false} />
+          ) : (
+            <View style={{ flex: 1, paddingTop: insets.top + 60, paddingBottom: 190 + insets.bottom }}>
+              <PhotoMarkup ref={markup} uri={item.uri} width={item.width} height={item.height} maxWidth={width} maxHeight={height - insets.top - 60 - 190 - insets.bottom} />
+            </View>
+          )}
+        </Animated.View>
         <View style={{ position: 'absolute', top: insets.top + 6, left: space.md }}>
           <ViewerButton icon="close" label="Cancel" onPress={onCancel} />
         </View>
@@ -380,7 +390,7 @@ export function SendPreview({
             <Icon name="send" size={15} color="#FFFFFF" weight="bold" />
           </Pressable>
         </View>
-      </View>
+      </Animated.View>
     </Modal>
   );
 }

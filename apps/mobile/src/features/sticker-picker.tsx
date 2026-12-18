@@ -17,7 +17,7 @@ export function StickerPicker({ visible, onClose, onSticker }: { visible: boolea
   );
 }
 
-function Stickers({ onPick }: { onPick: (key: StickerKey) => void }) {
+export function Stickers({ onPick }: { onPick: (key: StickerKey) => void }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: space.sm, paddingVertical: space.sm }}>
