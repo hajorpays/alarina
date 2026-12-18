@@ -35,12 +35,14 @@ import {
   wordRef,
   MAX_AGE,
   MIN_AGE,
+  type MyRecommenderStatus,
 } from '@alarina/shared';
 import { AGE_LEANS, ageFrom, BirthdayPicker, leanRange, type AgeLean } from '@/features/onboarding-steps';
 import { JOURNEY_DONE } from '@/features/onboarding';
 import { PhotoGrid } from '@/features/photo-grid';
 import { SetupWin } from '@/features/setup-win';
 import { api, errorMessage } from '@/lib/api';
+import { recommenderPath } from '@/features/become-recommender';
 import { useSession } from '@/lib/session';
 import { prefs } from '@/lib/storage';
 import { rounded, serif, space } from '@/theme/tokens';
@@ -311,8 +313,12 @@ export default function JourneyChat() {
     await prefs.set(JOURNEY_DONE, '1').catch(() => undefined);
     haptic.success();
     if (a.goal === 'friends') {
+      // Matchmakers (everyone who isn't single, and anyone here to help friends) follow the
+      // recommender path: when the team approves recommenders, their first step is applying
+      // (ADR 0048, 0064); otherwise, adding a friend.
+      const rec = await api<MyRecommenderStatus>(recommenderPath).catch(() => null);
       router.replace('/circles');
-      router.push('/friends/add');
+      router.push(rec && rec.approvalRequired && !rec.canVouch ? '/recommender' : '/friends/add');
       return;
     }
     router.replace(a.ways.includes('create') ? '/circle/mine' : a.ways.includes('join') ? '/circles' : '/discover');
@@ -666,7 +672,7 @@ export default function JourneyChat() {
             ) : null}
             <Text variant="body" align="center" color="secondaryLabel" style={{ maxWidth: 300 }}>
               {a.goal === 'friends'
-                ? 'Your first step: add a friend, then bring the single ones into a circle. I’ll cheer you on.'
+                ? 'Next: become a recommender, then bring your single friends in. I’ll cheer you on.'
                 : a.ways.includes('create')
                   ? 'Your first step: start your circle and bring in two single friends.'
                   : a.ways.includes('join')
