@@ -373,7 +373,7 @@ export default function Conversation() {
   }
 
   /** A photo or video tapped in the + sheet's recent strip: same checks as the picker. */
-  async function sendRecent(r: RecentItem) {
+  async function sendRecent(r: RecentItem, hd = false) {
     if (!photosOpen() || !mediaLibrary) return;
     try {
       const info = await mediaLibrary.getAssetInfoAsync(r.id, { shouldDownloadFromNetwork: true });
@@ -384,7 +384,7 @@ export default function Conversation() {
         return;
       }
       // Re-encoding as JPEG also drops the photo's location (ADR 0027).
-      setPicked({ uri: await toUploadJpeg({ uri, width: r.width, height: r.height } as ImagePicker.ImagePickerAsset), kind: 'PHOTO', mime: 'image/jpeg', width: r.width, height: r.height });
+      setPicked({ uri: await toUploadJpeg({ uri, width: r.width, height: r.height } as ImagePicker.ImagePickerAsset, { hd }), kind: 'PHOTO', mime: 'image/jpeg', width: r.width, height: r.height });
     } catch {
       setError('That one couldn’t be prepared. Try Photos instead.');
     }
@@ -946,9 +946,9 @@ export default function Conversation() {
         <PhotoGallery
           visible={gallery}
           onClose={() => setGallery(false)}
-          onPick={(r) => {
+          onPick={(r, hd) => {
             setPanel(null);
-            void sendRecent(r);
+            void sendRecent(r, hd);
           }}
         />
       ) : null}

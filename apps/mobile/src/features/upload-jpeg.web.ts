@@ -7,7 +7,8 @@ export const MAX_SIDE = 1080;
  * Web build: the same JPEG as the phone makes, drawn with the browser's own canvas. (The picker's
  * temporary link can't be opened by the phone's image tools in a browser.) Returns a blob: URL.
  */
-export async function toUploadJpeg(asset: ImagePickerAsset): Promise<string> {
+// HD is phone-only (the gallery it comes from is), so the web build accepts and ignores it.
+export async function toUploadJpeg(asset: ImagePickerAsset, _opts: { hd?: boolean } = {}): Promise<string> {
   const source: Blob = asset.file ?? (await (await fetch(asset.uri)).blob());
   // Honours the photo's own rotation, then forgets its metadata when re-encoded.
   const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' });
