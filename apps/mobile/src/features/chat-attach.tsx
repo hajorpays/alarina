@@ -1,10 +1,12 @@
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { mediaLibrary } from '@/lib/native';
 import { space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
+import { scheduleOnRN } from 'react-native-worklets';
 import { Icon, type IconName } from '@/ui/icon';
 import { haptic, Text } from '@/ui/primitives';
 import { Stickers } from './sticker-picker';
@@ -103,6 +105,7 @@ export function ChatPanel({
   options,
   onRecent,
   onSticker,
+  onExpand,
 }: {
   mode: PanelMode;
   /** The keyboard's last height, so the swap is seamless. */
@@ -110,6 +113,8 @@ export function ChatPanel({
   options: AttachOption[];
   onRecent?: (item: RecentItem) => void;
   onSticker: (key: StickerKey) => void;
+  /** Drag the + panel up for the whole photo library. */
+  onExpand?: () => void;
 }) {
   const c = useColors();
   const reduce = useReducedMotion();
@@ -122,6 +127,16 @@ export function ChatPanel({
     h.set(reduce ? (mode ? height : 0) : withTiming(mode ? height : 0, SLIDE));
   }, [mode, height, reduce, h]);
   const slide = useAnimatedStyle(() => ({ height: h.get() }));
+  // An upward drag on the + panel opens the full gallery.
+  const lift = usePanGesture({
+    enabled: shown === 'attach' && !!onExpand,
+    activeOffsetY: -12,
+    failOffsetX: [-14, 14],
+    onDeactivate: (e) => {
+      'worklet';
+      if (onExpand && (e.translationY < -40 || e.velocityY < -600)) scheduleOnRN(onExpand);
+    },
+  });
 
   return (
     <Animated.View style={[{ overflow: 'hidden' }, slide]}>
@@ -131,7 +146,9 @@ export function ChatPanel({
             <Stickers onPick={onSticker} />
           </ScrollView>
         ) : shown === 'attach' ? (
-          <View style={{ gap: space.lg }}>
+          <GestureDetector gesture={lift}>
+          <View style={{ gap: space.lg, flex: 1 }}>
+            {onExpand ? <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: c.fillStrong, marginTop: -6 }} /> : null}
             {recent.length && onRecent ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.md, gap: 6 }}>
                 {recent.map((r, i) => (
@@ -161,6 +178,7 @@ export function ChatPanel({
               ))}
             </View>
           </View>
+          </GestureDetector>
         ) : null}
       </View>
     </Animated.View>
