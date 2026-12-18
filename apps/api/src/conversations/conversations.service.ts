@@ -361,12 +361,13 @@ export class ConversationsService {
       favourite: false,
       disappearSeconds: c.disappearSeconds ?? 0,
       mutedUntil: null,
+      markedUnread: false,
     };
   }
 
   /** Your mute. */
-  extras(me: { mutedUntil: Date | null }, now = new Date()) {
-    return { mutedUntil: me.mutedUntil && me.mutedUntil > now ? me.mutedUntil.toISOString() : null };
+  extras(me: { mutedUntil: Date | null; markedUnread?: boolean }, now = new Date()) {
+    return { mutedUntil: me.mutedUntil && me.mutedUntil > now ? me.mutedUntil.toISOString() : null, markedUnread: !!me.markedUnread };
   }
 
   /**
@@ -457,6 +458,7 @@ export class ConversationsService {
       favourite: false,
       disappearSeconds: c.disappearSeconds ?? 0,
       mutedUntil: null,
+      markedUnread: false,
     };
   }
 
@@ -507,7 +509,7 @@ export class ConversationsService {
       const unseen = page.some((m) => m.senderId !== userId && (!me.lastReadAt || m.createdAt > me.lastReadAt));
       await this.prisma.conversationMember.update({
         where: { id: me.id },
-        data: { lastReadAt: new Date() },
+        data: { lastReadAt: new Date(), markedUnread: false },
       });
       if (unseen && !group) this.realtime.messagesRead(c.id, other.userId);
     }

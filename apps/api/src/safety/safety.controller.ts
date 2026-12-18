@@ -101,6 +101,13 @@ export class ConversationsController {
     await this.chat.clear(auth.userId, dto.ids);
   }
 
+  @Post('read-all')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: '"Read all" from the chat list: marks every chat you\'re in as read.' })
+  async readAll(@CurrentAuth() auth: AuthContext): Promise<void> {
+    await this.chat.readAll(auth.userId);
+  }
+
   @Patch(':id/prefs')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Archive or favourite a chat in your own list.' })

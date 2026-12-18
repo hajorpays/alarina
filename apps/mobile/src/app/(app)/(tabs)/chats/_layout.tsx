@@ -10,6 +10,7 @@ export default function ChatsStack() {
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="[id]" options={{ title: '', headerLargeTitleEnabled: false }} />
       <Stack.Screen name="starred" options={{ title: 'Starred', headerLargeTitleEnabled: false }} />
+      <Stack.Screen name="new" options={{ title: 'New Chat', presentation: 'modal', headerLargeTitleEnabled: false }} />
       <Stack.Screen name="likes" options={{ title: '', headerLargeTitleEnabled: false }} />
     </Stack>
   );

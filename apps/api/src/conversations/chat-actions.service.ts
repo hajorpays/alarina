@@ -295,7 +295,7 @@ export class ChatActionsService {
 
   /** Archive, favourites and mute: your own list only. */
   async setPrefs(userId: string, conversationId: string, prefs: ConversationPrefs): Promise<void> {
-    const { me } = await this.conversations.membership(this.prisma, userId, conversationId);
+    const { c, me, other } = await this.conversations.membership(this.prisma, userId, conversationId);
     const now = Date.now();
     const mutedUntil =
       prefs.mute === undefined ? undefined
@@ -309,8 +309,25 @@ export class ChatActionsService {
         ...(prefs.archived === undefined ? {} : { archived: prefs.archived }),
         ...(prefs.favourite === undefined ? {} : { favourite: prefs.favourite }),
         ...(mutedUntil === undefined ? {} : { mutedUntil }),
+        ...(prefs.read === undefined ? {} : prefs.read ? { lastReadAt: new Date(), markedUnread: false } : { markedUnread: true }),
       },
     });
+    // Marked read from the list: the other person's ticks turn, as when the chat is opened.
+    if (prefs.read && c.kind !== 'CHECK_IN') this.realtime.messagesRead(c.id, other.userId);
+  }
+
+  /** "Read all" from the chat list (ADR 0068): every chat you're in, archived ones too. */
+  async readAll(userId: string): Promise<void> {
+    const mine = await this.prisma.conversationMember.findMany({
+      where: { userId },
+      select: { conversationId: true, conversation: { select: { kind: true, members: { select: { userId: true } } } } },
+    });
+    await this.prisma.conversationMember.updateMany({ where: { userId }, data: { lastReadAt: new Date(), markedUnread: false } });
+    for (const m of mine) {
+      if (m.conversation.kind === 'CHECK_IN') continue;
+      const other = m.conversation.members.find((x) => x.userId !== userId);
+      if (other) this.realtime.messagesRead(m.conversationId, other.userId);
+    }
   }
 
   /**

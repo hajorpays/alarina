@@ -96,6 +96,8 @@ export interface ConversationPrefs {
   archived?: boolean;
   favourite?: boolean;
   mute?: MuteOption;
+  /** Chat list swipe (ADR 0068): true marks everything read, false marks the chat unread. */
+  read?: boolean;
 }
 
 /** A starred message, with the chat it's in. */
@@ -146,6 +148,8 @@ export interface ConversationSummary {
   disappearSeconds: number;
   /** Yours only: notifications off until then (null = on). */
   mutedUntil: string | null;
+  /** Yours only: you marked it unread from the list (ADR 0068); shown as a dot. */
+  markedUnread: boolean;
 }
 
 /** A check-in group chat (ADR 0043). Nobody is ever told that someone said "Not now". */

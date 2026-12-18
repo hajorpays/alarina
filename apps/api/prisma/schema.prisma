@@ -1305,6 +1305,8 @@ model ConversationMember {
   /// Your own list only (ADR 0052): archived chats sit apart; favourites have their own filter.
   archived       Boolean   @default(false)
   favourite      Boolean   @default(false)
+  /// "Mark as unread" from your chat list (ADR 0068); cleared when you open the chat or mark it read.
+  markedUnread   Boolean   @default(false) @map("marked_unread")
   /// "Delete chat" for you: messages before this are gone from your view; the chat returns on a new message.
   clearedAt      DateTime? @map("cleared_at") @db.Timestamptz(3)
   /// Notifications off until then (ADR 0057); far in the future for "until I turn it back on".

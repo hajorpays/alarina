@@ -100,6 +100,11 @@ export class ConversationPrefsDto {
   @IsOptional()
   @IsIn([...Object.keys(MUTE_OPTIONS), 'OFF'])
   mute?: MuteOption;
+
+  @ApiPropertyOptional({ description: 'Chat list swipe (ADR 0068): true marks it read, false marks it unread.' })
+  @IsOptional()
+  @IsBoolean()
+  read?: boolean;
 }
 
 /** ADR 0057: change a sent text within a few minutes. */

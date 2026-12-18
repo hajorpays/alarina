@@ -1,25 +1,25 @@
 import { TourTarget } from '@/features/tour';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import Animated, { FadeInDown, FadeInRight, useReducedMotion } from 'react-native-reanimated';
-import type { CheckInRequest, ConversationSummary, IncomingInterest, LikesSummary } from '@alarina/shared';
+import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Animated, { FadeInRight, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
+import { MUTE_OPTIONS, type CheckInRequest, type ConversationSummary, type IncomingInterest, type LikesSummary, type MuteOption } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { chatListTime } from '@/lib/format';
 import { rememberLikes, rememberPeople } from '@/lib/people';
 import { useRealtime } from '@/lib/realtime';
 import { useLoad } from '@/lib/use-load';
-import { rounded, space, type as typeRamp } from '@/theme/tokens';
+import { space, type as typeRamp } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
-import { PersonPhoto, TabHeader } from '@/ui/kit';
+import { GlassButton, PersonPhoto } from '@/ui/kit';
 import { Banner, haptic, Loading, Text, EmptyState } from '@/ui/primitives';
 import { describe, kindIcon, Ticks } from '@/features/chat-ui';
 import { confirm, showActionSheet } from '@/ui/action-sheet';
-import { Segmented } from '@/features/circle-ui';
 import { CheckInRequests } from '@/features/check-in';
 import { LikesMoment } from '@/features/likes-ui';
 import { PlusSheet } from '@/features/plus-sheet';
@@ -27,18 +27,31 @@ import { isPlusRequired, usePlus } from '@/lib/plus';
 
 type Filter = 'all' | 'unread' | 'favourites' | 'friends';
 type Folder = 'main' | 'archived' | 'ended';
+type Prefs = { archived?: boolean; favourite?: boolean; read?: boolean; mute?: MuteOption };
 
 /** Their photo: a match's through the introduction, a friend's where they share it. */
 const photoOf = (cv: ConversationSummary) =>
   cv.state !== 'OPEN' || cv.kind === 'CHECK_IN' ? null : cv.kind === 'FRIEND' || cv.kind === 'CIRCLE' ? `/conversations/${cv.id}/photo` : `/introductions/${cv.introductionId}/photo`;
 
+/** The bar along the top: "…", the small title once the big one has scrolled away, and +. */
+const BAR_H = 52;
+/** Each swipe action's width (as WhatsApp). */
+const ACTION_W = 76;
+const AVATAR = 54;
+const GREY = '#8E8E93';
+
+const isUnread = (cv: ConversationSummary) => cv.unread > 0 || cv.markedUnread;
+
 /**
- * Chats: people who like you and new matches as photo cards up top, then every conversation
- * with its last message, time, ticks and unread count.
+ * Chats, as WhatsApp's list: a big title and search that scroll away under a small bar ("…", the
+ * title, +), filter chips, Archived, then every chat. Swipe right for Unread and Pin, left for More
+ * and Archive. People who like you and new matches stay as photo cards above the chips.
  */
 export default function Chats() {
   const c = useColors();
+  const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollView>(null);
+  const scrollY = useSharedValue(0);
   const { data, error, setError, refreshing, refresh, reload } = useLoad(async () => {
     const [chats, summary, checkIns] = await Promise.all([
       api<ConversationSummary[]>('/conversations'),
@@ -64,6 +77,8 @@ export default function Chats() {
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const [typing, setTyping] = useState<Record<string, boolean>>({});
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  /** Only one row open at a time: opening another closes this one. */
+  const openRowRef = useRef<SwipeableMethods | null>(null);
 
   const { socket } = useRealtime();
   useEffect(() => {
@@ -88,6 +103,10 @@ export default function Chats() {
     };
   }, [socket, reload]);
 
+  // The small title in the bar shows once the big one has scrolled under it.
+  const smallTitle = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.get(), [28, 48], [0, 1], 'clamp') }));
+  const barFill = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.get(), [0, 40], [0, 1], 'clamp') }));
+
   if (!data && !error) return <Loading kind="chats" />;
   const all = data?.chats ?? [];
   const likes = data?.likes ?? [];
@@ -97,25 +116,25 @@ export default function Chats() {
   const ended = all.filter((cv) => !cv.archived && endedCheckIn(cv));
   const chats = folder === 'archived' ? archived : folder === 'ended' ? ended : all.filter((cv) => !cv.archived && !endedCheckIn(cv));
   const fresh = chats.filter((cv) => cv.kind === 'MATCH' && cv.state === 'OPEN' && !cv.lastMessageAt);
-  const hasFriends = chats.some((cv) => cv.kind === 'FRIEND');
-  const hasFavourites = chats.some((cv) => cv.favourite);
+  const friendCount = chats.filter((cv) => cv.kind === 'FRIEND').length;
   const term = q.trim().toLowerCase();
   const list = chats
     .filter((cv) => {
       if (term && !(cv.name ?? '').toLowerCase().includes(term)) return false;
-      if (filter === 'unread') return cv.unread > 0;
+      if (filter === 'unread') return isUnread(cv);
       if (filter === 'favourites') return cv.favourite;
       if (filter === 'friends') return cv.kind === 'FRIEND';
       return true;
     })
-    // Favourites first, as pinned chats.
+    // Pinned (favourite) chats first.
     .sort((a, b) => Number(b.favourite) - Number(a.favourite));
-  const unreadCount = chats.filter((cv) => cv.unread > 0).length;
+  const unreadCount = chats.filter(isUnread).length;
   // Free members: how many people like them, met one by one in Discover (ADR 0065 §1).
   const likesCount = data?.summary.count ?? 0;
   const lockedLikes = !data?.summary.unlocked && likesCount > 0;
   const newCount = folder === 'main' ? likes.length + fresh.length : 0;
-  const archivedUnread = archived.reduce((n, cv) => n + (cv.unread > 0 ? 1 : 0), 0);
+  const archivedUnread = archived.filter(isUnread).length;
+  const title = folder === 'archived' ? 'Archived' : folder === 'ended' ? 'Ended check-ins' : 'Chats';
 
   async function act(fn: () => Promise<unknown>) {
     try {
@@ -126,8 +145,7 @@ export default function Chats() {
     }
     void reload();
   }
-  const prefs = (ids: string[], body: { archived?: boolean; favourite?: boolean }) =>
-    act(() => Promise.all(ids.map((cid) => api(`/conversations/${cid}/prefs`, { method: 'PATCH', body }))));
+  const prefs = (ids: string[], body: Prefs) => act(() => Promise.all(ids.map((cid) => api(`/conversations/${cid}/prefs`, { method: 'PATCH', body }))));
   const clear = (ids: string[]) =>
     confirm(
       ids.length > 1 ? `Delete ${ids.length} chats?` : 'Delete this chat?',
@@ -139,12 +157,32 @@ export default function Chats() {
           setSelected(null);
         }),
     );
+  function mute(cv: ConversationSummary) {
+    if (cv.mutedUntil) return void prefs([cv.id], { mute: 'OFF' });
+    showActionSheet(
+      'Mute notifications',
+      "They won't know you muted them.",
+      (Object.keys(MUTE_OPTIONS) as (keyof typeof MUTE_OPTIONS)[]).map((k) => ({ label: MUTE_OPTIONS[k], icon: 'bellSlash' as const, onPress: () => void prefs([cv.id], { mute: k }) })),
+    );
+  }
+  /** Swipe left › More, and a long press. */
   function rowMenu(cv: ConversationSummary) {
+    const u = isUnread(cv);
     showActionSheet(cv.name ?? 'Chat', undefined, [
-      { label: cv.favourite ? 'Remove from Favourites' : 'Add to Favourites', onPress: () => void prefs([cv.id], { favourite: !cv.favourite }) },
-      { label: cv.archived ? 'Unarchive' : 'Archive', onPress: () => void prefs([cv.id], { archived: !cv.archived }) },
-      { label: 'Select Chats', onPress: () => setSelected(new Set([cv.id])) },
+      { label: u ? 'Mark as Read' : 'Mark as Unread', icon: u ? 'markRead' : 'markUnread', onPress: () => void prefs([cv.id], { read: u }) },
+      { label: cv.favourite ? 'Unpin' : 'Pin', icon: cv.favourite ? 'pinSlash' : 'pin', onPress: () => void prefs([cv.id], { favourite: !cv.favourite }) },
+      { label: cv.mutedUntil ? 'Unmute' : 'Mute', icon: 'bellSlash', onPress: () => mute(cv) },
+      { label: cv.archived ? 'Unarchive' : 'Archive', icon: cv.archived ? 'unarchive' : 'archive', onPress: () => void prefs([cv.id], { archived: !cv.archived }) },
+      { label: 'Select', icon: 'checkCircle', onPress: () => setSelected(new Set([cv.id])) },
       { label: 'Delete Chat', destructive: true, onPress: () => clear([cv.id]) },
+    ]);
+  }
+  /** "…" at the top left, as WhatsApp. */
+  function moreMenu() {
+    showActionSheet('Chats', undefined, [
+      { label: 'Select Chats', icon: 'checkCircle', onPress: () => setSelected(new Set()) },
+      ...(unreadCount ? [{ label: 'Read All', icon: 'markRead' as const, onPress: () => void act(() => api('/conversations/read-all', { method: 'POST' })) }] : []),
+      { label: 'Starred', icon: 'star', onPress: () => router.push('/chats/starred') },
     ]);
   }
   const toggle = (cid: string) =>
@@ -155,150 +193,309 @@ export default function Chats() {
       return next.size ? next : null;
     });
   const picks = [...(selected ?? [])];
+  const back = () => {
+    setFolder('main');
+    setSelected(null);
+  };
 
   return (
-    <RefreshScroll ref={scroll} onRefresh={refresh} refreshing={refreshing}
-      style={{ flex: 1, backgroundColor: c.background }}
-      contentContainerStyle={{ paddingBottom: 120 }}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-    >
-      <TourTarget id="chats.header" scroll={scroll}>
-        {folder === 'main' ? (
-          <TabHeader
-            title="Chats"
-            subtitle={unreadCount ? `${unreadCount} unread` : undefined}
-            trailing={
-              <View style={{ flexDirection: 'row', gap: space.sm, marginBottom: 6 }}>
-                <HeaderButton icon={selected ? 'close' : 'selectCircle'} label={selected ? 'Done' : 'Select chats'} onPress={() => setSelected(selected ? null : new Set())} />
-                <HeaderButton icon="star" label="Starred Messages" onPress={() => router.push('/chats/starred')} />
-              </View>
-            }
-          />
-        ) : (
-          <FolderHeader title={folder === 'archived' ? 'Archived' : 'Ended check-ins'} onBack={() => { setFolder('main'); setSelected(null); }} />
-        )}
-      </TourTarget>
-      {error ? <Banner message={error} /> : null}
-
-      <View style={{ marginHorizontal: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 46, paddingHorizontal: space.lg, borderRadius: 23, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator }}>
-        <Icon name="search" size={16} color={c.secondaryLabel} />
-        <TextInput value={q} onChangeText={setQ} placeholder="Search chats" placeholderTextColor={c.placeholder} autoCorrect={false} returnKeyType="search" style={[typeRamp.body, { flex: 1, color: c.label, paddingVertical: 0 }]} />
-        {q ? (
-          <Pressable onPress={() => setQ('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
-            <Icon name="close" size={14} color={c.tertiaryLabel} />
-          </Pressable>
-        ) : null}
-      </View>
-
-      {selected ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginHorizontal: space.lg, marginTop: space.md, padding: space.sm, paddingLeft: space.lg, borderRadius: 22, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator }}>
-          <Text variant="subheadline" weight="700" style={{ flex: 1 }}>
-            {picks.length ? `${picks.length} selected` : 'Tap chats to select'}
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <RefreshScroll
+        ref={scroll}
+        onRefresh={refresh}
+        refreshing={refreshing}
+        scrollY={scrollY}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingTop: insets.top + BAR_H, paddingBottom: 120 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
+        <TourTarget id="chats.header" scroll={scroll}>
+          <Text variant="largeTitle" weight="800" style={{ marginHorizontal: space.lg, marginBottom: space.sm }}>
+            {title}
           </Text>
-          <BarButton icon={folder === 'archived' ? 'unarchive' : 'archive'} label={folder === 'archived' ? 'Unarchive' : 'Archive'} disabled={!picks.length} onPress={() => void prefs(picks, { archived: folder !== 'archived' }).then(() => setSelected(null))} />
-          <BarButton icon="trash" label="Delete" tone={c.tint} disabled={!picks.length} onPress={() => clear(picks)} />
-        </View>
-      ) : null}
+        </TourTarget>
 
-      {folder === 'main' && data?.checkIns.length && !term ? (
-        <CheckInRequests
-          requests={data.checkIns}
-          onAnswer={async (r, yes) => {
-            try {
-              if (yes) {
-                const { conversationId } = await api<{ conversationId: string }>(`/conversations/check-ins/${r.id}/accept`, { method: 'POST' });
-                router.push(`/chats/${conversationId}`);
-              } else {
-                await api(`/conversations/check-ins/${r.id}/decline`, { method: 'POST' });
+        <View style={{ marginHorizontal: space.lg, flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 10, borderRadius: 12, borderCurve: 'continuous', backgroundColor: c.fill }}>
+          <Icon name="search" size={16} color={c.secondaryLabel} />
+          <TextInput value={q} onChangeText={setQ} placeholder="Search" placeholderTextColor={c.placeholder} autoCorrect={false} returnKeyType="search" style={[typeRamp.body, { flex: 1, color: c.label, paddingVertical: 0 }]} />
+          {q ? (
+            <Pressable onPress={() => setQ('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
+              <Icon name="close" size={14} color={c.tertiaryLabel} />
+            </Pressable>
+          ) : null}
+        </View>
+        {error ? <Banner message={error} /> : null}
+
+        {folder === 'main' && data?.checkIns.length && !term ? (
+          <CheckInRequests
+            requests={data.checkIns}
+            onAnswer={async (r, yes) => {
+              try {
+                if (yes) {
+                  const { conversationId } = await api<{ conversationId: string }>(`/conversations/check-ins/${r.id}/accept`, { method: 'POST' });
+                  router.push(`/chats/${conversationId}`);
+                } else {
+                  await api(`/conversations/check-ins/${r.id}/decline`, { method: 'POST' });
+                }
+              } catch (e) {
+                setError(errorMessage(e));
               }
-            } catch (e) {
-              setError(errorMessage(e));
-            }
-            void reload();
-          }}
-        />
-      ) : null}
+              void reload();
+            }}
+          />
+        ) : null}
 
-      {folder === 'main' && lockedLikes && !term ? (
-        <LikesMoment count={likesCount} offer={!!plus?.paywall && !plus.plus} onSeeAll={() => setLikesSheet(true)} onDiscover={() => router.navigate('/discover')} />
-      ) : null}
+        {folder === 'main' && lockedLikes && !term ? (
+          <LikesMoment count={likesCount} offer={!!plus?.paywall && !plus.plus} onSeeAll={() => setLikesSheet(true)} onDiscover={() => router.navigate('/discover')} />
+        ) : null}
 
-      {newCount && !term ? (
-        <>
-          <Heading title="New for you" count={newCount} onSeeAll={likes.length ? () => router.push('/chats/likes') : undefined} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={112 + space.md} decelerationRate="fast" contentContainerStyle={{ gap: space.md, paddingHorizontal: space.lg }}>
-            {likes.map((l, i) => (
-              <NewCard
-                key={l.id}
-                index={i}
-                name={l.person.firstName}
-                kind="like"
-                onPress={() => router.push({ pathname: '/person/[id]', params: { id: l.person.userId, from: 'likes', interestId: l.id } })}
-              >
-                <PersonPhoto userId={l.person.userId} style={StyleSheet.absoluteFill} />
-              </NewCard>
-            ))}
-            {fresh.map((cv, i) => (
-              <NewCard key={cv.id} index={likes.length + i} name={cv.name ?? 'Match'} kind="match" onPress={() => router.push(`/chats/${cv.id}`)}>
-                <PersonPhoto path={photoOf(cv)} style={StyleSheet.absoluteFill} />
-              </NewCard>
-            ))}
+        {newCount && !term ? (
+          <>
+            <Heading title="New for you" count={newCount} onSeeAll={likes.length ? () => router.push('/chats/likes') : undefined} />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={112 + space.md} decelerationRate="fast" contentContainerStyle={{ gap: space.md, paddingHorizontal: space.lg }}>
+              {likes.map((l, i) => (
+                <NewCard
+                  key={l.id}
+                  index={i}
+                  name={l.person.firstName}
+                  kind="like"
+                  onPress={() => router.push({ pathname: '/person/[id]', params: { id: l.person.userId, from: 'likes', interestId: l.id } })}
+                >
+                  <PersonPhoto userId={l.person.userId} style={StyleSheet.absoluteFill} />
+                </NewCard>
+              ))}
+              {fresh.map((cv, i) => (
+                <NewCard key={cv.id} index={likes.length + i} name={cv.name ?? 'Match'} kind="match" onPress={() => router.push(`/chats/${cv.id}`)}>
+                  <PersonPhoto path={photoOf(cv)} style={StyleSheet.absoluteFill} />
+                </NewCard>
+              ))}
+            </ScrollView>
+          </>
+        ) : null}
+
+        {folder === 'main' ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" contentContainerStyle={{ gap: 8, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }}>
+            <Chip label="All" on={filter === 'all'} onPress={() => setFilter('all')} />
+            <Chip label="Unread" count={unreadCount} on={filter === 'unread'} onPress={() => setFilter('unread')} />
+            <Chip label="Favourites" on={filter === 'favourites'} onPress={() => setFilter('favourites')} />
+            {friendCount ? <Chip label="Friends" count={friendCount} on={filter === 'friends'} onPress={() => setFilter('friends')} /> : null}
           </ScrollView>
-        </>
-      ) : null}
+        ) : (
+          <View style={{ height: space.sm }} />
+        )}
 
-      <View style={{ marginTop: space.xl, marginBottom: space.md }}>
-        <Segmented<Filter>
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { key: 'all', label: 'All' },
-            { key: 'unread', label: 'Unread', badge: unreadCount || undefined },
-            ...(hasFavourites ? [{ key: 'favourites' as const, label: 'Favourites' }] : []),
-            ...(hasFriends ? [{ key: 'friends' as const, label: 'Friends' }] : []),
-          ]}
-        />
-      </View>
+        {selected ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginHorizontal: space.lg, marginVertical: space.sm, padding: space.sm, paddingLeft: space.lg, borderRadius: 22, backgroundColor: c.fill }}>
+            <Text variant="subheadline" weight="700" style={{ flex: 1 }}>
+              {picks.length ? `${picks.length} selected` : 'Tap chats to select'}
+            </Text>
+            {picks.length ? <BarButton icon="markRead" label="Read" onPress={() => void prefs(picks, { read: true }).then(() => setSelected(null))} /> : null}
+            <BarButton icon={folder === 'archived' ? 'unarchive' : 'archive'} label={folder === 'archived' ? 'Unarchive' : 'Archive'} disabled={!picks.length} onPress={() => void prefs(picks, { archived: folder !== 'archived' }).then(() => setSelected(null))} />
+            <BarButton icon="trash" label="Delete" tone={c.red} disabled={!picks.length} onPress={() => clear(picks)} />
+          </View>
+        ) : null}
 
-      {folder === 'main' && !term && (archived.length || ended.length) ? (
-        <View style={{ marginHorizontal: space.lg, marginBottom: space.sm, borderRadius: 20, overflow: 'hidden', backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator }}>
-          {archived.length ? <FolderRow icon="archive" title="Archived" count={archived.length} unread={archivedUnread} onPress={() => setFolder('archived')} /> : null}
-          {ended.length ? <FolderRow icon="clock" title="Ended check-ins" count={ended.length} divider={!!archived.length} onPress={() => setFolder('ended')} /> : null}
-        </View>
-      ) : null}
+        {folder === 'main' && !term && filter === 'all' && (archived.length || ended.length) ? (
+          <View>
+            {archived.length ? <FolderRow icon="archive" title="Archived" count={archived.length} unread={archivedUnread} onPress={() => setFolder('archived')} /> : null}
+            {ended.length ? <FolderRow icon="clock" title="Ended check-ins" count={ended.length} onPress={() => setFolder('ended')} /> : null}
+          </View>
+        ) : null}
 
-      {list.length ? (
-        <View style={{ marginHorizontal: space.lg, gap: space.sm }}>
-          {list.map((cv, i) => (
-            <ChatRow
+        {list.length ? (
+          list.map((cv, i) => (
+            <SwipeRow
               key={cv.id}
               cv={cv}
-              typing={!!typing[cv.id]}
-              index={i}
-              selecting={!!selected}
-              selected={!!selected?.has(cv.id)}
-              onToggle={() => toggle(cv.id)}
-              onLongPress={() => rowMenu(cv)}
-            />
-          ))}
-        </View>
-      ) : (
-        <EmptyState
-          icon="bubble"
-          title={chats.length ? 'Try another filter' : folder === 'main' ? 'Your chats will live here' : 'All clear'}
-          message={chats.length ? 'Your other chats are a tap away.' : folder === 'archived' ? 'Archived chats show up here.' : folder === 'ended' ? 'Check-ins that have ended show up here.' : 'Your matches and friends you message show up here.'}
-        />
-      )}
+              enabled={!selected}
+              openRowRef={openRowRef}
+              onRead={() => void prefs([cv.id], { read: isUnread(cv) })}
+              onPin={() => void prefs([cv.id], { favourite: !cv.favourite })}
+              onArchive={() => void prefs([cv.id], { archived: !cv.archived })}
+              onMore={() => rowMenu(cv)}
+            >
+              <ChatRow
+                cv={cv}
+                typing={!!typing[cv.id]}
+                last={i === list.length - 1}
+                selecting={!!selected}
+                selected={!!selected?.has(cv.id)}
+                onToggle={() => toggle(cv.id)}
+                onLongPress={() => rowMenu(cv)}
+              />
+            </SwipeRow>
+          ))
+        ) : filter === 'favourites' && chats.length ? (
+          <EmptyState icon="pin" title="Pin your favourite chats" message="Swipe right on a chat and tap Pin to keep it here and at the top." />
+        ) : (
+          <EmptyState
+            icon="bubble"
+            title={chats.length ? 'Try another filter' : folder === 'main' ? 'Your chats will live here' : 'All clear'}
+            message={chats.length ? 'Your other chats are a tap away.' : folder === 'archived' ? 'Archived chats show up here.' : folder === 'ended' ? 'Check-ins that have ended show up here.' : 'Your matches and friends you message show up here.'}
+          />
+        )}
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: space.xl, marginHorizontal: space.xl }}>
-        <Icon name="lock" size={11} color={c.tertiaryLabel} />
-        <Text variant="caption1" color="tertiaryLabel" align="center">
-          Only the people in a chat can read it. Nobody else can.
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: space.xl, marginHorizontal: space.xl }}>
+          <Icon name="lock" size={11} color={c.tertiaryLabel} />
+          <Text variant="caption1" color="tertiaryLabel" align="center">
+            Only the people in a chat can read it. Nobody else can.
+          </Text>
+        </View>
+        <PlusSheet feature="LIKES" visible={likesSheet} onClose={() => setLikesSheet(false)} />
+      </RefreshScroll>
+
+      {/* The bar: "…" (back in a folder, Done while selecting), the small title once scrolled, and +. */}
+      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top, height: insets.top + BAR_H }}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.background, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.separator }, barFill]} />
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, gap: space.sm }}>
+          {selected ? (
+            <Pressable onPress={() => setSelected(null)} hitSlop={8} accessibilityRole="button" style={{ height: 36, minWidth: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center', backgroundColor: c.fill }}>
+              <Text variant="body" weight="600">
+                Done
+              </Text>
+            </Pressable>
+          ) : folder === 'main' ? (
+            <GlassButton icon="more" label="More" size={36} onPress={moreMenu} />
+          ) : (
+            <GlassButton icon="back" label="Back to Chats" size={36} onPress={back} />
+          )}
+          <Animated.View pointerEvents="none" style={[{ flex: 1, alignItems: 'center' }, smallTitle]}>
+            <Text variant="headline" weight="700" numberOfLines={1}>
+              {title}
+            </Text>
+          </Animated.View>
+          {folder === 'main' && !selected ? (
+            <Pressable
+              onPress={() => {
+                haptic.tap();
+                router.push('/chats/new');
+              }}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel="New chat"
+              style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint, transform: [{ scale: pressed ? 0.92 : 1 }] })}
+            >
+              <Icon name="plus" size={18} color="#FFFFFF" weight="semibold" />
+            </Pressable>
+          ) : (
+            <View style={{ width: 36 }} />
+          )}
+        </View>
       </View>
-      <PlusSheet feature="LIKES" visible={likesSheet} onClose={() => setLikesSheet(false)} />
-    </RefreshScroll>
+    </View>
+  );
+}
+
+/** A filter chip: outlined, and tinted with a coral label when chosen (as WhatsApp's). */
+function Chip({ label, count, on, onPress }: { label: string; count?: number; on: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: on }}
+      accessibilityLabel={count ? `${label}, ${count}` : label}
+      style={({ pressed }) => ({
+        height: 32,
+        paddingHorizontal: 14,
+        borderRadius: 16,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        backgroundColor: on ? c.tintedFill : 'transparent',
+        borderWidth: 1,
+        borderColor: on ? 'transparent' : c.separator,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <Text variant="subheadline" weight={on ? '700' : '500'} style={{ color: on ? c.tint : c.secondaryLabel }}>
+        {label}
+      </Text>
+      {count ? (
+        <Text variant="subheadline" weight={on ? '700' : '500'} style={{ color: on ? c.tint : c.tertiaryLabel }}>
+          {count > 99 ? '99+' : count}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** One swipe action: a full-height block with a white icon and label that grows in as the row opens. */
+function SwipeAction({ icon, label, color, progress, onPress }: { icon: IconName; label: string; color: string; progress: SharedValue<number>; onPress: () => void }) {
+  const style = useAnimatedStyle(() => ({ opacity: interpolate(progress.get(), [0.2, 0.7], [0, 1], 'clamp'), transform: [{ scale: interpolate(progress.get(), [0, 1], [0.6, 1], 'clamp') }] }));
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ width: ACTION_W, alignItems: 'center', justifyContent: 'center', backgroundColor: color, opacity: pressed ? 0.85 : 1 })}>
+      <Animated.View style={[{ alignItems: 'center', gap: 4 }, style]}>
+        <Icon name={icon} size={22} color="#FFFFFF" />
+        <Text variant="caption1" weight="600" style={{ color: '#FFFFFF' }}>
+          {label}
+        </Text>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+/** A chat row you can swipe: right for Unread and Pin, left for More and Archive (as WhatsApp). */
+function SwipeRow({
+  cv,
+  enabled,
+  openRowRef,
+  onRead,
+  onPin,
+  onArchive,
+  onMore,
+  children,
+}: {
+  cv: ConversationSummary;
+  enabled: boolean;
+  openRowRef: RefObject<SwipeableMethods | null>;
+  onRead: () => void;
+  onPin: () => void;
+  onArchive: () => void;
+  onMore: () => void;
+  children: ReactNode;
+}) {
+  const c = useColors();
+  const ref = useRef<SwipeableMethods>(null);
+  const unread = isUnread(cv);
+  const run = (fn: () => void) => () => {
+    haptic.tap();
+    ref.current?.close();
+    fn();
+  };
+  return (
+    <ReanimatedSwipeable
+      ref={ref}
+      enabled={enabled}
+      friction={1.5}
+      leftThreshold={ACTION_W * 0.5}
+      rightThreshold={ACTION_W * 0.5}
+      overshootLeft={false}
+      overshootRight={false}
+      onSwipeableWillOpen={() => {
+        if (openRowRef.current && openRowRef.current !== ref.current) openRowRef.current.close();
+        openRowRef.current = ref.current;
+        haptic.tap();
+      }}
+      renderLeftActions={(progress) => (
+        <View style={{ flexDirection: 'row' }}>
+          <SwipeAction icon={unread ? 'markRead' : 'markUnread'} label={unread ? 'Read' : 'Unread'} color={c.tint} progress={progress} onPress={run(onRead)} />
+          <SwipeAction icon={cv.favourite ? 'pinSlash' : 'pin'} label={cv.favourite ? 'Unpin' : 'Pin'} color={GREY} progress={progress} onPress={run(onPin)} />
+        </View>
+      )}
+      renderRightActions={(progress) => (
+        <View style={{ flexDirection: 'row' }}>
+          <SwipeAction icon="more" label="More" color={GREY} progress={progress} onPress={run(onMore)} />
+          <SwipeAction icon={cv.archived ? 'unarchive' : 'archive'} label={cv.archived ? 'Unarchive' : 'Archive'} color={c.tint} progress={progress} onPress={run(onArchive)} />
+        </View>
+      )}
+    >
+      {children}
+    </ReanimatedSwipeable>
   );
 }
 
@@ -368,10 +565,11 @@ function NewCard({ name, kind, index, onPress, children }: { name: string; kind:
   );
 }
 
+/** One chat, as a WhatsApp row: round photo, name and time, two lines of the last message, badges. */
 function ChatRow({
   cv,
   typing,
-  index,
+  last: lastRow,
   selecting,
   selected,
   onToggle,
@@ -379,157 +577,114 @@ function ChatRow({
 }: {
   cv: ConversationSummary;
   typing: boolean;
-  index: number;
+  last: boolean;
   selecting: boolean;
   selected: boolean;
   onToggle: () => void;
   onLongPress: () => void;
 }) {
   const c = useColors();
-  const reduce = useReducedMotion();
   const open = cv.state === 'OPEN';
-  const unread = cv.unread > 0;
+  const unread = isUnread(cv);
   const fresh = cv.kind === 'MATCH' && open && !cv.lastMessageAt;
   const group = cv.kind === 'CHECK_IN';
   const last = cv.lastMessage;
   const lastText = last ? describe({ kind: last.kind, text: last.text, deleted: last.deleted, mine: last.mine }, last.senderName) : null;
   const preview = !open ? (cv.stateMessage ?? 'Ended') : group && cv.checkIn?.waiting ? 'Waiting for a yes' : last ? `${group && last.senderName && last.kind !== 'TIMER' ? `${last.senderName}: ` : ''}${lastText}` : 'Say hello 👋';
   const lastIcon = open && last && !last.deleted ? kindIcon(last.kind) : undefined;
-  return (
-    <Animated.View entering={reduce ? undefined : FadeInDown.delay(Math.min(index, 8) * 40).duration(360)}>
-      <Pressable
-        onPress={() => {
-          haptic.tap();
-          if (selecting) onToggle();
-          else router.push(`/chats/${cv.id}`);
-        }}
-        onLongPress={selecting ? undefined : () => { haptic.impact(); onLongPress(); }}
-        delayLongPress={300}
-        accessibilityRole="button"
-        accessibilityState={selecting ? { selected } : undefined}
-        accessibilityLabel={`${cv.name ?? 'Conversation'}${cv.favourite ? ', favourite' : ''}${cv.mutedUntil ? ', muted' : ''}. ${typing ? 'typing' : preview}${unread ? `. ${cv.unread} unread` : ''}`}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.md,
-          padding: 10,
-          paddingRight: space.lg,
-          borderRadius: 24,
-          borderCurve: 'continuous',
-          backgroundColor: selected ? c.tintedFill : pressed ? c.surfacePressed : c.surface,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: selected ? c.tint : c.separator,
-          transform: [{ scale: pressed ? 0.985 : 1 }],
-        })}
-      >
-        {selecting ? <Icon name={selected ? 'checkCircle' : 'selectCircle'} size={22} color={selected ? c.tint : c.tertiaryLabel} /> : null}
-        <View style={{ opacity: open ? 1 : 0.45 }}>
-          {group ? (
-            <View style={{ width: 58, height: 58, borderRadius: 20, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill }}>
-              <Icon name="people" size={24} color={c.secondaryLabel} weight="regular" />
-            </View>
-          ) : (
-            <PersonPhoto path={photoOf(cv)} style={{ width: 58, height: 58, borderRadius: 20, borderCurve: 'continuous' }} />
-          )}
-          {unread || fresh ? (
-            <View style={{ position: 'absolute', right: -3, top: -3, width: 16, height: 16, borderRadius: 8, borderWidth: 3, borderColor: c.surface, backgroundColor: fresh && !unread ? c.green : c.tint }} />
-          ) : null}
-        </View>
-        <View style={{ flex: 1, gap: 4 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Text variant="headline" weight={unread ? '800' : '700'} numberOfLines={1} style={{ flexShrink: 1, fontFamily: rounded }}>
-              {cv.name ?? 'Conversation unavailable'}
-            </Text>
-            {cv.favourite ? <Icon name="star" size={11} color={c.tint} /> : null}
-            {cv.mutedUntil ? <Icon name="bellSlash" size={11} color={c.tertiaryLabel} /> : null}
-            {cv.disappearSeconds && open ? <Icon name="timer" size={11} color={c.tertiaryLabel} /> : null}
-            <View style={{ flex: 1 }} />
-            {(cv.kind === 'FRIEND' || cv.kind === 'CIRCLE' || group) && open ? (
-              <View style={{ paddingHorizontal: 7, height: 18, borderRadius: 9, justifyContent: 'center', backgroundColor: c.fill }}>
-                <Text variant="caption2" weight="700" color="secondaryLabel">
-                  {group ? 'Check-in' : cv.kind === 'CIRCLE' ? 'Circle' : 'Friend'}
-                </Text>
-              </View>
-            ) : null}
-            {cv.lastMessageAt ? (
-              <Text variant="caption1" weight={unread ? '800' : '500'} color={unread ? 'tint' : 'tertiaryLabel'}>
-                {chatListTime(cv.lastMessageAt)}
-              </Text>
-            ) : fresh ? (
-              <View style={{ height: 20, paddingHorizontal: 8, borderRadius: 10, justifyContent: 'center', backgroundColor: `${c.green}22` }}>
-                <Text variant="caption2" weight="800" style={{ color: c.green }}>
-                  NEW
-                </Text>
-              </View>
-            ) : null}
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-            {typing ? (
-              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <View style={{ flexDirection: 'row', gap: 3 }}>
-                  {[0, 1, 2].map((d) => (
-                    <View key={d} style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: c.tint, opacity: 0.4 + d * 0.3 }} />
-                  ))}
-                </View>
-                <Text variant="subheadline" weight="700" color="tint">
-                  typing
-                </Text>
-              </View>
-            ) : (
-              <>
-                {open && !group && last?.mine && !last.deleted && last.kind !== 'TIMER' ? <Ticks read={last.read} size={12} color={last.read ? c.tint : undefined} /> : null}
-                {lastIcon ? <Icon name={lastIcon} size={13} color={c.secondaryLabel} /> : null}
-                <Text variant="subheadline" color={unread ? 'label' : 'secondaryLabel'} weight={unread ? '600' : '400'} numberOfLines={1} style={{ flex: 1, fontStyle: !open || last?.deleted ? 'italic' : 'normal' }}>
-                  {preview}
-                </Text>
-              </>
-            )}
-            {unread ? (
-              <View style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint }}>
-                <Text variant="caption2" weight="800" style={{ color: '#FFFFFF' }}>
-                  {cv.unread}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
-      </Pressable>
-    </Animated.View>
-  );
-}
-
-function HeaderButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
-  const c = useColors();
+  const kindLabel = group ? 'Check-in' : cv.kind === 'CIRCLE' ? 'Circle' : cv.kind === 'FRIEND' ? 'Friend' : 'Match';
   return (
     <Pressable
       onPress={() => {
         haptic.tap();
-        onPress();
+        if (selecting) onToggle();
+        else router.push(`/chats/${cv.id}`);
       }}
-      hitSlop={6}
+      onLongPress={
+        selecting
+          ? undefined
+          : () => {
+              haptic.impact();
+              onLongPress();
+            }
+      }
+      delayLongPress={300}
       accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => ({ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill, opacity: pressed ? 0.7 : 1 })}
+      accessibilityState={selecting ? { selected } : undefined}
+      accessibilityLabel={`${cv.name ?? 'Conversation'}, ${kindLabel}${cv.favourite ? ', pinned' : ''}${cv.mutedUntil ? ', muted' : ''}. ${typing ? 'typing' : preview}${cv.unread ? `. ${cv.unread} unread` : unread ? '. Marked unread' : ''}`}
+      accessibilityHint="Swipe right for unread and pin, left for more and archive"
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingLeft: space.lg, backgroundColor: selected ? c.tintedFill : pressed ? c.surfacePressed : c.background })}
     >
-      <Icon name={icon} size={17} color={c.label} />
+      {selecting ? <Icon name={selected ? 'checkCircle' : 'selectCircle'} size={22} color={selected ? c.tint : c.tertiaryLabel} /> : null}
+      <View style={{ opacity: open ? 1 : 0.45 }}>
+        {group ? (
+          <View style={{ width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fillStrong }}>
+            <Icon name="people" size={24} color={c.secondaryLabel} weight="regular" />
+          </View>
+        ) : (
+          <PersonPhoto path={photoOf(cv)} style={{ width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2 }} />
+        )}
+      </View>
+      <View style={{ flex: 1, minHeight: 76, justifyContent: 'center', gap: 2, paddingVertical: 10, paddingRight: space.lg, borderBottomWidth: lastRow ? 0 : StyleSheet.hairlineWidth, borderBottomColor: c.separator }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text variant="headline" weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {cv.name ?? 'Conversation unavailable'}
+          </Text>
+          {cv.disappearSeconds && open ? <Icon name="timer" size={12} color={c.tertiaryLabel} /> : null}
+          <View style={{ flex: 1 }} />
+          {cv.lastMessageAt ? (
+            <Text variant="caption1" weight={unread ? '600' : '400'} color={unread ? 'tint' : 'secondaryLabel'}>
+              {chatListTime(cv.lastMessageAt)}
+            </Text>
+          ) : fresh ? (
+            <Text variant="caption1" weight="700" color="tint">
+              New
+            </Text>
+          ) : null}
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+          {typing ? (
+            <Text variant="subheadline" weight="600" color="tint" style={{ flex: 1 }}>
+              typing…
+            </Text>
+          ) : (
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 4 }}>
+              {open && !group && last?.mine && !last.deleted && last.kind !== 'TIMER' ? (
+                <View style={{ paddingTop: 3 }}>
+                  <Ticks read={last.read} size={13} color={last.read ? c.tint : undefined} />
+                </View>
+              ) : null}
+              {lastIcon ? (
+                <View style={{ paddingTop: 2 }}>
+                  <Icon name={lastIcon} size={14} color={c.secondaryLabel} />
+                </View>
+              ) : null}
+              <Text variant="subheadline" color="secondaryLabel" numberOfLines={2} style={{ flex: 1, fontStyle: !open || last?.deleted ? 'italic' : 'normal' }}>
+                {preview}
+              </Text>
+            </View>
+          )}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2 }}>
+            {cv.mutedUntil ? <Icon name="bellSlash" size={14} color={c.tertiaryLabel} /> : null}
+            {cv.favourite ? <Icon name="pin" size={14} color={c.tertiaryLabel} /> : null}
+            {cv.unread ? (
+              <View style={{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: cv.mutedUntil ? c.tertiaryLabel : c.tint }}>
+                <Text variant="caption2" weight="700" style={{ color: '#FFFFFF' }}>
+                  {cv.unread > 99 ? '99+' : cv.unread}
+                </Text>
+              </View>
+            ) : unread ? (
+              <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: c.tint }} />
+            ) : null}
+          </View>
+        </View>
+      </View>
     </Pressable>
   );
 }
 
-function FolderHeader({ title, onBack }: { title: string; onBack: () => void }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.sm }}>
-      <HeaderButton icon="back" label="Back to Chats" onPress={onBack} />
-      <Text variant="largeTitle" weight="800" style={{ marginHorizontal: space.sm }}>
-        {title}
-      </Text>
-    </View>
-  );
-}
-
-/** "Archived" and "Ended check-ins": a quiet row that opens the folder. */
-function FolderRow({ icon, title, count, unread = 0, divider, onPress }: { icon: IconName; title: string; count: number; unread?: number; divider?: boolean; onPress: () => void }) {
+/** "Archived" and "Ended check-ins": a quiet row at the top of the list (as WhatsApp). */
+function FolderRow({ icon, title, count, unread = 0, onPress }: { icon: IconName; title: string; count: number; unread?: number; onPress: () => void }) {
   const c = useColors();
   return (
     <Pressable
@@ -539,16 +694,17 @@ function FolderRow({ icon, title, count, unread = 0, divider, onPress }: { icon:
       }}
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${count}${unread ? `, ${unread} unread` : ''}`}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, height: 50, paddingHorizontal: space.lg, backgroundColor: pressed ? c.surfacePressed : 'transparent', borderTopWidth: divider ? StyleSheet.hairlineWidth : 0, borderTopColor: c.separator })}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, height: 48, paddingHorizontal: space.lg, backgroundColor: pressed ? c.surfacePressed : 'transparent' })}
     >
-      <Icon name={icon} size={18} color={c.secondaryLabel} />
+      <View style={{ width: AVATAR, alignItems: 'center' }}>
+        <Icon name={icon} size={20} color={c.secondaryLabel} />
+      </View>
       <Text variant="body" weight="600" style={{ flex: 1 }}>
         {title}
       </Text>
-      <Text variant="subheadline" weight={unread ? '700' : '500'} color={unread ? 'tint' : 'tertiaryLabel'}>
+      <Text variant="subheadline" weight={unread ? '700' : '400'} color={unread ? 'tint' : 'secondaryLabel'}>
         {unread || count}
       </Text>
-      <Icon name="chevron" size={12} color={c.tertiaryLabel} />
     </Pressable>
   );
 }
@@ -561,7 +717,7 @@ function BarButton({ icon, label, tone, disabled, onPress }: { icon: IconName; l
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: c.fill, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 })}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: c.background, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 })}
     >
       <Icon name={icon} size={15} color={tone ?? c.label} />
       <Text variant="subheadline" weight="600" style={{ color: tone ?? c.label }}>
