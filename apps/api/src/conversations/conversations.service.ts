@@ -3,11 +3,8 @@ import type { Conversation, ConversationCloseReason, MessageKind, Prisma } from 
 import {
   CONVERSATION_STATE_MESSAGES,
   DELETE_FOR_EVERYONE_HOURS,
-  DISAPPEAR_AFTER_VIEWING,
   EDIT_MESSAGE_MINUTES,
   MAX_MESSAGE_LENGTH,
-  REPLAY_WINDOW_SECONDS,
-  STREAK_SHOWS_AT,
   pairKey,
   type CheckInState,
   type ConversationState,
@@ -41,7 +38,7 @@ const DAY = 86_400_000;
 export const MESSAGE_PARTS = (userId: string) =>
   ({
     media: { select: { mime: true, width: true, height: true, durationMs: true, purgedAt: true, sensitive: true } },
-    opens: { select: { userId: true, openedAt: true, closedAt: true, replayedAt: true } },
+    opens: { select: { userId: true, openedAt: true, closedAt: true } },
     stars: { where: { userId }, select: { userId: true } },
     reactions: { select: { userId: true, emoji: true } },
     replyTo: { select: { id: true, senderId: true, kind: true, bodyEncrypted: true, deletedAt: true, expiresAt: true } },
@@ -55,8 +52,6 @@ export const SENDABLE: MessageKind[] = ['TEXT', 'PHOTO', 'VIDEO', 'VOICE', 'STIC
  * chats and check-ins are between people who already know each other.
  */
 export const PHOTOS_BY_AGREEMENT: Conversation['kind'][] = ['MATCH', 'CIRCLE'];
-/** Lagos is UTC+1 all year: the day a message counts towards for a streak. */
-export const lagosDay = (d: Date) => new Date(d.getTime() + 3_600_000).toISOString().slice(0, 10);
 /** "Until I turn it back on": a mute that never runs out. */
 export const MUTED_FOREVER = new Date('9999-12-31T00:00:00Z');
 /** At most this many media items are copied into one report. */
@@ -170,7 +165,7 @@ export class ConversationsService {
         return existing.id;
       }
       const created = await tx.conversation.create({
-        data: { kind: 'FRIEND', friendKey: key, disappearSeconds: DISAPPEAR_AFTER_VIEWING, members: { create: [{ userId }, { userId: friendId }] } },
+        data: { kind: 'FRIEND', friendKey: key, members: { create: [{ userId }, { userId: friendId }] } },
       });
       return created.id;
     });
@@ -366,25 +361,12 @@ export class ConversationsService {
       favourite: false,
       disappearSeconds: c.disappearSeconds ?? 0,
       mutedUntil: null,
-      streak: 0,
-      streakEnding: false,
     };
   }
 
-  /**
-   * Your mute, and the chat's streak (ADR 0057): days in a row everyone here has written, shown
-   * from STREAK_SHOWS_AT while it's alive (today or yesterday); "ending" when today isn't done yet.
-   */
-  extras(c: Pick<Conversation, 'kind' | 'streakCount' | 'streakDay'>, me: { mutedUntil: Date | null }, now = new Date()) {
-    const day = c.streakDay?.toISOString().slice(0, 10) ?? null;
-    const today = lagosDay(now);
-    const yesterday = lagosDay(new Date(now.getTime() - DAY));
-    const alive = c.kind !== 'CHECK_IN' && (day === today || day === yesterday) && c.streakCount >= STREAK_SHOWS_AT;
-    return {
-      mutedUntil: me.mutedUntil && me.mutedUntil > now ? me.mutedUntil.toISOString() : null,
-      streak: alive ? c.streakCount : 0,
-      streakEnding: alive && day === yesterday,
-    };
+  /** Your mute. */
+  extras(me: { mutedUntil: Date | null }, now = new Date()) {
+    return { mutedUntil: me.mutedUntil && me.mutedUntil > now ? me.mutedUntil.toISOString() : null };
   }
 
   /**
@@ -433,7 +415,7 @@ export class ConversationsService {
         archived: me.archived,
         favourite: me.favourite,
         disappearSeconds: c.disappearSeconds ?? 0,
-        ...this.extras(c, me),
+        ...this.extras(me),
         lastMessage: last
           ? {
               text: last.deletedAt || last.kind !== 'TEXT' ? (last.kind === 'TIMER' || last.kind === 'STICKER' ? this.crypto.decrypt(last.bodyEncrypted) : '') : this.crypto.decrypt(last.bodyEncrypted),
@@ -475,8 +457,6 @@ export class ConversationsService {
       favourite: false,
       disappearSeconds: c.disappearSeconds ?? 0,
       mutedUntil: null,
-      streak: 0,
-      streakEnding: false,
     };
   }
 
@@ -492,7 +472,7 @@ export class ConversationsService {
       archived: me.archived,
       favourite: me.favourite,
       disappearSeconds: c.disappearSeconds ?? 0,
-      ...this.extras(c, me),
+      ...this.extras(me),
     };
     const names = group ? this.checkInNames(c) : null;
     const photos = { required: PHOTOS_BY_AGREEMENT.includes(c.kind), mine: me.photosOk, theirs: !group && !!other?.photosOk };
@@ -556,17 +536,13 @@ export class ConversationsService {
     let media: MessageView['media'] = null;
     if (m.media) {
       const opened = m.opens.some((o) => (mine ? o.userId !== userId : o.userId === userId));
-      // The one replay (ADR 0057): you've closed it, not replayed it yet, and it's soon after.
-      const own = m.opens.find((o) => o.userId === userId);
-      const canReplay = !mine && m.viewOnce && !!own?.closedAt && !own.replayedAt && now.getTime() - own.closedAt.getTime() < REPLAY_WINDOW_SECONDS * 1000;
       media = {
         mime: m.media.mime,
         width: m.media.width,
         height: m.media.height,
         durationMs: m.media.durationMs,
         viewOnce: m.viewOnce,
-        state: deleted || m.media.purgedAt ? 'GONE' : !m.viewOnce ? 'READY' : canReplay ? 'REPLAY' : opened ? 'OPENED' : mine ? 'SENT' : 'READY',
-        replayed: mine && m.opens.some((o) => o.userId !== userId && !!o.replayedAt),
+        state: deleted || m.media.purgedAt ? 'GONE' : !m.viewOnce ? 'READY' : opened ? 'OPENED' : mine ? 'SENT' : 'READY',
         // Our own check thought it may be sexual: it arrives blurred for the person receiving it.
         sensitive: !mine && m.media.sensitive,
       };
@@ -599,8 +575,6 @@ export class ConversationsService {
         mine && !deleted && SENDABLE.includes(m.kind) && now.getTime() - m.createdAt.getTime() < DELETE_FOR_EVERYONE_HOURS * 3_600_000,
       edited: !!m.editedAt,
       canEdit: mine && !deleted && m.kind === 'TEXT' && now.getTime() - m.createdAt.getTime() < EDIT_MESSAGE_MINUTES * 60_000,
-      saved: !!m.savedAt,
-      canSave: !deleted && SENDABLE.includes(m.kind) && !m.viewOnce,
     };
   }
 
@@ -711,12 +685,7 @@ export class ConversationsService {
       include: MESSAGE_PARTS(userId),
     });
     await tx.conversation.update({ where: { id: c.id }, data: { lastMessageAt: now } });
-    const sent = SENDABLE.includes(data.kind) && c.kind !== 'CHECK_IN';
-    await tx.conversationMember.updateMany({
-      where: { conversationId: c.id, userId },
-      data: { lastReadAt: now, ...(sent ? { lastSentDay: new Date(`${lagosDay(now)}T00:00:00Z`) } : {}) },
-    });
-    if (sent) await this.bumpStreak(tx, c.id, now);
+    await tx.conversationMember.updateMany({ where: { conversationId: c.id, userId }, data: { lastReadAt: now } });
     if (data.notify !== false) {
       // Nobody who muted this chat is notified (ADR 0057); the message still arrives.
       const muted = new Set(
@@ -726,21 +695,6 @@ export class ConversationsService {
       if (notify.length) await this.notifications.record(tx, notify, 'NEW_MESSAGE', c.id);
     }
     return m;
-  }
-
-  /**
-   * The streak (ADR 0057): when everyone in the chat has written today (Lagos time), today counts;
-   * it grows if yesterday counted too, else it starts again at 1.
-   */
-  private async bumpStreak(tx: Db, conversationId: string, now: Date) {
-    const today = lagosDay(now);
-    const c = await tx.conversation.findUnique({ where: { id: conversationId }, select: { streakCount: true, streakDay: true, members: { select: { lastSentDay: true } } } });
-    if (!c || c.members.length < 2) return;
-    if (c.streakDay?.toISOString().slice(0, 10) === today) return;
-    if (!c.members.every((m) => m.lastSentDay?.toISOString().slice(0, 10) === today)) return;
-    const yesterday = lagosDay(new Date(now.getTime() - DAY));
-    const count = c.streakDay?.toISOString().slice(0, 10) === yesterday ? c.streakCount + 1 : 1;
-    await tx.conversation.update({ where: { id: conversationId }, data: { streakCount: count, streakDay: new Date(`${today}T00:00:00Z`) } });
   }
 
   async send(userId: string, id: string, raw: string, replyToId?: string | null): Promise<MessageView> {

@@ -1,3 +1,4 @@
+import { MaintenanceService } from '../src/maintenance/maintenance.service';
 import { PhotoScreenService } from '../src/safety/photo-screen.service';
 import { SafetyReviewService } from '../src/safety/safety-review.service';
 import { fakeJpeg, mp4 } from './jpeg-fixtures';
@@ -21,8 +22,8 @@ interface Who {
   cookie: string;
 }
 
-/** Snap-style chat (ADR 0057): after viewing, save in chat, edit, replay, mute, streaks, stickers. */
-describe('Snap-style chat', () => {
+/** WhatsApp-style chat (ADR 0067): messages stay, edit, mute, stickers, our photo check. */
+describe('WhatsApp-style chat', () => {
   let ctx: TestContext;
 
   beforeAll(async () => {
@@ -56,35 +57,25 @@ describe('Snap-style chat', () => {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- tests read the API's JSON loosely
   const messages = async (who: Who, id: string) => (await who.a.get(`/conversations/${id}/messages`).expect(200)).body.messages;
 
-  it('new chats start on "after viewing": seen messages go once both have left, saved ones stay', async () => {
+  it('new chats keep their messages: nothing disappears unless someone turns it on', async () => {
     const { a, b, id } = await chat();
-    expect((await a.a.get('/conversations').expect(200)).body[0].disappearSeconds).toBe(-1);
-    const keep = (await a.a.post(`/conversations/${id}/messages`, { text: 'Keep this one' }).expect(201)).body;
+    expect((await a.a.get('/conversations').expect(200)).body[0]).toMatchObject({ disappearSeconds: 0 });
+    expect((await a.a.get('/conversations').expect(200)).body[0]).not.toHaveProperty('streak');
     await a.a.post(`/conversations/${id}/messages`, { text: 'See you Saturday' }).expect(201);
-    await b.a.put(`/conversations/${id}/messages/${keep.id}/saved`, { saved: true }).expect(204);
-
-    // Tunde reads, both leave: the unsaved one goes, the saved one stays (for both).
-    expect(await messages(b, id)).toHaveLength(2);
-    await b.a.post(`/conversations/${id}/away`).expect(204);
-    expect(await messages(a, id)).toHaveLength(2); // Ifeoma hasn't left since
-    await a.a.post(`/conversations/${id}/away`).expect(204);
+    expect(await messages(b, id)).toHaveLength(1);
+    // Reading and closing the chat changes nothing; the routes for it are gone.
+    await b.a.post(`/conversations/${id}/away`).expect(404);
+    await a.a.post(`/conversations/${id}/screenshot`).expect(404);
+    const later = new Date(Date.now() + 30 * 86_400_000);
+    await ctx.app.get(MaintenanceService).run(later);
     const left = await messages(a, id);
     expect(left).toHaveLength(1);
-    expect(left[0]).toMatchObject({ text: 'Keep this one', saved: true });
-
-    // Unsaving lets it go the next time everyone has left.
-    await a.a.put(`/conversations/${id}/messages/${keep.id}/saved`, { saved: false }).expect(204);
-    await b.a.post(`/conversations/${id}/away`).expect(204);
-    await a.a.post(`/conversations/${id}/away`).expect(204);
-    expect(await messages(a, id)).toHaveLength(0);
-
-    // Something Tunde hasn't read yet stays.
-    await a.a.post(`/conversations/${id}/messages`, { text: 'Unread' }).expect(201);
-    await a.a.post(`/conversations/${id}/away`).expect(204);
-    expect(await ctx.prisma.message.count({ where: { conversationId: id, expiresAt: null } })).toBe(1);
+    expect(left[0]).not.toHaveProperty('saved');
+    // "After viewing" is no longer a choice.
+    await a.a.put(`/conversations/${id}/timer`, { seconds: -1 }).expect(400);
   });
 
-  it('edits your own text for a few minutes, marked Edited; never someone else’s', async () => {
+  it('edits your own text for 15 minutes, marked Edited; never someone else’s', async () => {
     const { a, b, c, id } = await chat();
     const m = (await a.a.post(`/conversations/${id}/messages`, { text: 'Lunch at 1?' }).expect(201)).body;
     expect(m).toMatchObject({ canEdit: true, edited: false });
@@ -94,7 +85,7 @@ describe('Snap-style chat', () => {
     await b.a.patch(`/conversations/${id}/messages/${m.id}`, { text: 'Not mine' }).expect(404);
     await c.a.patch(`/conversations/${id}/messages/${m.id}`, { text: 'Outsider' }).expect(404);
     // After the window, no more edits.
-    await ctx.prisma.message.update({ where: { id: m.id }, data: { createdAt: new Date(Date.now() - 6 * 60_000) } });
+    await ctx.prisma.message.update({ where: { id: m.id }, data: { createdAt: new Date(Date.now() - 16 * 60_000) } });
     expect((await a.a.patch(`/conversations/${id}/messages/${m.id}`, { text: 'Too late' }).expect(409)).body.code).toBe('EDIT_WINDOW_PASSED');
   });
 
@@ -109,23 +100,6 @@ describe('Snap-style chat', () => {
     await a.a.post(`/conversations/${id}/messages`, { text: 'Hello again' }).expect(201);
     expect(await ctx.prisma.notification.count({ where: { userId: b.id, kind: 'NEW_MESSAGE' } })).toBe(1);
     await b.a.patch(`/conversations/${id}/prefs`, { mute: 'FOREVER' }).expect(400);
-  });
-
-  it('counts a streak only on days you both write, and shows it from 3 days', async () => {
-    const { a, b, id } = await chat();
-    const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString().slice(0, 10);
-    // Two days in a row already done, the last one yesterday (Lagos time).
-    const yesterday = new Date(Date.now() + 3_600_000 - 86_400_000).toISOString().slice(0, 10);
-    await ctx.prisma.conversation.update({ where: { id }, data: { streakCount: 2, streakDay: new Date(`${yesterday}T00:00:00Z`) } });
-    await a.a.post(`/conversations/${id}/messages`, { text: 'Morning!' }).expect(201);
-    let list = (await a.a.get('/conversations').expect(200)).body[0];
-    expect(list).toMatchObject({ streak: 0, streakEnding: false }); // 2 doesn't show yet
-    await b.a.post(`/conversations/${id}/messages`, { text: 'Morning to you' }).expect(201);
-    list = (await a.a.get('/conversations').expect(200)).body[0];
-    expect(list).toMatchObject({ streak: 3, streakEnding: false });
-    // A gap starts it again.
-    await ctx.prisma.conversation.update({ where: { id }, data: { streakDay: new Date(`${day(0)}T00:00:00Z`) } });
-    expect((await a.a.get('/conversations').expect(200)).body[0].streak).toBe(0);
   });
 
   it('sends our own stickers; nothing else', async () => {

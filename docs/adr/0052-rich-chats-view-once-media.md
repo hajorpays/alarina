@@ -1,6 +1,6 @@
 # 0052 — Rich chats: view-once photos and videos, voice notes, replies, reactions, delete, stars
 
-- Status: Accepted (product owner, 2026-12-06)
+- Status: Accepted (product owner, 2026-12-06). **Partly superseded by 0067** (2026-12-18): photos and videos stay in the chat unless the sender picks view once; no 10-second timer; no screenshot notices.
 - Supersedes: 0010's "text only" rule. Refines: 0010 (retention), 0016 (reports and evidence),
   0017 (realtime signals), 0036 (friend chats), 0043 (check-ins), 0046 (verified match chats).
 

@@ -23,7 +23,7 @@ interface Who {
   cookie: string;
 }
 
-/** Photos, videos, voice notes, view-once, screenshots, delete, stars, reactions, timers (ADR 0052). */
+/** Photos, videos, voice notes, view once (the sender's choice), delete, stars, reactions, timers (ADRs 0052, 0067). */
 describe('Rich chats', () => {
   let ctx: TestContext;
 
@@ -68,11 +68,11 @@ describe('Rich chats', () => {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- tests read the API's JSON loosely
   const messages = async (who: Who, id: string) => (await who.a.get(`/conversations/${id}/messages`).expect(200)).body.messages;
 
-  it('a view-once photo opens once for the recipient, never for the sender or outsiders, then is deleted', async () => {
+  it('a photo sent as view once opens once for the recipient, never for the sender or outsiders, then is deleted', async () => {
     const { a, b, c, id } = await chat();
-    const sent = (await upload(a, id, 'PHOTO', fakeJpeg(), 'image/jpeg').expect(201)).body;
+    const sent = (await upload(a, id, 'PHOTO', fakeJpeg(), 'image/jpeg', '&viewOnce=true').expect(201)).body;
     expect(sent).toMatchObject({ kind: 'PHOTO', text: '', media: { viewOnce: true, state: 'SENT', mime: 'image/jpeg', width: 640 } });
-    // The sender can't replay it; outsiders can't reach it at all.
+    // The sender can't reopen it; outsiders can't reach it at all.
     await a.a.get(`/conversations/${id}/messages/${sent.id}/media`).expect(410);
     await c.a.get(`/conversations/${id}/messages/${sent.id}/media`).expect(404);
 
@@ -84,22 +84,22 @@ describe('Rich chats', () => {
     expect((await messages(a, id))[0].media.state).toBe('OPENED');
 
     await b.a.post(`/conversations/${id}/messages/${sent.id}/closed`).expect(204);
-    // One replay, soon after (ADR 0057); the sender is told. Then it's gone.
-    expect((await messages(b, id))[0].media.state).toBe('REPLAY');
-    await b.a.get(`/conversations/${id}/messages/${sent.id}/media`).expect(200);
-    expect((await messages(a, id))[0].media.replayed).toBe(true);
-    await b.a.post(`/conversations/${id}/messages/${sent.id}/closed`).expect(204);
+    // One look, as on WhatsApp: no replay.
     await b.a.get(`/conversations/${id}/messages/${sent.id}/media`).expect(410);
+    expect((await messages(b, id))[0].media.state).toBe('OPENED');
+    // The bytes go once the report grace has passed.
+    await ctx.prisma.messageOpen.updateMany({ where: { messageId: sent.id }, data: { closedAt: new Date(Date.now() - 6 * 60_000) } });
+    await ctx.app.get(ChatActionsService).sweep();
     expect((await messages(b, id))[0].media.state).toBe('GONE');
     const stored = await ctx.prisma.messageMedia.findUniqueOrThrow({ where: { messageId: sent.id } });
     expect(stored.data).toBeNull();
     expect(stored.purgedAt).not.toBeNull();
   });
 
-  it('friends can keep a photo in the chat, stored encrypted', async () => {
+  it('photos stay in the chat by default, stored encrypted', async () => {
     const { a, b, id } = await chat();
     const jpeg = fakeJpeg();
-    const sent = (await upload(a, id, 'PHOTO', jpeg, 'image/jpeg', '&viewOnce=false').expect(201)).body;
+    const sent = (await upload(a, id, 'PHOTO', jpeg, 'image/jpeg').expect(201)).body;
     expect(sent.media).toMatchObject({ viewOnce: false, state: 'READY' });
     await b.a.get(`/conversations/${id}/messages/${sent.id}/media`).expect(200);
     await b.a.get(`/conversations/${id}/messages/${sent.id}/media`).expect(200);
@@ -180,18 +180,6 @@ describe('Rich chats', () => {
     await a.a.post(`/conversations/${id}/messages/delete`, { ids: [old.id], forEveryone: true }).expect(409);
   });
 
-  it('a screenshot is announced in the chat, once in a short while', async () => {
-    const { a, b, c, id } = await chat();
-    await b.a.post(`/conversations/${id}/screenshot`).expect(204);
-    await b.a.post(`/conversations/${id}/screenshot`).expect(204);
-    await c.a.post(`/conversations/${id}/screenshot`).expect(404);
-    const shots = (await messages(a, id)).filter((m: { kind: string }) => m.kind === 'SCREENSHOT');
-    expect(shots).toHaveLength(1);
-    expect(shots[0].mine).toBe(false);
-    // Nobody can delete or star the notice.
-    await b.a.post(`/conversations/${id}/messages/delete`, { ids: [shots[0].id], forEveryone: true }).expect(409);
-  });
-
   it('disappearing messages go for everyone after the timer', async () => {
     const { a, b, id } = await chat();
     await a.a.post(`/conversations/${id}/messages`, { text: 'before' }).expect(201);
@@ -232,22 +220,22 @@ describe('Rich chats', () => {
 
   it('a report keeps its own copy of a snap, which only a reviewer with an open case can see', async () => {
     const { a, b, id } = await chat();
-    const snap = (await upload(a, id, 'PHOTO', fakeJpeg(), 'image/jpeg').expect(201)).body;
+    const snap = (await upload(a, id, 'PHOTO', fakeJpeg(), 'image/jpeg', '&viewOnce=true').expect(201)).body;
     await b.a.get(`/conversations/${id}/messages/${snap.id}/media`).expect(200);
     await b.a.post(`/conversations/${id}/messages/${snap.id}/closed`).expect(204);
-    // Just closed: it's kept for the replay window (ADR 0057), so a report made straight after
-    // seeing it keeps its own copy for the reviewer.
+    // Just closed: it can't be reopened, but its bytes stay a few minutes (ADR 0067), so a report
+    // made straight after seeing it keeps its own copy for the reviewer.
     await b.a.post('/reports', { conversationId: id, category: 'HARASSMENT', messageId: snap.id }).expect(201);
     const report = await ctx.prisma.report.findFirstOrThrow({ where: { reporterId: b.id } });
     expect(await ctx.prisma.reportMedia.count({ where: { reportId: report.id } })).toBe(1);
 
-    // The first snap's replay window passes and the sweep deletes it (ADR 0057).
+    // The grace passes and the sweep deletes it.
     await ctx.prisma.messageOpen.updateMany({ where: { messageId: snap.id }, data: { closedAt: new Date(Date.now() - 6 * 60_000) } });
     await ctx.app.get(ChatActionsService).sweep();
     expect((await ctx.prisma.messageMedia.findUniqueOrThrow({ where: { messageId: snap.id } })).data).toBeNull();
 
     // Reported before opening: the report's copy outlives the snap.
-    const snap2 = (await upload(a, id, 'PHOTO', fakeJpeg(), 'image/jpeg').expect(201)).body;
+    const snap2 = (await upload(a, id, 'PHOTO', fakeJpeg(), 'image/jpeg', '&viewOnce=true').expect(201)).body;
     await ctx.prisma.report.deleteMany({});
     await b.a.post('/reports', { conversationId: id, category: 'HARASSMENT', messageId: snap2.id }).expect(201);
     const r2 = await ctx.prisma.report.findFirstOrThrow({ where: { reporterId: b.id } });

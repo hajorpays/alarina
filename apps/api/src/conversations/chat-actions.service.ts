@@ -2,13 +2,11 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import type { MessageKind } from '@prisma/client';
 import {
   DELETE_FOR_EVERYONE_HOURS,
-  DISAPPEAR_AFTER_VIEWING,
   DISAPPEAR_OPTIONS,
   EDIT_MESSAGE_MINUTES,
   MAX_MESSAGE_LENGTH,
   MEDIA_LIMITS,
   MESSAGE_REACTIONS,
-  REPLAY_WINDOW_SECONDS,
   STICKERS,
   VIEW_ONCE_EXPIRY_DAYS,
   VIEW_ONCE_WINDOW_SECONDS,
@@ -31,17 +29,19 @@ const notFound = () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', "We could
 const gone = () => new AppError(HttpStatus.GONE, 'MEDIA_GONE', 'This has already been opened, or it has expired.');
 const invalid = (message: string) => new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', message);
 const WINDOW_MS = VIEW_ONCE_WINDOW_SECONDS * 1000;
-const REPLAY_MS = REPLAY_WINDOW_SECONDS * 1000;
+/**
+ * After the last look at a view-once item, its bytes stay on the server (never reopenable) this
+ * long, so a report made straight after seeing something harmful keeps its own copy (ADR 0067).
+ */
+const REPORT_GRACE_MS = 5 * 60_000;
 const closedChat = () => new AppError(HttpStatus.CONFLICT, 'CONVERSATION_CLOSED', 'This conversation has ended.');
 /** Lets a phone's clock or encoder round a little past the limit. */
 const DURATION_SLACK_MS = 1500;
-/** One "took a screenshot" notice per person per chat in this time. */
-const SCREENSHOT_GAP_MS = 10_000;
 const MAX_BATCH = 100;
 
 /**
- * The rich side of chats (ADR 0052): photos, videos and voice notes, view-once opening, screenshot
- * notices, delete for me / for everyone, stars, reactions, disappearing messages, archive,
+ * The rich side of chats (ADRs 0052, 0067): photos, videos and voice notes, view-once opening,
+ * delete for me / for everyone, stars, reactions, disappearing messages, archive,
  * favourites and clearing a chat. Every call starts from conversation membership, as reading does,
  * so nobody outside a chat reaches anything in it.
  */
@@ -93,8 +93,8 @@ export class ChatActionsService {
   }
 
   /**
-   * Sends a photo, video or voice note. Photos and videos are view-once in dating chats, always;
-   * friends and check-ins may keep them in the chat. Voice notes stay, like text.
+   * Sends a photo, video or voice note. They stay in the chat, as on WhatsApp; the sender may choose
+   * view once for a photo or video (ADR 0067). Voice notes are never view once.
    */
   async sendMedia(
     userId: string,
@@ -120,7 +120,7 @@ export class ChatActionsService {
         throw new AppError(HttpStatus.CONFLICT, 'PHOTOS_NOT_AGREED', 'Photos and videos open up once you both agree to share them.');
       }
       const replyToId = await this.conversations.replyTarget(tx, userId, c.id, me.clearedAt, opts.replyToId);
-      const viewOnce = kind === 'VOICE' ? false : c.kind === 'MATCH' ? true : opts.viewOnce !== false;
+      const viewOnce = kind !== 'VOICE' && opts.viewOnce === true;
       const m = await this.conversations.write(tx, c, userId, to, { kind, replyToId, viewOnce });
       await tx.messageMedia.create({
         data: { messageId: m.id, mime: kind === 'PHOTO' ? 'image/jpeg' : mime, sizeBytes: file.data.length, width: file.width, height: file.height, durationMs: file.durationMs, data: new Uint8Array(sealed), sensitive },
@@ -150,16 +150,9 @@ export class ChatActionsService {
       if (m.senderId === userId) throw gone();
       const open = m.opens[0];
       const now = Date.now();
-      if (open && (open.closedAt || now - open.openedAt.getTime() > WINDOW_MS)) {
-        // The one replay (ADR 0057): soon after your look ended, if you haven't used it.
-        const ended = open.closedAt?.getTime() ?? open.openedAt.getTime() + WINDOW_MS;
-        if (open.replayedAt || now - ended > REPLAY_MS) throw gone();
-        await this.prisma.messageOpen.update({
-          where: { messageId_userId: { messageId: m.id, userId } },
-          data: { replayedAt: new Date(now), openedAt: new Date(now), closedAt: null },
-        });
-        this.realtime.messagesChanged(c.id, this.memberIds(c));
-      } else if (!open) {
+      // One look each, as on WhatsApp: no replays.
+      if (open && (open.closedAt || now - open.openedAt.getTime() > WINDOW_MS)) throw gone();
+      if (!open) {
         await this.prisma.messageOpen.createMany({ data: [{ messageId: m.id, userId }], skipDuplicates: true });
         this.realtime.messagesChanged(c.id, this.memberIds(c));
       }
@@ -185,7 +178,7 @@ export class ChatActionsService {
     this.realtime.messagesChanged(c.id, this.memberIds(c));
   }
 
-  /** Deletes a view-once item's bytes when every recipient has had their look. */
+  /** Deletes a view-once item's bytes once every recipient has had their look, plus the report grace. */
   private async purgeIfSeen(tx: Db, messageId: string): Promise<boolean> {
     const m = await tx.message.findUnique({
       where: { id: messageId },
@@ -194,38 +187,15 @@ export class ChatActionsService {
     if (!m?.media || m.media.purgedAt) return false;
     const cutoff = Date.now() - WINDOW_MS;
     const recipients = m.conversation.members.filter((x) => x.userId !== m.senderId);
-    // Each recipient has looked, and either replayed or let the replay window pass (ADR 0057).
     const done = recipients.every((r) => {
       const o = m.opens.find((x) => x.userId === r.userId);
       if (!o || !(o.closedAt || o.openedAt.getTime() < cutoff)) return false;
       const ended = o.closedAt?.getTime() ?? o.openedAt.getTime() + WINDOW_MS;
-      return !!o.replayedAt || Date.now() - ended > REPLAY_MS;
+      return Date.now() - ended > REPORT_GRACE_MS;
     });
     if (!done) return false;
     await tx.messageMedia.update({ where: { messageId }, data: { data: null, purgedAt: new Date() } });
     return true;
-  }
-
-  // ─── Screenshots ──────────────────────────────────────────────────────────
-
-  /**
-   * "X took a screenshot", posted in the chat for everyone in it (ADR 0052). The app sends this
-   * when the phone reports a screenshot in a chat; view-once items also block capture outright.
-   */
-  async screenshot(userId: string, conversationId: string): Promise<void> {
-    const out = await this.prisma.$transaction(async (tx) => {
-      await lockKey(tx, `conversation:${conversationId}`);
-      const { c } = await this.conversations.membership(tx, userId, conversationId);
-      if (conversationState(c) !== 'OPEN') return null;
-      const recent = await tx.message.count({
-        where: { conversationId: c.id, senderId: userId, kind: 'SCREENSHOT', createdAt: { gt: new Date(Date.now() - SCREENSHOT_GAP_MS) } },
-      });
-      if (recent) return null;
-      const to = c.members.filter((m) => m.userId !== userId && m.user.status === 'ACTIVE').map((m) => m.userId);
-      await this.conversations.write(tx, c, userId, to, { kind: 'SCREENSHOT' });
-      return [userId, ...to];
-    });
-    if (out) this.realtime.messageSent(conversationId, out);
   }
 
   // ─── Delete, star, react ──────────────────────────────────────────────────
@@ -310,7 +280,7 @@ export class ChatActionsService {
 
   /** Disappearing messages for everyone in the chat; anyone in it can change it, and all see who did. */
   async setTimer(userId: string, conversationId: string, seconds: number): Promise<void> {
-    if (!(DISAPPEAR_OPTIONS as readonly number[]).includes(seconds)) throw invalid('Choose after viewing, off, 24 hours or 7 days.');
+    if (!(DISAPPEAR_OPTIONS as readonly number[]).includes(seconds)) throw invalid('Choose off, 24 hours or 7 days.');
     const out = await this.prisma.$transaction(async (tx) => {
       await lockKey(tx, `conversation:${conversationId}`);
       const { c, to } = await this.conversations.sendGuard(tx, userId, conversationId);
@@ -354,7 +324,7 @@ export class ChatActionsService {
     this.realtime.messagesChanged(c.id, this.memberIds(c));
   }
 
-  // ─── Snap-style chat (ADR 0057) ───────────────────────────────────────────
+  // ─── Edit and stickers ────────────────────────────────────────────────────
 
   /** Change your own text within EDIT_MESSAGE_MINUTES; it then shows "Edited". */
   async edit(userId: string, conversationId: string, messageId: string, raw: string): Promise<MessageView> {
@@ -377,63 +347,6 @@ export class ChatActionsService {
     });
     this.realtime.messagesChanged(conversationId, out.members);
     return this.conversations.toView(out.m, userId);
-  }
-
-  /**
-   * Save a message in the chat: it stays whatever the disappearing setting, for everyone in it,
-   * until someone unsaves it (then the setting applies again). Not view-once items or notices.
-   */
-  async save(userId: string, conversationId: string, messageId: string, saved: boolean): Promise<void> {
-    const members = await this.prisma.$transaction(async (tx) => {
-      await lockKey(tx, `conversation:${conversationId}`);
-      const { c, me } = await this.conversations.membership(tx, userId, conversationId);
-      if (conversationState(c) === 'UNAVAILABLE') throw notFound();
-      const m = await tx.message.findFirst({
-        where: { id: messageId, deletedAt: null, viewOnce: false, kind: { in: SENDABLE }, ...this.conversations.visibleTo(userId, c.id, me.clearedAt) },
-        select: { id: true },
-      });
-      if (!m) throw notFound();
-      const seconds = c.disappearSeconds ?? 0;
-      await tx.message.update({
-        where: { id: m.id },
-        data: saved
-          ? { savedAt: new Date(), expiresAt: null }
-          : { savedAt: null, expiresAt: seconds > 0 ? new Date(Date.now() + seconds * 1000) : null },
-      });
-      return this.memberIds(c);
-    });
-    this.realtime.messagesChanged(conversationId, members);
-  }
-
-  /**
-   * You've left the chat screen. With "after viewing" on, messages everyone has seen are deleted
-   * once everyone has left the chat since (unless saved), like Snapchat. View-once items go once
-   * everyone has opened them.
-   */
-  async away(userId: string, conversationId: string): Promise<void> {
-    const changed = await this.prisma.$transaction(async (tx) => {
-      await lockKey(tx, `conversation:${conversationId}`);
-      const { c, me } = await this.conversations.membership(tx, userId, conversationId);
-      const now = new Date();
-      await tx.conversationMember.update({ where: { id: me.id }, data: { leftAt: now } });
-      if (c.disappearSeconds !== DISAPPEAR_AFTER_VIEWING) return null;
-      const members = await tx.conversationMember.findMany({ where: { conversationId: c.id }, select: { userId: true, lastReadAt: true, leftAt: true } });
-      const candidates = await tx.message.findMany({
-        where: { conversationId: c.id, savedAt: null, deletedAt: null, expiresAt: null, kind: { in: SENDABLE } },
-        select: { id: true, senderId: true, createdAt: true, viewOnce: true, media: { select: { purgedAt: true } } },
-        take: 2000,
-      });
-      const ids = candidates
-        .filter((m) => (m.viewOnce ? !!m.media?.purgedAt : true))
-        .filter((m) =>
-          members.every((x) => !!x.leftAt && x.leftAt >= m.createdAt && (x.userId === m.senderId || (!!x.lastReadAt && x.lastReadAt >= m.createdAt))),
-        )
-        .map((m) => m.id);
-      if (!ids.length) return null;
-      await tx.message.updateMany({ where: { id: { in: ids } }, data: { expiresAt: now } });
-      return members.map((m) => m.userId);
-    });
-    if (changed) this.realtime.messagesChanged(conversationId, changed);
   }
 
   /** One of our own stickers. */

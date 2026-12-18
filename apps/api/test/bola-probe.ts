@@ -29,7 +29,6 @@ const SKIP = [
 const BODIES: Record<string, object> = {
   // ADR 0057: snap-style chat.
   'PATCH /api/v1/conversations/:id/messages/:messageId': { text: 'Edited' },
-  'PUT /api/v1/conversations/:id/messages/:messageId/saved': { saved: true },
   'POST /api/v1/conversations/:id/stickers': { sticker: 'heart' },
   'PUT /api/v1/conversations/:id/photos': { allow: true },
   'PATCH /api/v1/trusted-circle/:id': { permission: 'TRUSTED_MATCHMAKER' },

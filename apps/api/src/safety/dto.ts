@@ -111,13 +111,6 @@ export class EditMessageDto {
   text!: string;
 }
 
-/** ADR 0057: save a message in the chat (it stays), or unsave it. */
-export class SaveMessageDto {
-  @ApiProperty()
-  @IsBoolean()
-  saved!: boolean;
-}
-
 /** Match and circle chats: your yes to photos and videos. */
 export class PhotosDto {
   @ApiProperty()
@@ -142,7 +135,7 @@ export class MediaQueryDto {
   @IsIn(['PHOTO', 'VIDEO', 'VOICE'])
   kind!: 'PHOTO' | 'VIDEO' | 'VOICE';
 
-  @ApiPropertyOptional({ description: 'Friends and check-ins only: false keeps a photo or video in the chat.' })
+  @ApiPropertyOptional({ description: 'true sends a photo or video as view once (ADR 0067); otherwise it stays in the chat.' })
   @IsOptional()
   @IsIn(['true', 'false'])
   viewOnce?: 'true' | 'false';

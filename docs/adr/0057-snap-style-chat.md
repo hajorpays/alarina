@@ -1,6 +1,6 @@
 # 0057 — Snap-style chat: after viewing, save in chat, edit, replay, mute, streaks, stickers (GIFs removed for now), drawing on photos
 
-- Status: Accepted (product owner, 2026-12-09)
+- Status: Accepted (product owner, 2026-12-09). **Partly superseded by 0067** (2026-12-18): after viewing, Save in Chat, replay and streaks are gone; edit is 15 minutes; mute, stickers and drawing stay.
 - Refines: 0052 (rich chats), 0053 (circle chats). Snap Map and location sharing are left out: they
   conflict with Alárinà's privacy principles (CLAUDE.md §3.1).
 

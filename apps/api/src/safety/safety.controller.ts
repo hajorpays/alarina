@@ -47,7 +47,6 @@ import {
   DeleteMessagesDto,
   EditMessageDto,
   PhotosDto,
-  SaveMessageDto,
   StickerDto,
   MediaQueryDto,
   MessageIdsDto,
@@ -117,14 +116,6 @@ export class ConversationsController {
     await this.chat.setTimer(auth.userId, id, dto.seconds);
   }
 
-  @Post(':id/screenshot')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Tell everyone in the chat that you took a screenshot.' })
-  async screenshot(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string): Promise<void> {
-    await this.chat.screenshot(auth.userId, id);
-  }
-
   @Post(':id/media')
   @Pausable('MESSAGING')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -136,7 +127,7 @@ export class ConversationsController {
     @Req() req: AppRequest,
   ): Promise<MessageView> {
     const mime = (req.header('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
-    return this.chat.sendMedia(auth.userId, id, q.kind, mime, req.body, { viewOnce: q.viewOnce !== 'false', replyToId: q.replyTo ?? null });
+    return this.chat.sendMedia(auth.userId, id, q.kind, mime, req.body, { viewOnce: q.viewOnce === 'true', replyToId: q.replyTo ?? null });
   }
 
   @Get(':id/messages/:messageId/media')
@@ -183,7 +174,7 @@ export class ConversationsController {
     await this.chat.react(auth.userId, id, messageId, dto.emoji);
   }
 
-  // ─── Snap-style chat (ADR 0057) ───────────────────────────────────────────
+  // ─── Edit, photos by agreement, stickers ──────────────────────────────────
 
   @Patch(':id/messages/:messageId')
   @Pausable('MESSAGING')
@@ -192,26 +183,11 @@ export class ConversationsController {
     return this.chat.edit(auth.userId, id, messageId, dto.text);
   }
 
-  @Put(':id/messages/:messageId/saved')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Save a message in the chat (it stays for everyone), or unsave it.' })
-  async save(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Param('messageId', UUID) messageId: string, @Body() dto: SaveMessageDto): Promise<void> {
-    await this.chat.save(auth.userId, id, messageId, dto.saved);
-  }
-
   @Put(':id/photos')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Match and circle chats: say yes (or no) to photos and videos; they unlock once both have.' })
   async allowPhotos(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Body() dto: PhotosDto): Promise<void> {
     await this.chat.setPhotos(auth.userId, id, dto.allow);
-  }
-
-  @Post(':id/away')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @Throttle({ default: { limit: 60, ttl: 60_000 } })
-  @ApiOperation({ summary: 'You left the chat screen: with "after viewing" on, messages everyone has seen go.' })
-  async away(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string): Promise<void> {
-    await this.chat.away(auth.userId, id);
   }
 
   @Post(':id/stickers')

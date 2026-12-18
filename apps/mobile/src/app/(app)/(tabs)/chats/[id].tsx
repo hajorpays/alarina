@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, BackHandler, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { BackHandler, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -36,7 +36,7 @@ import { Bubble, ChatBackdrop, DayPill, describe, HeaderTyping, kindIcon, System
 import { MediaTile, MediaViewer, SendPreview, type Picked } from '@/features/chat-media';
 import { ChatPanel, type PanelMode, type RecentItem } from '@/features/chat-attach';
 import { PhotoGallery } from '@/features/chat-gallery';
-import { clipboard, hasAudio, mediaLibrary, screenCapture } from '@/lib/native';
+import { clipboard, hasAudio, mediaLibrary } from '@/lib/native';
 import { MessageMenu, type MenuAction } from '@/features/chat-menu';
 import { toUploadJpeg } from '@/features/upload-jpeg';
 
@@ -57,7 +57,7 @@ const TYPING_PAUSE_MS = 3_000;
 // Room for the tab bar under the message box. iOS's floating tab bar sits low, so the box only
 // needs a little above it (it was 50, which left a gap).
 const TAB_BAR = Platform.OS === 'ios' ? 34 : 0;
-const SYSTEM = new Set(['SCREENSHOT', 'TIMER']);
+const SYSTEM = new Set(['TIMER']);
 const SENDABLE = new Set(['TEXT', 'PHOTO', 'VIDEO', 'VOICE', 'STICKER']);
 
 type Row = { key: string; kind: 'msg'; m: ChatMessage; first: boolean; last: boolean } | { key: string; kind: 'day'; label: string };
@@ -169,19 +169,6 @@ export default function Conversation() {
   // Nothing downloaded outlives the chat screen.
   useEffect(() => () => forget(), []);
 
-  // Leaving the chat (closing it, or the app going to the background) tells the server, so "after
-  // viewing" messages everyone has seen can go, as on Snapchat (ADR 0057).
-  useEffect(() => {
-    const away = () => void api(`/conversations/${id}/away`, { method: 'POST' }).catch(() => undefined);
-    const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'background') away();
-    });
-    return () => {
-      sub.remove();
-      away();
-    };
-  }, [id]);
-
   useEffect(() => {
     if (!panel) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -203,16 +190,6 @@ export default function Conversation() {
       hide.remove();
     };
   }, []);
-
-  // A screenshot in an open chat is announced to everyone in it (ADR 0052).
-  const isOpen = view?.state === 'OPEN';
-  useEffect(() => {
-    if (IS_WEB || !isOpen || !screenCapture) return;
-    const sub = screenCapture.addScreenshotListener(() => {
-      void api(`/conversations/${id}/screenshot`, { method: 'POST' }).catch(() => undefined);
-    });
-    return () => sub.remove();
-  }, [id, isOpen]);
 
   // Signals for this conversation only. The socket never carries message text.
   useEffect(() => {
@@ -544,17 +521,6 @@ export default function Conversation() {
           input.current?.focus();
         },
       });
-    // Saved in the chat: it stays for everyone, whatever the disappearing setting (ADR 0057).
-    if (m.canSave)
-      out.push({
-        icon: m.saved ? 'bookmark' : 'bookmarkLine',
-        label: m.saved ? 'Unsave in Chat' : 'Save in Chat',
-        onPress: () =>
-          void act(async () => {
-            await api(`/conversations/${id}/messages/${m.id}/saved`, { method: 'PUT', body: { saved: !m.saved } });
-            haptic.success();
-          }),
-      });
     if (SENDABLE.has(m.kind)) out.push({ icon: m.starred ? 'starOutline' : 'star', label: m.starred ? 'Unstar' : 'Star', onPress: () => star([m.id], !m.starred) });
     out.push({ icon: 'selectCircle', label: 'Select', onPress: () => setSelected(new Set([m.id])) });
     if (!m.mine && view.kind !== 'CHECK_IN' && open) out.push({ icon: 'flag', label: 'Report', destructive: true, onPress: () => startReport(m.id) });
@@ -582,7 +548,7 @@ export default function Conversation() {
     if (!view) return;
     showActionSheet(
       'Disappearing messages',
-      'After viewing: gone once you’ve both seen them and left the chat. Saved messages always stay.',
+      'New messages disappear for everyone after the time you choose.',
       DISAPPEAR_OPTIONS.map((s) => ({
         label: `${DISAPPEAR_LABELS[s]}${view.disappearSeconds === s ? '  ✓' : ''}`,
         onPress: () => void act(() => api(`/conversations/${id}/timer`, { method: 'PUT', body: { seconds: s } })),
@@ -953,16 +919,6 @@ export default function Conversation() {
                   <Text variant="headline" weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {view.name ?? 'Conversation'}
                   </Text>
-                  {/* Streak (ADR 0057): days in a row you've both written; an hourglass if it ends tonight. */}
-                  {view.streak ? (
-                    <View accessible accessibilityLabel={`${view.streak} day streak${view.streakEnding ? ', ends tonight unless you both write today' : ''}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                      <Icon name="flame" size={13} color={c.tint} />
-                      <Text variant="subheadline" weight="800" style={{ color: c.tint }}>
-                        {view.streak}
-                      </Text>
-                      {view.streakEnding ? <Icon name="hourglass" size={11} color={c.secondaryLabel} /> : null}
-                    </View>
-                  ) : null}
                   {view.mutedUntil ? <Icon name="bellSlash" size={12} color={c.tertiaryLabel} /> : null}
                 </View>
                 <Animated.View key={live && theyTyping ? 'typing' : live && theyOnline ? 'online' : 'private'} entering={FadeIn.duration(180)}>
@@ -979,7 +935,7 @@ export default function Conversation() {
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                       <Icon name={group ? 'people' : view.disappearSeconds ? 'timer' : 'lock'} size={10} color={c.tertiaryLabel} />
                       <Text variant="caption1" weight="600" color="tertiaryLabel" numberOfLines={1}>
-                        {group ? (ci?.waiting ? 'Check-in · waiting for a yes' : `Check-in · ${['You', ...(ci?.people ?? [])].join(', ')}`) : view.disappearSeconds === -1 ? 'Messages disappear after viewing' : view.disappearSeconds ? 'Disappearing messages on' : 'Private chat'}
+                        {group ? (ci?.waiting ? 'Check-in · waiting for a yes' : `Check-in · ${['You', ...(ci?.people ?? [])].join(', ')}`) : view.disappearSeconds ? 'Disappearing messages on' : 'Private chat'}
                       </Text>
                     </View>
                   )}
@@ -1025,7 +981,6 @@ export default function Conversation() {
         <SendPreview
           item={picked}
           name={group ? 'everyone' : first}
-          lockedViewOnce={view.kind === 'MATCH'}
           onCancel={() => setPicked(null)}
           onSend={(once, uri) => void sendFile(uri ? { ...picked, uri, mime: 'image/jpeg' } : picked, once)}
         />
@@ -1277,7 +1232,7 @@ function ConsentCard({ busy, onAgree, bottom }: { busy: boolean; onAgree: () => 
   const c = useColors();
   const facts: { icon: IconName; title: string; body: string }[] = [
     { icon: 'lock', title: 'Just the people in it', body: 'Nobody else can read it.' },
-    { icon: 'viewOnce', title: 'Photos open once', body: 'Screenshots are blocked on them, and announced in the chat.' },
+    { icon: 'photoLine', title: 'Your photos stay', body: 'Or send one as view once: it opens a single time.' },
     { icon: 'shield', title: 'Encrypted when stored', body: 'Not end-to-end. Our safety team sees a chat only if someone reports it.' },
     { icon: 'clock', title: 'Gone after 90 days', body: 'Once the chat ends or you leave.' },
   ];

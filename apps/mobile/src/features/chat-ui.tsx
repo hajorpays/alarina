@@ -44,12 +44,13 @@ export function describe(m: { kind: MessageKind; text: string | null; deleted: b
       return 'Voice note';
     case 'STICKER':
       return STICKERS[m.text as StickerKey] ?? 'Sticker';
-    case 'SCREENSHOT':
-      return m.mine ? 'You took a screenshot' : `${senderName ?? 'They'} took a screenshot`;
     case 'TIMER': {
       const secs = Number(m.text) as DisappearSeconds;
       const who = m.mine ? 'You' : (senderName ?? 'They');
-      return secs ? `${who} turned on disappearing messages: ${DISAPPEAR_LABELS[secs] ?? ''}` : `${who} turned off disappearing messages`;
+      // Older notices may hold a setting that no longer exists (ADR 0067); they still read sensibly.
+      if (!secs) return `${who} turned off disappearing messages`;
+      const label = DISAPPEAR_LABELS[secs];
+      return label ? `${who} turned on disappearing messages: ${label}` : `${who} turned on disappearing messages`;
     }
     default:
       return m.text ?? '';
@@ -59,13 +60,13 @@ export function describe(m: { kind: MessageKind; text: string | null; deleted: b
 const KIND_ICON: Partial<Record<MessageKind, IconName>> = { PHOTO: 'photo', VIDEO: 'video', VOICE: 'mic' };
 export const kindIcon = (k: MessageKind) => KIND_ICON[k];
 
-/** "Amaka took a screenshot", "disappearing messages on": a centred line, not a bubble. */
+/** "Amaka turned on disappearing messages": a centred line, not a bubble. */
 export function SystemLine({ m, name }: { m: ChatMessage; name: string | null }) {
   const c = useColors();
   return (
     <View style={{ alignItems: 'center', marginVertical: space.sm, paddingHorizontal: space.xl }}>
       <Glass style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14 }}>
-        <Icon name={m.kind === 'SCREENSHOT' ? 'screenshot' : 'timer'} size={12} color={m.kind === 'SCREENSHOT' ? c.tint : c.secondaryLabel} />
+        <Icon name="timer" size={12} color={c.secondaryLabel} />
         <Text variant="caption1" weight="600" color="secondaryLabel" align="center" style={{ flexShrink: 1 }}>
           {describe(m, m.senderName ?? name)}
         </Text>
@@ -88,7 +89,6 @@ function Meta({ m, time, onPhoto = false }: { m: ChatMessage; time: string; onPh
   const tone = onPhoto || onCoral ? 'rgba(255,255,255,0.88)' : c.secondaryLabel;
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 3 }, onPhoto ? { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 9, backgroundColor: 'rgba(0,0,0,0.38)' } : null]}>
-      {m.saved ? <Icon name="bookmark" size={10} color={onPhoto || onCoral ? tone : c.tint} /> : null}
       {m.starred ? <Icon name="star" size={10} color={tone} /> : null}
       {m.expiresAt ? <Icon name="timer" size={10} color={tone} /> : null}
       {m.edited ? (
@@ -177,7 +177,7 @@ export function Bubble({
   const hint = useAnimatedStyle(() => ({ opacity: Math.min(1, dx.get() / REPLY_AT), transform: [{ scale: 0.6 + Math.min(1, dx.get() / REPLY_AT) * 0.4 }] }));
 
   const reactions = m.reactions ?? [];
-  const label = `${mine ? 'You' : (m.senderName ?? 'Them')}, ${time}: ${describe(m)}${m.saved ? ', saved' : ''}${m.edited ? ', edited' : ''}${m.starred ? ', starred' : ''}${mine && !m.group ? (m.read ? ', read' : ', sent') : ''}`;
+  const label = `${mine ? 'You' : (m.senderName ?? 'Them')}, ${time}: ${describe(m)}${m.edited ? ', edited' : ''}${m.starred ? ', starred' : ''}${mine && !m.group ? (m.read ? ', read' : ', sent') : ''}`;
 
   const quote = m.replyTo ? (
     <Pressable

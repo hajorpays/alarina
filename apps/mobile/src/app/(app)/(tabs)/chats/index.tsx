@@ -393,7 +393,7 @@ function ChatRow({
   const group = cv.kind === 'CHECK_IN';
   const last = cv.lastMessage;
   const lastText = last ? describe({ kind: last.kind, text: last.text, deleted: last.deleted, mine: last.mine }, last.senderName) : null;
-  const preview = !open ? (cv.stateMessage ?? 'Ended') : group && cv.checkIn?.waiting ? 'Waiting for a yes' : last ? `${group && last.senderName && last.kind !== 'SCREENSHOT' && last.kind !== 'TIMER' ? `${last.senderName}: ` : ''}${lastText}` : 'Say hello 👋';
+  const preview = !open ? (cv.stateMessage ?? 'Ended') : group && cv.checkIn?.waiting ? 'Waiting for a yes' : last ? `${group && last.senderName && last.kind !== 'TIMER' ? `${last.senderName}: ` : ''}${lastText}` : 'Say hello 👋';
   const lastIcon = open && last && !last.deleted ? kindIcon(last.kind) : undefined;
   return (
     <Animated.View entering={reduce ? undefined : FadeInDown.delay(Math.min(index, 8) * 40).duration(360)}>
@@ -407,7 +407,7 @@ function ChatRow({
         delayLongPress={300}
         accessibilityRole="button"
         accessibilityState={selecting ? { selected } : undefined}
-        accessibilityLabel={`${cv.name ?? 'Conversation'}${cv.favourite ? ', favourite' : ''}${cv.streak ? `, ${cv.streak} day streak` : ''}${cv.mutedUntil ? ', muted' : ''}. ${typing ? 'typing' : preview}${unread ? `. ${cv.unread} unread` : ''}`}
+        accessibilityLabel={`${cv.name ?? 'Conversation'}${cv.favourite ? ', favourite' : ''}${cv.mutedUntil ? ', muted' : ''}. ${typing ? 'typing' : preview}${unread ? `. ${cv.unread} unread` : ''}`}
         style={({ pressed }) => ({
           flexDirection: 'row',
           alignItems: 'center',
@@ -441,16 +441,6 @@ function ChatRow({
               {cv.name ?? 'Conversation unavailable'}
             </Text>
             {cv.favourite ? <Icon name="star" size={11} color={c.tint} /> : null}
-            {/* Streak (ADR 0057), with an hourglass when it ends tonight. */}
-            {cv.streak && open ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                <Icon name="flame" size={11} color={c.tint} />
-                <Text variant="caption1" weight="800" style={{ color: c.tint }}>
-                  {cv.streak}
-                </Text>
-                {cv.streakEnding ? <Icon name="hourglass" size={10} color={c.secondaryLabel} /> : null}
-              </View>
-            ) : null}
             {cv.mutedUntil ? <Icon name="bellSlash" size={11} color={c.tertiaryLabel} /> : null}
             {cv.disappearSeconds && open ? <Icon name="timer" size={11} color={c.tertiaryLabel} /> : null}
             <View style={{ flex: 1 }} />
@@ -487,8 +477,8 @@ function ChatRow({
               </View>
             ) : (
               <>
-                {open && !group && last?.mine && !last.deleted && last.kind !== 'SCREENSHOT' && last.kind !== 'TIMER' ? <Ticks read={last.read} size={12} color={last.read ? c.tint : undefined} /> : null}
-                {lastIcon ? <Icon name={lastIcon} size={13} color={c.secondaryLabel} /> : last?.kind === 'SCREENSHOT' && open ? <Icon name="screenshot" size={13} color={c.tint} /> : null}
+                {open && !group && last?.mine && !last.deleted && last.kind !== 'TIMER' ? <Ticks read={last.read} size={12} color={last.read ? c.tint : undefined} /> : null}
+                {lastIcon ? <Icon name={lastIcon} size={13} color={c.secondaryLabel} /> : null}
                 <Text variant="subheadline" color={unread ? 'label' : 'secondaryLabel'} weight={unread ? '600' : '400'} numberOfLines={1} style={{ flex: 1, fontStyle: !open || last?.deleted ? 'italic' : 'normal' }}>
                   {preview}
                 </Text>

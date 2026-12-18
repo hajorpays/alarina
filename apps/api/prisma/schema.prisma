@@ -1255,12 +1255,8 @@ model Conversation {
   closeReason       ConversationCloseReason? @map("close_reason")
   closedAt          DateTime?                @map("closed_at") @db.Timestamptz(3)
   lastMessageAt     DateTime?                @map("last_message_at") @db.Timestamptz(3)
-  /// Disappearing messages (ADR 0052): new messages delete this many seconds after sending. Null = off.
-  /// -1 = after viewing (ADR 0057): deleted once everyone has seen them and left the chat.
+  /// Disappearing messages (ADRs 0052, 0067): new messages delete this many seconds after sending. Null = off.
   disappearSeconds  Int?                     @map("disappear_seconds")
-  /// Streak (ADR 0057): days in a row everyone here has written, up to `streakDay` (Lagos date).
-  streakCount       Int                      @default(0) @map("streak_count")
-  streakDay         DateTime?                @map("streak_day") @db.Date
   createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
 
   proposal        IntroductionProposal? @relation(fields: [proposalId], references: [id], onDelete: Cascade)
@@ -1313,10 +1309,6 @@ model ConversationMember {
   clearedAt      DateTime? @map("cleared_at") @db.Timestamptz(3)
   /// Notifications off until then (ADR 0057); far in the future for "until I turn it back on".
   mutedUntil     DateTime? @map("muted_until") @db.Timestamptz(3)
-  /// When you last left the chat screen: "after viewing" messages go once everyone has left.
-  leftAt         DateTime? @map("left_at") @db.Timestamptz(3)
-  /// The last day (Lagos date) you wrote here, for the streak.
-  lastSentDay    DateTime? @map("last_sent_day") @db.Date
   /// Match and circle chats: you agreed to photos and videos here. They unlock when everyone has.
   photosOk       Boolean   @default(false) @map("photos_ok")
 
@@ -1330,14 +1322,12 @@ model ConversationMember {
 
 enum MessageKind {
   TEXT
-  /// View-once by default (ADR 0052); bytes in MessageMedia until opened or expired.
+  /// Stays in the chat; view once only if the sender chose it (ADR 0067).
   PHOTO
   VIDEO
   /// Voice notes stay in the chat like text.
   VOICE
-  /// "X took a screenshot": sent by the person who took it.
-  SCREENSHOT
-  /// "X turned on disappearing messages": body holds the seconds ("0" = off, "-1" = after viewing).
+  /// "X turned on disappearing messages": body holds the seconds ("0" = off).
   TIMER
   /// One of our own stickers (ADR 0057): body holds its key.
   STICKER
@@ -1359,10 +1349,8 @@ model Message {
   deletedAt      DateTime?   @map("deleted_at") @db.Timestamptz(3)
   /// Disappearing messages: deleted for both after this time.
   expiresAt      DateTime?   @map("expires_at") @db.Timestamptz(3)
-  /// Changed by its sender within a few minutes of sending (ADR 0057).
+  /// Changed by its sender within EDIT_MESSAGE_MINUTES of sending.
   editedAt       DateTime?   @map("edited_at") @db.Timestamptz(3)
-  /// Saved in the chat by someone in it: it stays whatever the disappearing setting (ADR 0057).
-  savedAt        DateTime?   @map("saved_at") @db.Timestamptz(3)
   createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
   conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -1408,8 +1396,6 @@ model MessageOpen {
   userId     String    @map("user_id") @db.Uuid
   openedAt   DateTime  @default(now()) @map("opened_at") @db.Timestamptz(3)
   closedAt   DateTime? @map("closed_at") @db.Timestamptz(3)
-  /// The one replay (ADR 0057): looked at again soon after closing. The sender sees "Replayed".
-  replayedAt DateTime? @map("replayed_at") @db.Timestamptz(3)
 
   message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)

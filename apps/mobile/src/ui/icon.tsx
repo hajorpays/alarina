@@ -149,7 +149,7 @@ const ICONS = {
   profileLine: ['person.crop.circle', 'account_circle'],
   keyLine: ['key', 'key'],
   minusCircleLine: ['minus.circle', 'do_not_disturb_on'],
-  // Snap-style chat (ADR 0057).
+  // Chat (ADRs 0057, 0067).
   bookmark: ['bookmark.fill', 'bookmark'],
   bookmarkLine: ['bookmark', 'bookmark_border'],
   flame: ['flame.fill', 'local_fire_department'],

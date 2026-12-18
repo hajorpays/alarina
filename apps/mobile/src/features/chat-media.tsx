@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, useWindowDimensions, View } from 'react-native';
 import { PhotoMarkup, type MarkupHandle } from './photo-markup';
-import Animated, { Easing, FadeIn, Keyframe, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, Keyframe, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { screenCapture } from '@/lib/native';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -18,9 +18,6 @@ import { haptic, Text } from '@/ui/primitives';
 /** Screenshots and recording are blocked while media is open (when the app build has the module). */
 const usePreventCapture: (key: string) => void = screenCapture?.usePreventScreenCapture ?? (() => undefined);
 
-/** A view-once photo stays up this long (a video plays once). */
-const PHOTO_SECONDS = 10;
-
 export const clock = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -31,7 +28,7 @@ const mediaPath = (conversationId: string, messageId: string) => `/conversations
 // ─── In the chat ────────────────────────────────────────────────────────────
 
 /**
- * A photo or video in the chat. View-once items show as a tile, never a preview (as Snapchat):
+ * A photo or video in the chat. View-once items show as a tile, never a preview (as WhatsApp):
  * filled while there's something to open, outlined once opened. Kept items show the photo itself.
  */
 export function MediaTile({ conversationId, m, onOpen }: { conversationId: string; m: MessageView; onOpen: () => void }) {
@@ -40,19 +37,18 @@ export function MediaTile({ conversationId, m, onOpen }: { conversationId: strin
   const video = m.kind === 'VIDEO';
   const what = video ? 'Video' : 'Photo';
   const gone = media.state === 'GONE';
-  // A recipient can open it while READY, and once more while REPLAY (ADR 0057).
-  const replay = !m.mine && media.state === 'REPLAY';
-  const canOpen = !gone && (media.viewOnce ? !m.mine && (media.state === 'READY' || replay) : true);
+  // View once (the sender's choice): a recipient opens it a single time; the sender never can.
+  const canOpen = !gone && (media.viewOnce ? !m.mine && media.state === 'READY' : true);
 
   if (!media.viewOnce && !gone && !video) return <KeptPhoto conversationId={conversationId} m={m} onOpen={onOpen} />;
 
-  const filled = canOpen && media.viewOnce && !replay;
+  const filled = canOpen && media.viewOnce;
   const status = gone
-    ? media.viewOnce ? (m.mine && media.replayed ? 'Replayed' : 'Opened') : 'No longer available'
+    ? media.viewOnce ? 'Opened' : 'No longer available'
     : media.viewOnce
       ? m.mine
-        ? media.replayed ? 'Replayed' : media.state === 'OPENED' ? 'Opened' : 'Delivered'
-        : replay ? 'Tap to replay' : media.state === 'OPENED' ? 'Opened' : 'Tap to view'
+        ? media.state === 'OPENED' ? 'Opened' : 'Delivered'
+        : media.state === 'OPENED' ? 'Opened' : 'Tap to view'
       : `Tap to play · ${clock(media.durationMs ?? 0)}`;
   return (
     <Pressable
@@ -79,7 +75,7 @@ export function MediaTile({ conversationId, m, onOpen }: { conversationId: strin
           borderColor: m.mine ? '#FFFFFF' : gone ? c.tertiaryLabel : c.tint,
         }}
       >
-        <Icon name={replay ? 'replay' : media.viewOnce ? 'viewOnce' : 'play'} size={15} color={m.mine ? (filled ? c.tint : '#FFFFFF') : filled ? '#FFFFFF' : gone ? c.tertiaryLabel : c.tint} weight="semibold" />
+        <Icon name={media.viewOnce ? 'viewOnce' : 'play'} size={15} color={m.mine ? (filled ? c.tint : '#FFFFFF') : filled ? '#FFFFFF' : gone ? c.tertiaryLabel : c.tint} weight="semibold" />
       </View>
       <View>
         <Text variant="subheadline" weight="700" style={{ color: m.mine ? '#FFFFFF' : c.label }}>
@@ -115,8 +111,8 @@ function KeptPhoto({ conversationId, m, onOpen }: { conversationId: string; m: M
 
 /**
  * Opens a photo or video full screen, with screenshots and screen recording blocked while it's
- * up. A view-once photo stays for PHOTO_SECONDS (tap to close sooner); a view-once video plays
- * once. Closing ends the look for good.
+ * up. A view-once photo stays until you close it, as on WhatsApp; a view-once video plays once.
+ * Closing ends the look for good.
  */
 export function MediaViewer({
   conversationId,
@@ -141,7 +137,6 @@ export function MediaViewer({
   // Our photo check thought it may be sexual (ADR 0058): covered until you choose to look.
   const [revealed, setRevealed] = useState(!m.media?.sensitive);
   const done = useRef(false);
-  const progress = useSharedValue(0);
 
   const close = () => {
     if (done.current) return;
@@ -159,17 +154,6 @@ export function MediaViewer({
       live = false;
     };
   }, [conversationId, m.id, m.media?.mime]);
-
-  // A view-once photo closes itself (counting from when it's actually shown).
-  useEffect(() => {
-    if (!uri || video || !viewOnce || !revealed) return;
-    progress.set(withTiming(1, { duration: PHOTO_SECONDS * 1000, easing: Easing.linear }));
-    const t = setTimeout(close, PHOTO_SECONDS * 1000);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uri, video, viewOnce, revealed]);
-
-  const bar = useAnimatedStyle(() => ({ width: `${(1 - progress.get()) * 100}%` }));
 
   return (
     <Modal visible animationType={reduce ? 'none' : 'fade'} presentationStyle="overFullScreen" transparent={false} onRequestClose={close} statusBarTranslucent>
@@ -224,13 +208,8 @@ export function MediaViewer({
           </View>
         )}
 
-        {/* Top: a countdown for view-once photos, who sent it, report and close. */}
+        {/* Top: who sent it, report and close. */}
         <View style={{ position: 'absolute', top: insets.top + 6, left: space.md, right: space.md, gap: space.sm }}>
-          {viewOnce && !video && uri ? (
-            <View style={{ height: 3, borderRadius: 2, backgroundColor: '#FFFFFF33', overflow: 'hidden' }}>
-              <Animated.View style={[{ height: 3, backgroundColor: '#FFFFFF' }, bar]} />
-            </View>
-          ) : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <View style={{ flex: 1 }}>
               <Text variant="headline" weight="700" style={{ color: '#FFFFFF' }} numberOfLines={1}>
@@ -299,8 +278,8 @@ export interface Picked {
 }
 
 /**
- * The picked photo or video before it goes: view once (always, in a match chat) or kept in the
- * chat, then Send.
+ * The picked photo or video before it goes: it stays in the chat, or the sender switches on view
+ * once (ADR 0067), then Send.
  */
 /** A slight zoom with a fade: how a chosen photo settles into its preview. */
 const SETTLE = new Keyframe({
@@ -311,13 +290,11 @@ const SETTLE = new Keyframe({
 export function SendPreview({
   item,
   name,
-  lockedViewOnce,
   onCancel,
   onSend,
 }: {
   item: Picked;
   name: string;
-  lockedViewOnce: boolean;
   onCancel: () => void;
   /** `uri`: the photo with your drawing and text on it, when you added any (ADR 0057). */
   onSend: (viewOnce: boolean, uri?: string) => void;
@@ -326,13 +303,12 @@ export function SendPreview({
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const markup = useRef<MarkupHandle>(null);
-  const [once, setOnce] = useState(true);
+  const [viewOnce, setViewOnce] = useState(false);
   const player = useVideoPlayer(item.kind === 'VIDEO' ? { uri: item.uri } : null, (p) => {
     p.loop = true;
     p.muted = true;
     p.play();
   });
-  const viewOnce = lockedViewOnce || once;
   const reduce = useReducedMotion();
   return (
     <Modal visible animationType="fade" presentationStyle="overFullScreen" transparent onRequestClose={onCancel}>
@@ -353,12 +329,11 @@ export function SendPreview({
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: insets.bottom + space.md, gap: space.md, backgroundColor: '#000000B3' }}>
           <Pressable
             onPress={() => {
-              if (lockedViewOnce) return;
               haptic.tap();
-              setOnce((v) => !v);
+              setViewOnce((v) => !v);
             }}
             accessibilityRole="switch"
-            accessibilityState={{ checked: viewOnce, disabled: lockedViewOnce }}
+            accessibilityState={{ checked: viewOnce }}
             accessibilityLabel="View once"
             style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}
           >
@@ -367,10 +342,10 @@ export function SendPreview({
             </View>
             <View style={{ flex: 1 }}>
               <Text variant="subheadline" weight="700" style={{ color: '#FFFFFF' }}>
-                {viewOnce ? 'View once' : 'Keep in chat'}
+                View once
               </Text>
               <Text variant="caption1" style={{ color: '#FFFFFFB3' }}>
-                {lockedViewOnce ? 'Photos and videos in a match chat open once.' : viewOnce ? `${name} can open it once. Screenshots are blocked.` : 'Stays in the chat for both of you.'}
+                {viewOnce ? `${name} can open it once. Screenshots are blocked.` : 'Off: it stays in the chat.'}
               </Text>
             </View>
           </Pressable>
