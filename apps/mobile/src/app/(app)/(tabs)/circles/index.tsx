@@ -15,7 +15,7 @@ import { Icon, type IconName } from '@/ui/icon';
 import { Glass, GlassButton, MODELS, PersonPhoto, TabHeader } from '@/ui/kit';
 import { Banner, Button, EmptyState, haptic, Loading, Text } from '@/ui/primitives';
 import { CircleCover, QuietButton, RequestCard, Segmented } from '@/features/circle-ui';
-import { FriendGrid, FriendRequests } from '@/features/friends-list';
+import { FriendCircles, FriendGrid, FriendRequests } from '@/features/friends-list';
 import { Heading, InboxButton, JoinedCard, WaitingRow } from '@/features/joined-circles';
 import { getActiveCircle, minePath, setActiveCircle, useActiveCircle } from '@/features/active-circle';
 import { CircleSwitcher } from '@/features/circle-switcher';
@@ -199,6 +199,8 @@ function Friends({ list, requests, share, busy, run }: { list: FriendView[]; req
       {!list.length ? <AddFriends /> : null}
 
       <FriendRequests requests={requests} busy={busy} onRespond={(id, accept) => void respond(id, accept)} />
+
+      <FriendCircles list={list} />
 
       {list.length ? (
         <FriendGrid list={list} onAdd={add} />

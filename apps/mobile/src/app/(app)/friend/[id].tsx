@@ -113,7 +113,7 @@ export default function Friend() {
       <SectionTitle icon="people" title={f.circles.length > 1 ? `Circles ${first} runs · ${f.circles.length}` : `Circle ${first} runs`} />
       {f.circles.map((k) => (
         <View key={k.id} style={{ gap: space.md }}>
-          <CircleCard circle={k} status={statusOf(k)}>
+          <CircleCard circle={k} owner={f} status={statusOf(k)}>
             {!k.yours && f.canJoin && !k.passOffer ? <JoinOrVisit prefetch circleId={k.id} circleName={k.name} owner={first} onChanged={() => void reload()} /> : null}
           </CircleCard>
           {k.passOffer ? (
@@ -182,8 +182,8 @@ export default function Friend() {
   const body = (
     <View style={{ gap: space.xl }}>
       {chatError ? <Banner inline message={chatError} /> : null}
-      {vouch}
       {circleSection}
+      {vouch}
       {f.profile?.bio || f.profile?.interests.length || f.circles.length ? <SectionTitle icon="person" title={`About ${first}`} /> : null}
       {about}
       {addable && f.circles.some((k) => k.yours !== 'MEMBER') ? (
@@ -371,7 +371,7 @@ function AboutCard({ bio, interests, facts }: { bio: string | null; interests: s
 }
 
 /** Their circle: the cover, its name and size, and where you stand with it. Tap to open. */
-function CircleCard({ circle, status, children }: { circle: FriendCircle; status: string; children?: ReactNode }) {
+function CircleCard({ circle, owner, status, children }: { circle: FriendCircle; owner: FriendView; status: string; children?: ReactNode }) {
   const c = useColors();
   const meta = [circle.state ? NIGERIAN_STATES[circle.state] : null, circle.membersBand ? `${circle.membersBand} singles` : null].filter(Boolean).join(' · ');
   return (
@@ -381,10 +381,14 @@ function CircleCard({ circle, status, children }: { circle: FriendCircle; status
       accessibilityLabel={`Open ${circle.name}`}
       style={({ pressed }) => ({ borderRadius: 26, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.surface, transform: [{ scale: pressed ? 0.985 : 1 }] })}
     >
-      <View style={{ height: 150 }}>
+      <View style={{ height: 170 }}>
         <CircleCover id={circle.id} cover={circle.cover} ringScale={0.8} style={{ position: 'absolute', inset: 0 }} />
         <View style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.32)' }} />
         <View style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: space.md, gap: 2 }}>
+          {/* Whose circle it is, at a glance. */}
+          <View style={{ alignSelf: 'flex-start', marginBottom: 6, borderRadius: 22, borderWidth: 2, borderColor: '#FFFFFF' }}>
+            <FriendAvatar f={owner} size={38} />
+          </View>
           <Text variant="title3" weight="800" numberOfLines={1} style={{ color: '#FFFFFF' }}>
             {circle.name}
           </Text>
