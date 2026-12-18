@@ -18,6 +18,8 @@ export interface AttachOption {
   key: string;
   icon: IconName;
   label: string;
+  /** The icon's own colour on its white capsule (as WhatsApp's options). */
+  color?: string;
   onPress: () => void;
 }
 
@@ -53,7 +55,7 @@ const COLS = 4;
 const GAP = 2;
 /** The grabber, the options row and the open sheet's header, in points. */
 const GRAB_H = 21;
-const OPTIONS_H = 92;
+const OPTIONS_H = 100;
 const HEADER_H = 54;
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -68,7 +70,9 @@ const clamp = (v: number, lo: number, hi: number) => {
  * The phone's photos and videos, newest first, a page at a time: all of them or one album's.
  * Only the person sees their library here; nothing is read or sent until they tap one.
  */
-function useLibrary(active: boolean) {
+type Library = NonNullable<typeof mediaLibrary>;
+
+function useLibrary(active: boolean, source: Library | null) {
   const [items, setItems] = useState<RecentItem[]>([]);
   const [granted, setGranted] = useState(false);
   const [limited, setLimited] = useState(false);
@@ -76,7 +80,7 @@ function useLibrary(active: boolean) {
   const cursor = useRef<{ after?: string; more: boolean; busy: boolean; album?: string }>({ more: true, busy: false });
 
   const load = useCallback(async (reset: boolean, albumId?: string) => {
-    const lib = mediaLibrary;
+    const lib = source;
     if (!lib || (!reset && (cursor.current.busy || !cursor.current.more))) return;
     if (reset) cursor.current = { more: true, busy: false, album: albumId };
     const forAlbum = cursor.current.album;
@@ -105,11 +109,11 @@ function useLibrary(active: boolean) {
     } finally {
       if (cursor.current.album === forAlbum) cursor.current.busy = false;
     }
-  }, []);
+  }, [source]);
 
   /** The albums, with smart ones (Favourites, Videos, Screenshots…) and a cover each. */
   const loadAlbums = useCallback(async () => {
-    const lib = mediaLibrary;
+    const lib = source;
     if (!lib) return;
     try {
       const all = (await lib.getAlbumsAsync({ includeSmartAlbums: true })).filter((a) => a.assetCount > 0);
@@ -125,7 +129,7 @@ function useLibrary(active: boolean) {
     } catch {
       setAlbums([]);
     }
-  }, []);
+  }, [source]);
 
   useEffect(() => {
     // Reads the library once the panel opens; its state updates land after the awaits.
@@ -172,14 +176,14 @@ function OptionButton({ o }: { o: AttachOption }) {
       }}
       accessibilityRole="button"
       accessibilityLabel={o.label}
-      style={({ pressed }) => ({ width: `${100 / COLS}%`, alignItems: 'center', gap: 6, transform: [{ scale: pressed ? 0.92 : 1 }] })}
+      style={({ pressed }) => ({ width: `${100 / COLS}%`, alignItems: 'center', gap: 7, transform: [{ scale: pressed ? 0.92 : 1 }] })}
     >
       {({ pressed }) => (
         <>
-          <View style={{ width: 68, height: 48, borderRadius: 24, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? c.fillStrong : dark ? c.fill : '#FFFFFF' }}>
-            <Icon name={o.icon} size={25} color={c.tint} />
+          <View style={{ width: 68, height: 48, borderRadius: 24, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? (dark ? '#3A3A3C' : '#E9E9EB') : dark ? '#2C2C2E' : '#FFFFFF' }}>
+            <Icon name={o.icon} size={31} color={o.color ?? c.tint} weight="regular" />
           </View>
-          <Text variant="footnote" weight="500">
+          <Text variant="subheadline" style={{ color: c.label }}>
             {o.label}
           </Text>
         </>
@@ -367,6 +371,7 @@ export function ChatPanel({
   onRecent,
   onSticker,
   onClose,
+  library = mediaLibrary,
 }: {
   mode: PanelMode;
   /** The keyboard's last height: the small card fills the same room. */
@@ -383,8 +388,11 @@ export function ChatPanel({
   onSticker: (key: StickerKey) => void;
   /** Dragged away. */
   onClose: () => void;
+  /** The phone's photo library (a stand-in for previews and tests). */
+  library?: Library | null;
 }) {
   const c = useColors();
+  const dark = useIsDark();
   const reduce = useReducedMotion();
   const insets = useSafeAreaInsets();
   const { width, height: screen } = useWindowDimensions();
@@ -395,7 +403,7 @@ export function ChatPanel({
   const [tab, setTab] = useState<'photos' | 'albums'>('photos');
   const [album, setAlbum] = useState<AlbumRow | null>(null);
   const [hd, setHd] = useState(false);
-  const lib = useLibrary(shown === 'attach' && !!onRecent);
+  const lib = useLibrary(shown === 'attach' && !!onRecent, library);
 
   const small = Math.max(200, height - INSET - 4);
   const big = Math.max(small, screen - INSET - top);
@@ -504,9 +512,10 @@ export function ChatPanel({
     key: 'photos',
     icon: 'photo',
     label: 'Photos',
+    color: c.tint,
     onPress: () => {
       if (!canPhotos()) return;
-      if (mediaLibrary && lib.granted && onRecent) open();
+      if (library && lib.granted && onRecent) open();
       else onLibrary();
     },
   };
@@ -526,16 +535,26 @@ export function ChatPanel({
   return (
     <Animated.View pointerEvents={mode ? 'box-none' : 'none'} style={[{ position: 'absolute', left: INSET, right: INSET, bottom: INSET }, card]}>
       <GestureDetector gesture={dragCard}>
-        <Glass style={{ flex: 1, borderRadius: CARD_RADIUS, overflow: 'hidden' }}>
+        <View
+          style={{
+            flex: 1,
+            borderRadius: CARD_RADIUS,
+            borderCurve: 'continuous',
+            overflow: 'hidden',
+            backgroundColor: dark ? '#1C1C1E' : '#F2F2F4',
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)',
+          }}
+        >
           <GestureDetector gesture={dragTop}>
             <View>
               <View style={{ height: GRAB_H, alignItems: 'center', justifyContent: 'center' }}>
-                {attach ? <View style={{ width: 38, height: 5, borderRadius: 3, backgroundColor: c.fillStrong }} /> : null}
+                {attach ? <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: dark ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.2)' }} /> : null}
               </View>
               {attach ? (
                 <Animated.View style={[{ overflow: 'hidden' }, head]}>
                   {/* The options, fading away as it rises. */}
-                  <Animated.View pointerEvents={expanded ? 'none' : 'auto'} style={[{ position: 'absolute', left: 0, right: 0, top: 4, flexDirection: 'row', paddingHorizontal: space.xs }, optionsFade]}>
+                  <Animated.View pointerEvents={expanded ? 'none' : 'auto'} style={[{ position: 'absolute', left: 0, right: 0, top: 6, flexDirection: 'row', justifyContent: 'center', paddingHorizontal: space.xs }, optionsFade]}>
                     {[photos, ...options].map((o) => (
                       <OptionButton key={o.key} o={o} />
                     ))}
@@ -609,11 +628,11 @@ export function ChatPanel({
                 if (expanded && e.nativeEvent.contentOffset.y < -60) collapse();
               }}
               ListHeaderComponent={
-                expanded && lib.limited && mediaLibrary ? (
+                expanded && lib.limited && library ? (
                   <Pressable
                     onPress={() => {
                       haptic.tap();
-                      void mediaLibrary?.presentPermissionsPickerAsync(['photo', 'video']).then(() => lib.load(true, album?.id));
+                      void library?.presentPermissionsPickerAsync(['photo', 'video']).then(() => lib.load(true, album?.id));
                     }}
                     accessibilityRole="button"
                     hitSlop={6}
@@ -628,7 +647,7 @@ export function ChatPanel({
               renderItem={({ item, index }) => <Tile r={item} size={tile} index={index} onPress={() => onRecent(item, hd)} />}
             />
           ) : null}
-        </Glass>
+        </View>
       </GestureDetector>
     </Animated.View>
   );

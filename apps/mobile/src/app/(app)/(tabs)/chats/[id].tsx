@@ -853,8 +853,8 @@ export default function Conversation() {
           onSticker={(k) => void sendSticker(k)}
           onClose={() => setPanel(null)}
           options={[
-            ...(IS_WEB ? [] : [{ key: 'camera', icon: 'cameraLine' as const, label: 'Camera', onPress: () => photosOpen() && void pick('camera') }]),
-            { key: 'stickers', icon: 'smiley' as const, label: 'Stickers', onPress: () => setPanel('stickers') },
+            ...(IS_WEB ? [] : [{ key: 'camera', icon: 'camera' as const, label: 'Camera', color: c.label, onPress: () => photosOpen() && void pick('camera') }]),
+            { key: 'stickers', icon: 'smileyFill' as const, label: 'Stickers', color: '#F4B400', onPress: () => setPanel('stickers') },
           ]}
         />
       ) : null}
