@@ -1,22 +1,26 @@
 import * as Sharing from 'expo-sharing';
 import { usePathname } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { Easing, FadeIn, SlideInDown, useReducedMotion } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WORD_THEMES, wordRef, type CompanionToday } from '@alarina/shared';
+import { WORD_THEMES, wordRef, type CompanionToday, type WordTheme } from '@alarina/shared';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
+import { clipboard } from '@/lib/native';
 import { shareMessage } from '@/lib/share';
 import { prefs } from '@/lib/storage';
 import { rounded, serif, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
-import { Icon } from '@/ui/icon';
+import { showActionSheet } from '@/ui/action-sheet';
+import { Icon, type IconName } from '@/ui/icon';
+import { GlassButton } from '@/ui/kit';
 import { Mascot, mascotName } from '@/ui/mascot';
 import { haptic, Text } from '@/ui/primitives';
+import { toast } from '@/ui/toast-store';
 
-/** The shareable card is ink in both themes, so the saved image always looks the same. */
-const INK_CARD = '#111114';
 const LAST_SHOWN = 'word.lastShownAt';
 /** Opening the app again within this long doesn't bring the word back. */
 const AGAIN_AFTER_MS = 4 * 3_600_000;
@@ -60,19 +64,51 @@ export function WordOfTheDay() {
   return <WordSheet today={today} visible={open} onClose={() => setOpen(false)} />;
 }
 
+/**
+ * The backdrop for each kind of word: our own photos (no AI images), calm and atmospheric. The warm
+ * sunset carries the coral; the mist and the dusk are for the quieter words.
+ */
+const BACKDROP: Record<WordTheme, number> = {
+  WORTHY: require('../../assets/images/covers/lagos-sunset.jpg'),
+  LOVED: require('../../assets/images/covers/lagos-sunset.jpg'),
+  CONFIDENT: require('../../assets/images/covers/lagos-sunset.jpg'),
+  PATIENT: require('../../assets/images/covers/city-fog.jpg'),
+  AT_PEACE: require('../../assets/images/covers/city-fog.jpg'),
+  OPEN: require('../../assets/images/covers/abuja.jpg'),
+  HOPEFUL: require('../../assets/images/covers/abuja.jpg'),
+};
+export const wordBackdrop = (theme: WordTheme) => BACKDROP[theme] ?? BACKDROP.LOVED;
+/** The misty city is busy up close: softened, it reads as atmosphere and the words stay crisp. */
+const softness = (theme: WordTheme) => (theme === 'PATIENT' || theme === 'AT_PEACE' ? 10 : 0);
+
+/**
+ * The word for the day, full screen: a calm photo drifting slowly behind, the companion, the
+ * reference, and the word in large serif type. Glass buttons on top (close, and a … menu to share
+ * or copy); Share, Copy and Thank you along the bottom. Sharing makes a story-shaped image of the
+ * word with the photo, never the buttons.
+ */
 export function WordSheet({ today, visible, onClose }: { today: CompanionToday; visible: boolean; onClose: () => void }) {
-  const c = useColors();
   const card = useRef<ComponentRef<typeof View>>(null);
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
   const [sharing, setSharing] = useState(false);
+  const [thanked, setThanked] = useState(false);
   const name = mascotName(today.companion.name);
   const { word } = today;
+  const text = `“${word.text}”\n— ${wordRef(word)}\n\nMyAlárinà · love finds you through your people`;
+
+  // The photo drifts in slowly while the word is open, as if the camera breathes.
+  const drift = useSharedValue(1);
+  useEffect(() => {
+    if (!visible || reduce) return;
+    drift.set(1);
+    drift.set(withTiming(1.12, { duration: 24_000, easing: Easing.linear }));
+  }, [visible, reduce, drift]);
+  const driftStyle = useAnimatedStyle(() => ({ transform: [{ scale: drift.get() }] }));
 
   const share = useCallback(async () => {
     haptic.tap();
     setSharing(true);
-    const text = `“${word.text}”\n— ${wordRef(word)}\n\nMyAlárinà · love finds you through your people`;
     try {
       if (Platform.OS !== 'web' && card.current && (await Sharing.isAvailableAsync())) {
         const { captureRef } = await import('react-native-view-shot');
@@ -86,70 +122,118 @@ export function WordSheet({ today, visible, onClose }: { today: CompanionToday; 
     } finally {
       setSharing(false);
     }
-  }, [word]);
+  }, [word, text]);
+
+  const copy = useCallback(async () => {
+    if (!clipboard) return;
+    await clipboard.setStringAsync(text);
+    haptic.success();
+    toast.success('Copied');
+  }, [text]);
+
+  const thank = () => {
+    haptic.success();
+    setThanked(true);
+    setTimeout(() => {
+      onClose();
+      // Ready for next time, once the screen has faded.
+      setTimeout(() => setThanked(false), 400);
+    }, reduce ? 150 : 650);
+  };
+
+  const more = () =>
+    showActionSheet('Word for the day', undefined, [
+      { label: 'Share', icon: 'share', system: true, onPress: () => void share() },
+      ...(clipboard ? [{ label: 'Copy the words', icon: 'copy' as const, onPress: () => void copy() }] : []),
+    ]);
+
+  const enter = (i: number) => (reduce ? undefined : FadeInDown.delay(180 + i * 110).duration(520).easing(Easing.out(Easing.cubic)));
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Animated.View entering={reduce ? undefined : FadeIn.duration(200)} style={StyleSheet.absoluteFill}>
-          <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={onClose} accessibilityLabel="Close" />
-        </Animated.View>
-        <Animated.View entering={reduce ? undefined : SlideInDown.duration(300).easing(Easing.out(Easing.cubic))} style={{ alignSelf: 'center', width: '100%', maxWidth: 520, borderTopLeftRadius: 34, borderTopRightRadius: 34, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.background }}>
-          {/* The part that can be shared: the word only. */}
-          <View ref={card} collapsable={false} style={{ backgroundColor: INK_CARD, paddingHorizontal: space.xl, paddingTop: space.xl, paddingBottom: space.xxl, gap: space.lg }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-              <Mascot name={name} size={52} mood="happy" onInk still />
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+      <View style={{ flex: 1, backgroundColor: '#0B0B0D' }}>
+        {/* What gets shared: the photo, the companion and the word. */}
+        <View ref={card} collapsable={false} style={StyleSheet.absoluteFill}>
+          <Animated.View style={[StyleSheet.absoluteFill, driftStyle]}>
+            <Image source={wordBackdrop(word.theme)} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={softness(word.theme)} transition={300} />
+          </Animated.View>
+          {/* Keeps white text crisp over any part of the photo. */}
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,14,0.28)' }]} />
+          <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.35)', 'transparent']} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 120 }} />
+          <LinearGradient pointerEvents="none" colors={['transparent', 'rgba(0,0,0,0.72)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '48%' }} />
+
+          <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 32, paddingBottom: 80, gap: space.lg }}>
+            <Animated.View entering={enter(0)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+              <Mascot name={name} size={46} mood="happy" onInk calm />
               <View style={{ flex: 1 }}>
-                <Text variant="caption1" weight="700" style={{ color: 'rgba(255,255,255,0.6)', letterSpacing: 1.2, textTransform: 'uppercase' }}>
-                  Word for the day
+                <Text variant="footnote" weight="600" style={{ color: 'rgba(255,255,255,0.78)' }}>
+                  Word for the day · from {today.companion.name}
                 </Text>
-                <Text variant="subheadline" weight="700" style={{ color: '#FFFFFF' }}>
-                  from {today.companion.name}
+                <Text weight="800" style={{ fontFamily: rounded, fontSize: 19, color: '#FFFFFF', letterSpacing: -0.2 }}>
+                  {wordRef(word)}
                 </Text>
               </View>
-            </View>
-            <Text style={{ fontFamily: serif, fontSize: 25, lineHeight: 34, color: '#FFFFFF' }}>“{word.text}”</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Text weight="800" style={{ fontFamily: rounded, fontSize: 17, color: c.tint }}>
-                {wordRef(word)}
+            </Animated.View>
+            <Animated.View entering={enter(1)}>
+              <Text
+                style={{ fontFamily: serif, fontSize: 32, lineHeight: 44, color: '#FFFFFF', letterSpacing: -0.3, textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 12, textShadowOffset: { width: 0, height: 1 } }}
+                accessibilityRole="header"
+              >
+                {word.text}
               </Text>
-              <Text variant="caption1" weight="600" style={{ color: 'rgba(255,255,255,0.75)' }}>
-                {WORD_THEMES[word.theme]} · MyAlárinà
+            </Animated.View>
+            <Animated.View entering={enter(2)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+              <View style={{ width: 18, height: 2, borderRadius: 1, backgroundColor: '#FFFFFF' }} />
+              <Text variant="subheadline" weight="700" style={{ color: '#FFFFFF' }}>
+                {WORD_THEMES[word.theme]}
               </Text>
-            </View>
+            </Animated.View>
           </View>
+          <Text variant="caption1" weight="700" align="center" style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 118, color: 'rgba(255,255,255,0.6)', letterSpacing: 0.6 }}>
+            MyAlárinà
+          </Text>
+        </View>
 
-          <View style={{ padding: space.xl, paddingBottom: Math.max(insets.bottom, space.md) + space.md, gap: space.md }}>
-            <View style={{ flexDirection: 'row', gap: space.sm }}>
-              <Pressable
-                onPress={() => void share()}
-                disabled={sharing}
-                accessibilityRole="button"
-                style={({ pressed }) => ({ flex: 1, height: 46, borderRadius: 23, flexDirection: 'row', gap: space.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill, opacity: pressed ? 0.8 : 1 })}
-              >
-                {sharing ? <ActivityIndicator color={c.label} /> : <Icon name="share" size={16} color={c.label} />}
-                <Text variant="subheadline" weight="700">Share</Text>
-              </Pressable>
-              <Pressable
-                onPress={onClose}
-                accessibilityRole="button"
-                style={({ pressed }) => ({ flex: 1, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: c.label, opacity: pressed ? 0.8 : 1 })}
-              >
-                <Text variant="subheadline" weight="700" style={{ color: c.background }}>
-                  Thank you
-                </Text>
-              </Pressable>
-            </View>
-          </View>
+        {/* Controls, on top and never in the shared image. */}
+        <View style={{ position: 'absolute', top: insets.top + 8, left: space.lg, right: space.lg, flexDirection: 'row', justifyContent: 'space-between' }}>
+          <GlassButton icon="chevronDown" label="Close" onPhoto onPress={onClose} />
+          <GlassButton icon="more" label="More" onPhoto onPress={more} />
+        </View>
+        <Animated.View
+          entering={reduce ? undefined : FadeIn.delay(450).duration(400)}
+          style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + space.lg, flexDirection: 'row', justifyContent: 'space-evenly' }}
+        >
+          <WordAction icon="share" label="Share" busy={sharing} onPress={() => void share()} />
+          {clipboard ? <WordAction icon="copy" label="Copy" onPress={() => void copy()} /> : null}
+          <WordAction icon={thanked ? 'heart' : 'heartOutline'} label="Thank you" tint={thanked} onPress={thank} />
         </Animated.View>
       </View>
     </Modal>
   );
 }
 
-/** For the You tab: the companion, how you're doing, and today's word again. */
-export function CompanionCard() {
+/** A bare white icon with its word under it; the heart turns coral and pops when you say thanks. */
+function WordAction({ icon, label, onPress, busy, tint }: { icon: IconName; label: string; onPress: () => void; busy?: boolean; tint?: boolean }) {
   const c = useColors();
+  const pop = useSharedValue(1);
+  useEffect(() => {
+    if (tint) pop.set(withSequence(withTiming(1.28, { duration: 140 }), withTiming(1, { duration: 220 })));
+  }, [tint, pop]);
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.get() }] }));
+  return (
+    <Pressable onPress={onPress} disabled={busy} accessibilityRole="button" accessibilityLabel={label} hitSlop={10} style={({ pressed }) => ({ alignItems: 'center', gap: 8, minWidth: 80, opacity: pressed ? 0.6 : 1 })}>
+      <Animated.View style={[{ height: 32, justifyContent: 'center' }, popStyle]}>
+        {busy ? <ActivityIndicator color="#FFFFFF" /> : <Icon name={icon} size={28} color={tint ? c.tint : '#FFFFFF'} />}
+      </Animated.View>
+      <Text variant="footnote" weight="600" style={{ color: '#FFFFFF' }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** For the You tab: today's word on its photo, with the companion; opens full screen. */
+export function CompanionCard() {
   const [today, setToday] = useState<CompanionToday>();
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -166,24 +250,28 @@ export function CompanionCard() {
         }}
         accessibilityRole="button"
         accessibilityLabel={`Your word for today, from ${today.companion.name}: ${today.word.text}. Open to read and share.`}
-        style={({ pressed }) => ({ padding: space.lg, gap: space.md, borderRadius: 28, borderCurve: 'continuous', backgroundColor: c.surface, transform: [{ scale: pressed ? 0.98 : 1 }] })}
+        style={({ pressed }) => ({ borderRadius: 28, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: '#0B0B0D', transform: [{ scale: pressed ? 0.98 : 1 }] })}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <Mascot name={name} size={34} still />
-          <Text variant="footnote" weight="700" color="secondaryLabel" style={{ flex: 1 }}>
-            From {today.companion.name}
+        <Image source={wordBackdrop(today.word.theme)} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={softness(today.word.theme)} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,14,0.38)' }]} />
+        <View style={{ padding: space.lg, gap: space.md, minHeight: 190, justifyContent: 'space-between' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <Mascot name={name} size={34} onInk still />
+            <Text variant="footnote" weight="600" style={{ flex: 1, color: 'rgba(255,255,255,0.8)' }}>
+              Word for the day
+            </Text>
+            <Text variant="caption1" weight="800" style={{ color: '#FFFFFF', letterSpacing: 0.3 }}>
+              {wordRef(today.word)}
+            </Text>
+          </View>
+          <Text numberOfLines={4} style={{ fontFamily: serif, fontSize: 22, lineHeight: 30, color: '#FFFFFF' }}>
+            {today.word.text}
           </Text>
-          <Text variant="caption1" weight="800" style={{ color: c.tint, letterSpacing: 0.4 }}>
-            {wordRef(today.word)}
-          </Text>
-        </View>
-        <Text numberOfLines={4} style={{ fontFamily: serif, fontSize: 20, lineHeight: 27, color: c.label }}>
-          “{today.word.text}”
-        </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Text variant="footnote" weight="700" style={{ color: c.tint }}>Read and share</Text>
-            <Icon name="chevron" size={11} color={c.tint} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
+            <Text variant="footnote" weight="700" style={{ color: '#FFFFFF' }}>
+              Read and share
+            </Text>
+            <Icon name="chevron" size={11} color="#FFFFFF" />
           </View>
         </View>
       </Pressable>
