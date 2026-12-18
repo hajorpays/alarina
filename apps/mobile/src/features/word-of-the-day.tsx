@@ -14,7 +14,7 @@ import { shareMessage } from '@/lib/share';
 import { prefs } from '@/lib/storage';
 import { rounded, serif, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
-import { showActionSheet } from '@/ui/action-sheet';
+import { MenuLayer, showActionSheet } from '@/ui/action-sheet';
 import { Icon, type IconName } from '@/ui/icon';
 import { GlassButton } from '@/ui/kit';
 import { Mascot, mascotName } from '@/ui/mascot';
@@ -151,6 +151,7 @@ export function WordSheet({ today, visible, onClose }: { today: CompanionToday; 
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+      <MenuLayer>
       <View style={{ flex: 1, backgroundColor: '#0B0B0D' }}>
         {/* What gets shared: the photo, the companion and the word. */}
         <View ref={card} collapsable={false} style={StyleSheet.absoluteFill}>
@@ -208,6 +209,7 @@ export function WordSheet({ today, visible, onClose }: { today: CompanionToday; 
           <WordAction icon={thanked ? 'heart' : 'heartOutline'} label="Thank you" tint={thanked} onPress={thank} />
         </Animated.View>
       </View>
+      </MenuLayer>
     </Modal>
   );
 }

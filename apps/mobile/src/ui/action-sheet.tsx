@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { BackHandler, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, Keyframe, SlideInDown, SlideOutDown, useReducedMotion, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -192,10 +192,17 @@ export function ask(title: string, message: string | undefined, buttons: AskButt
   show({ title, message, buttons, confirm, menu: !confirm, anchor: confirm ? undefined : anchorNow() });
 }
 
+/**
+ * A full-screen layer (an iOS modal) hides the app's own menu host, and iOS won't stack one modal
+ * on another. A layer that opens menus wraps itself in <MenuLayer>; while it is open, menus and
+ * sheets are drawn inside it instead.
+ */
+const layers: symbol[] = [];
+
 const EXIT_MS = 220;
 const HANDOFF_MS = 150;
 
-export function ActionSheetHost() {
+export function ActionSheetHost({ inline = false }: { inline?: boolean } = {}) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
@@ -203,9 +210,21 @@ export function ActionSheetHost() {
   const [visible, setVisible] = useState(!!current);
   // Menu or sheet: kept while it animates away after a pick.
   const [asMenu, setAsMenu] = useState(!!current?.menu);
+  const [id] = useState(() => Symbol('menu-layer'));
+  useEffect(() => {
+    if (!inline) return;
+    layers.push(id);
+    return () => {
+      const i = layers.indexOf(id);
+      if (i >= 0) layers.splice(i, 1);
+    };
+  }, [inline, id]);
 
   useEffect(() => {
     const on = (s: Sheet | null) => {
+      // Only the topmost host draws: the newest open layer, or the app's own when none is open.
+      const mine = inline ? layers[layers.length - 1] === id : layers.length === 0;
+      if (s && !mine) return;
       if (s) {
         setAsMenu(!!s.menu);
         setSheet(s);
@@ -221,7 +240,7 @@ export function ActionSheetHost() {
     };
     listeners.add(on);
     return () => void listeners.delete(on);
-  }, [reduce]);
+  }, [reduce, inline, id]);
 
   useEffect(() => {
     if (!sheet || Platform.OS !== 'android') return;
@@ -243,16 +262,17 @@ export function ActionSheetHost() {
   const cancel = sheet?.buttons.find((b) => b.style === 'cancel');
   const filled = !!sheet?.confirm;
 
+  const Wrap = inline ? InlineLayer : Modal;
   if (asMenu) {
     return (
-      <Modal visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => show(null)}>
+      <Wrap visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => show(null)}>
         <Pressable accessibilityLabel="Close" onPress={() => show(null)} style={StyleSheet.absoluteFill} />
         {sheet ? <GlassMenu sheet={sheet} actions={actions} onPick={pick} /> : null}
-      </Modal>
+      </Wrap>
     );
   }
   return (
-    <Modal visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => show(null)}>
+    <Wrap visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => show(null)}>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
         {sheet ? (
           <Animated.View entering={reduce ? undefined : FadeIn.duration(180)} exiting={reduce ? undefined : FadeOut.duration(EXIT_MS)} style={StyleSheet.absoluteFill}>
@@ -352,7 +372,7 @@ export function ActionSheetHost() {
           </Animated.View>
         ) : null}
       </View>
-    </Modal>
+    </Wrap>
   );
 }
 
@@ -389,6 +409,25 @@ function Row({ b, first, onPress }: { b: AskButton; first: boolean; onPress: () 
         {b.selected ? <Icon name="check" size={16} color={c.tint} weight="bold" /> : null}
       </View>
     </Pressable>
+  );
+}
+
+/** Stands in for a Modal inside a layer that is already one: the same props, drawn in place. */
+function InlineLayer({ visible, children }: { visible: boolean; children: ReactNode } & Record<string, unknown>) {
+  if (!visible) return null;
+  return <View style={StyleSheet.absoluteFill}>{children}</View>;
+}
+
+/**
+ * Wrap a full-screen layer (an iOS modal) that opens menus: taps inside it are remembered so a
+ * menu grows from the right spot, and menus and sheets are drawn inside it.
+ */
+export function MenuLayer({ children }: { children: ReactNode }) {
+  return (
+    <View style={{ flex: 1 }} onTouchStart={(e) => noteTouch(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
+      {children}
+      <ActionSheetHost inline />
+    </View>
   );
 }
 
