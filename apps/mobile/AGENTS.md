@@ -45,4 +45,5 @@ Docs: https://docs.expo.dev/eas/index.md
 - **No coloured backgrounds behind icons.** Use the bare `Icon` from `src/ui/icon.tsx`: outline, one size and one colour per context. The full rule and its few exceptions (checkboxes, photo badges, buttons on photos) are in [`docs/brand.md` › Icons](../../docs/brand.md#icons-mobile-and-web).
 - **Encouraging copy only.** Never use empty or status lines like "Nobody's waiting", "No friends yet" or "Nothing here". Say what's good or what to do next. Privacy promises ("Nobody can search for you") are fine.
 - **Never a dead end.** If a flow needs something the person doesn't have yet (a friend, a circle, a photo), say so before the first step and give one tap to get it. Never halfway through.
+- **Tabs animate subtly, always.** Segmented controls, tab pills and tab bars glide in about 180 ms with an ease-out (no springs, no bounce, no overshoot, no scaling). Owner, 2026-12-18.
 - Flat coral, no gradients on UI chrome. Minimal copy. No grids or mosaics of photos of people (the exception: the chat gallery, which shows the member's own phone photos to pick from, owner 2026-12-18).

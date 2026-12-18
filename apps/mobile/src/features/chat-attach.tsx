@@ -212,6 +212,8 @@ function OptionButton({ o }: { o: AttachOption }) {
   );
 }
 
+/** How tab pills move everywhere: short and smooth, never springy. */
+const TAB_GLIDE = { duration: 180, easing: Easing.out(Easing.cubic) };
 /** Each side of the Photos | Albums switch, in points. */
 const SEG_W = 92;
 
@@ -230,7 +232,8 @@ function Segmented({ value, onChange }: { value: 'photos' | 'albums'; onChange: 
   const at = useSharedValue(value === 'photos' ? 0 : 1);
   useEffect(() => {
     const to = value === 'photos' ? 0 : 1;
-    at.set(reduce ? to : withSpring(to, { damping: 22, stiffness: 300 }));
+    // Tabs move subtly: a short glide, no bounce (owner, 2026-12-18).
+    at.set(reduce ? to : withTiming(to, TAB_GLIDE));
   }, [value, reduce, at]);
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: at.get() * SEG_W }] }));
   return (

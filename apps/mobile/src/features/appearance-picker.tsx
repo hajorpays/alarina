@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, withSpring } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated';
 import { setAppearance, useAppearance, type AppearanceChoice } from '@/lib/appearance';
 import { radius } from '@/theme/tokens';
 import { useColors, useIsDark } from '@/theme/use-theme';
@@ -24,7 +24,7 @@ export function AppearancePicker() {
   const seg = w ? (w - 8) / OPTIONS.length : 0;
   const pill = useAnimatedStyle(() => ({
     width: seg,
-    transform: [{ translateX: reduce ? index * seg : withSpring(index * seg, { damping: 18, stiffness: 220 }) }],
+    transform: [{ translateX: reduce ? index * seg : withTiming(index * seg, { duration: 180, easing: Easing.out(Easing.cubic) }) }],
   }));
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', padding: 4, borderRadius: radius.lg + 4, borderCurve: 'continuous', backgroundColor: c.fill }}>

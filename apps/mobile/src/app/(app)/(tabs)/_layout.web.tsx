@@ -2,7 +2,7 @@ import { TabList, TabSlot, Tabs, TabTrigger, type TabTriggerSlotProps } from 'ex
 import { usePathname } from 'expo-router';
 import { useEffect, useState, type ComponentRef, type Ref } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
@@ -33,7 +33,7 @@ export default function WebTabsLayout() {
   const slot = barWidth ? (barWidth - 12) / TABS.length : 0;
 
   useEffect(() => {
-    x.set(withSpring(active * slot, { damping: 20, stiffness: 240 }));
+    x.set(withTiming(active * slot, { duration: 180, easing: Easing.out(Easing.cubic) }));
   }, [active, slot, x]);
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
 
