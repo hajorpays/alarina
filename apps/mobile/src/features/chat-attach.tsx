@@ -212,34 +212,66 @@ function OptionButton({ o }: { o: AttachOption }) {
   );
 }
 
-/** Photos | Albums, as a glass capsule with the chosen side lit (as WhatsApp). */
+/** Each side of the Photos | Albums switch, in points. */
+const SEG_W = 92;
+
+/**
+ * Photos | Albums, as iOS's own switch: a solid grey track and a white pill with a soft shadow that
+ * slides under the chosen side, whose label is dark and bold; the other is grey.
+ */
 function Segmented({ value, onChange }: { value: 'photos' | 'albums'; onChange: (v: 'photos' | 'albums') => void }) {
   const c = useColors();
+  const dark = useIsDark();
+  const reduce = useReducedMotion();
   const options = [
     { key: 'photos' as const, label: 'Photos' },
     { key: 'albums' as const, label: 'Albums' },
   ];
+  const at = useSharedValue(value === 'photos' ? 0 : 1);
+  useEffect(() => {
+    const to = value === 'photos' ? 0 : 1;
+    at.set(reduce ? to : withSpring(to, { damping: 22, stiffness: 300 }));
+  }, [value, reduce, at]);
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: at.get() * SEG_W }] }));
   return (
-    <Glass style={{ flexDirection: 'row', padding: 3, borderRadius: 20 }}>
-      <View accessibilityRole="tablist" style={{ flexDirection: 'row' }}>
-        {options.map((o) => {
-          const on = o.key === value;
-          return (
-            <Pressable
-              key={o.key}
-              onPress={() => onChange(o.key)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              style={{ height: 34, paddingHorizontal: 18, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.surface : 'transparent' }}
-            >
-              <Text variant="subheadline" weight={on ? '700' : '600'} style={{ color: on ? c.label : c.secondaryLabel }}>
-                {o.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </Glass>
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 3, borderRadius: 20, backgroundColor: dark ? '#2C2C2E' : 'rgba(118,118,128,0.16)' }}>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          {
+            position: 'absolute',
+            top: 3,
+            left: 3,
+            width: SEG_W,
+            height: 34,
+            borderRadius: 17,
+            backgroundColor: dark ? '#636366' : '#FFFFFF',
+            shadowColor: '#000',
+            shadowOpacity: dark ? 0 : 0.14,
+            shadowRadius: 6,
+            shadowOffset: { width: 0, height: 2 },
+            elevation: 2,
+          },
+          thumb,
+        ]}
+      />
+      {options.map((o) => {
+        const on = o.key === value;
+        return (
+          <Pressable
+            key={o.key}
+            onPress={() => !on && onChange(o.key)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            style={{ width: SEG_W, height: 34, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Text variant="subheadline" weight={on ? '700' : '500'} style={{ color: on ? c.label : c.secondaryLabel }}>
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
