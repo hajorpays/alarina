@@ -4,7 +4,7 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   DISAPPEAR_LABELS,
@@ -43,8 +43,9 @@ import { toUploadJpeg } from '@/features/upload-jpeg';
 /* eslint-disable @typescript-eslint/no-require-imports */
 /** Voice notes load only when this app build has the audio module (lib/native.ts). */
 const Voice: typeof import('@/features/chat-voice') | null = hasAudio ? require('@/features/chat-voice') : null;
-type VoiceRecorder = { recording: boolean; durationMs: number; start: () => Promise<void>; stop: (send: boolean) => Promise<void>; error?: string; clearError: () => void };
-const noVoice = (): VoiceRecorder => ({ recording: false, durationMs: 0, start: async () => {}, stop: async () => {}, clearError: () => {} });
+type VoiceRecorder = import('@/features/chat-voice').VoiceRecorder;
+/** Without the audio module there's no mic (the send button shows instead), so this is never drawn. */
+const noVoice = (): VoiceRecorder => ({ recording: false, locked: false, durationMs: 0, start: async () => {}, stop: async () => {}, lock: () => {}, clearError: () => {} }) as unknown as VoiceRecorder;
 const useVoiceRecorder: (onFinished: (uri: string, durationMs: number) => void) => VoiceRecorder = Voice?.useVoiceRecorder ?? noVoice;
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -507,7 +508,7 @@ export default function Conversation() {
     if (!view) return [];
     const open = view.state === 'OPEN';
     const out: MenuAction[] = [];
-    if (open && view.canSend) out.push({ icon: 'reply', label: 'Reply', onPress: () => { setReplyTo(m); input.current?.focus(); } });
+    if (open && view.canSend) out.push({ icon: 'replyLine', label: 'Reply', onPress: () => { setReplyTo(m); input.current?.focus(); } });
     const clip = clipboard;
     if (m.kind === 'TEXT' && clip) out.push({ icon: 'copy', label: 'Copy', onPress: () => void clip.setStringAsync(m.text).then(() => haptic.success()) });
     if (open && m.canEdit && view.canSend)
@@ -521,10 +522,10 @@ export default function Conversation() {
           input.current?.focus();
         },
       });
-    if (SENDABLE.has(m.kind)) out.push({ icon: m.starred ? 'starOutline' : 'star', label: m.starred ? 'Unstar' : 'Star', onPress: () => star([m.id], !m.starred) });
+    if (SENDABLE.has(m.kind)) out.push({ icon: 'starOutline', label: m.starred ? 'Unstar' : 'Star', onPress: () => star([m.id], !m.starred) });
     out.push({ icon: 'selectCircle', label: 'Select', onPress: () => setSelected(new Set([m.id])) });
-    if (!m.mine && view.kind !== 'CHECK_IN' && open) out.push({ icon: 'flag', label: 'Report', destructive: true, onPress: () => startReport(m.id) });
-    out.push({ icon: 'trash', label: 'Delete', destructive: true, onPress: () => remove([m]) });
+    if (!m.mine && view.kind !== 'CHECK_IN' && open) out.push({ icon: 'flagLine', label: 'Report', destructive: true, onPress: () => startReport(m.id) });
+    out.push({ icon: 'trashLine', label: 'Delete', destructive: true, onPress: () => remove([m]) });
     return out;
   }
 
@@ -754,52 +755,47 @@ export default function Conversation() {
             onDelete={() => picks.length && remove(picks)}
           />
         ) : canType ? (
-          <Glass style={{ paddingHorizontal: space.sm, paddingTop: 6, paddingBottom: bottom, borderRadius: 0, borderWidth: 0, borderTopWidth: StyleSheet.hairlineWidth }}>
+          /*
+            The message bar, as WhatsApp: no bar behind it, separate glass pieces floating over the
+            chat. A round +, the text box with the sticker button inside it, a round camera and the
+            coral mic. Typing hides the camera and turns the mic into send; an open panel turns the
+            + (or the sticker button) into the keyboard. Hold the mic to record.
+          */
+          <View style={{ paddingHorizontal: space.sm, paddingTop: 6, paddingBottom: bottom }}>
             {view.photos?.required && view.photos.theirs && !view.photos.mine && !editing && !replyTo ? (
               <PhotosAsk name={first} onAllow={() => allowPhotos(true)} />
             ) : null}
-            {editing ? (
-              <EditBar
-                onClose={() => {
-                  setEditing(null);
-                  setText('');
-                }}
-              />
-            ) : replyTo ? (
-              <ReplyBar m={replyTo} name={first} onClose={() => setReplyTo(null)} />
+            {editing || replyTo ? (
+              <Glass style={{ borderRadius: 22, paddingHorizontal: space.sm, paddingTop: 2, marginBottom: 6, marginHorizontal: 2 }}>
+                {editing ? (
+                  <EditBar
+                    onClose={() => {
+                      setEditing(null);
+                      setText('');
+                    }}
+                  />
+                ) : replyTo ? (
+                  <ReplyBar m={replyTo} name={first} onClose={() => setReplyTo(null)} />
+                ) : null}
+              </Glass>
             ) : null}
-            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
-              {!voice.recording ? (
-                <Pressable
-                  onPress={() => togglePanel('attach')}
-                  accessibilityRole="button"
-                  accessibilityLabel="Send a photo, video or sticker"
-                  hitSlop={6}
-                  style={({ pressed }) => ({ width: 36, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.55 : 1 })}
-                >
-                  <PlusIcon open={panel === 'attach'} />
-                </Pressable>
-              ) : null}
-              {/* The text box, with the sticker button inside it on the right. */}
-              <View
-                style={{
-                  flex: 1,
-                  flexDirection: 'row',
-                  alignItems: 'flex-end',
-                  minHeight: 44,
-                  paddingLeft: 14,
-                  paddingRight: 4,
-                  borderRadius: 22,
-                  borderCurve: 'continuous',
-                  backgroundColor: c.glass,
-                  borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: c.glassBorder,
-                }}
-              >
-                {voice.recording && Voice ? (
-                  <Voice.RecordingBar durationMs={voice.durationMs} onCancel={() => void voice.stop(false)} onSend={() => void voice.stop(true)} />
-                ) : (
-                  <>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+              {voice.locked && Voice ? (
+                <Voice.RecordingBar durationMs={voice.durationMs} onCancel={() => void voice.stop(false)} onSend={() => void voice.stop(true)} />
+              ) : voice.recording && Voice ? (
+                <Glass style={{ flex: 1, minHeight: 44, borderRadius: 22, justifyContent: 'center' }}>
+                  <Voice.HoldBar rec={voice} />
+                </Glass>
+              ) : (
+                <>
+                  <GlassButton
+                    icon={panel === 'attach' ? 'keyboard' : 'plus'}
+                    label={panel === 'attach' ? 'Keyboard' : 'Send a photo, video or sticker'}
+                    size={44}
+                    onPress={() => togglePanel('attach')}
+                  />
+                  {/* The text box, with the sticker button inside it on the right. */}
+                  <Glass style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', minHeight: 44, paddingLeft: 16, paddingRight: 4, borderRadius: 22 }}>
                     <TextInput
                       ref={input}
                       value={text}
@@ -819,41 +815,15 @@ export default function Conversation() {
                       accessibilityRole="button"
                       accessibilityLabel={panel === 'stickers' ? 'Keyboard' : 'Stickers'}
                       hitSlop={6}
-                      style={({ pressed }) => ({ width: 36, height: 42, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}
+                      style={({ pressed }) => ({ width: 38, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}
                     >
-                      <Icon name={panel === 'stickers' ? 'keyboard' : 'smiley'} size={22} color={c.secondaryLabel} />
+                      <Icon name={panel === 'stickers' ? 'keyboard' : 'smiley'} size={23} color={c.label} />
                     </Pressable>
-                  </>
-                )}
-              </View>
-              {/* Camera straight away, then a round mic that turns into send once you type. */}
-              {!voice.recording && !hasText && !IS_WEB ? (
-                <Pressable
-                  onPress={camera}
-                  accessibilityRole="button"
-                  accessibilityLabel="Take a photo or video"
-                  hitSlop={6}
-                  style={({ pressed }) => ({ width: 36, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.55 : 1 })}
-                >
-                  <Icon name="cameraLine" size={23} color={c.label} />
-                </Pressable>
-              ) : null}
-              {voice.recording ? null : hasText || IS_WEB || !Voice ? (
-                <SendButton on={hasText} onPress={() => void send()} />
-              ) : (
-                <Pressable
-                  onPress={() => void voice.start()}
-                  accessibilityRole="button"
-                  accessibilityLabel="Record a voice note"
-                  hitSlop={6}
-                >
-                  {({ pressed }) => (
-                    <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint, transform: [{ scale: pressed ? 0.92 : 1 }] }}>
-                      <Icon name="mic" size={20} color="#FFFFFF" />
-                    </View>
-                  )}
-                </Pressable>
+                  </Glass>
+                  {!hasText && !IS_WEB ? <GlassButton icon="cameraLine" label="Take a photo or video" size={44} onPress={camera} /> : null}
+                </>
               )}
+              {voice.locked ? null : hasText || IS_WEB || !Voice ? <SendButton on={hasText} onPress={() => void send()} /> : <Voice.HoldMic rec={voice} />}
             </View>
             <ChatPanel
               mode={panel}
@@ -870,7 +840,7 @@ export default function Conversation() {
                 { key: 'stickers', icon: 'smiley', label: 'Stickers', onPress: () => setPanel('stickers') },
               ]}
             />
-          </Glass>
+          </View>
         ) : open && view.messagingConsented && view.needsVerification ? (
           <VerifyCard first={first} bottom={Math.max(insets.bottom, space.sm) + TAB_BAR} />
         ) : open && !view.messagingConsented ? (
@@ -880,72 +850,77 @@ export default function Conversation() {
         )}
       </KeyboardAvoidingView>
 
-      {/* Header: back, their photo with a live dot, name and status, menu. In select mode, the count. */}
-      <Glass style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top, borderRadius: 0 }}>
+      {/*
+        Header, as WhatsApp: no bar, separate glass pieces floating over the chat. A round back
+        button, their photo and name in a capsule (tap for their profile), and the menu on the right.
+        In select mode, the count.
+      */}
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top + 4, paddingHorizontal: space.md }}>
         {selected ? (
-          <View style={{ height: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, gap: space.md }}>
-            <RoundButton icon="close" label="Done Selecting" onPress={() => setSelected(null)} />
-            <Text variant="headline" weight="800" style={{ flex: 1 }}>
-              {picks.length ? `${picks.length} selected` : 'Select messages'}
-            </Text>
+          <View style={{ height: 52, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <GlassButton icon="close" label="Done Selecting" size={44} onPress={() => setSelected(null)} />
+            <Glass style={{ height: 44, borderRadius: 22, justifyContent: 'center', paddingHorizontal: space.lg }}>
+              <Text variant="headline" weight="700">
+                {picks.length ? `${picks.length} selected` : 'Select messages'}
+              </Text>
+            </Glass>
           </View>
         ) : (
-          <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingLeft: space.xs, paddingRight: space.lg, gap: space.sm }}>
-            <RoundButton icon="back" label="Back" onPress={() => router.back()} />
-            <Pressable
-              onPress={() => {
-                haptic.tap();
-                if (view.kind === 'FRIEND' && view.friendId) router.push({ pathname: '/friend/[id]', params: { id: view.friendId } });
-                else if (view.kind === 'CIRCLE' && view.memberId && personById(view.memberId)) router.push({ pathname: '/person/[id]', params: { id: view.memberId, from: 'circle' } });
-                else if (view.introductionId) router.push({ pathname: '/match/[id]', params: { id: view.introductionId, name: view.name ?? '' } });
-              }}
-              disabled={!open || group}
-              accessibilityRole="button"
-              accessibilityLabel={`See ${view.name ?? 'their'} profile`}
-              style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, opacity: pressed ? 0.7 : 1 })}
-            >
-              <View>
-                {group ? (
-                  <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill }}>
-                    <Icon name="people" size={19} color={c.secondaryLabel} weight="regular" />
+          <View pointerEvents="box-none" style={{ height: 52, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <GlassButton icon="back" label="Back" size={44} onPress={() => router.back()} />
+            <View pointerEvents="box-none" style={{ flex: 1, flexDirection: 'row' }}>
+              <Pressable
+                onPress={() => {
+                  haptic.tap();
+                  if (view.kind === 'FRIEND' && view.friendId) router.push({ pathname: '/friend/[id]', params: { id: view.friendId } });
+                  else if (view.kind === 'CIRCLE' && view.memberId && personById(view.memberId)) router.push({ pathname: '/person/[id]', params: { id: view.memberId, from: 'circle' } });
+                  else if (view.introductionId) router.push({ pathname: '/match/[id]', params: { id: view.introductionId, name: view.name ?? '' } });
+                }}
+                disabled={!open || group}
+                accessibilityRole="button"
+                accessibilityLabel={`See ${view.name ?? 'their'} profile`}
+                style={({ pressed }) => ({ maxWidth: '100%', transform: [{ scale: pressed ? 0.97 : 1 }] })}
+              >
+                <Glass style={{ height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 4, paddingRight: space.lg }}>
+                  <View>
+                    {group ? (
+                      <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill }}>
+                        <Icon name="people" size={18} color={c.secondaryLabel} weight="regular" />
+                      </View>
+                    ) : (
+                      <View style={{ padding: 1.5, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.85)' }}>
+                        <PersonPhoto path={photo} style={{ width: 33, height: 33, borderRadius: 16.5 }} />
+                      </View>
+                    )}
+                    {live && theyOnline ? <View style={{ position: 'absolute', right: -1, bottom: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: c.green, borderWidth: 2, borderColor: c.surface }} /> : null}
                   </View>
-                ) : (
-                  <PersonPhoto path={photo} style={{ width: 38, height: 38, borderRadius: 19 }} />
-                )}
-                {live && theyOnline ? <View style={{ position: 'absolute', right: -1, bottom: -1, width: 14, height: 14, borderRadius: 7, backgroundColor: c.green, borderWidth: 2.5, borderColor: c.surface }} /> : null}
-              </View>
-              <View style={{ flex: 1, gap: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text variant="headline" weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>
-                    {view.name ?? 'Conversation'}
-                  </Text>
-                  {view.mutedUntil ? <Icon name="bellSlash" size={12} color={c.tertiaryLabel} /> : null}
-                </View>
-                <Animated.View key={live && theyTyping ? 'typing' : live && theyOnline ? 'online' : 'private'} entering={FadeIn.duration(180)}>
-                  {live && theyTyping ? (
-                    <HeaderTyping />
-                  ) : live && theyOnline ? (
+                  <View style={{ flexShrink: 1 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.green }} />
-                      <Text variant="caption1" weight="700" style={{ color: c.green }}>
-                        Online
+                      <Text variant="headline" weight="700" numberOfLines={1} style={{ flexShrink: 1 }}>
+                        {view.name ?? 'Conversation'}
                       </Text>
+                      {view.mutedUntil ? <Icon name="bellSlash" size={12} color={c.tertiaryLabel} /> : null}
+                      {view.disappearSeconds ? <Icon name="timer" size={12} color={c.tertiaryLabel} /> : null}
                     </View>
-                  ) : (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <Icon name={group ? 'people' : view.disappearSeconds ? 'timer' : 'lock'} size={10} color={c.tertiaryLabel} />
-                      <Text variant="caption1" weight="600" color="tertiaryLabel" numberOfLines={1}>
-                        {group ? (ci?.waiting ? 'Check-in · waiting for a yes' : `Check-in · ${['You', ...(ci?.people ?? [])].join(', ')}`) : view.disappearSeconds ? 'Disappearing messages on' : 'Private chat'}
-                      </Text>
-                    </View>
-                  )}
-                </Animated.View>
-              </View>
-            </Pressable>
-            <GlassButton icon="more" label="Chat Options" size={36} onPress={openMenu} />
+                    {live && (theyTyping || theyOnline) ? (
+                      <Animated.View key={theyTyping ? 'typing' : 'online'} entering={FadeIn.duration(180)}>
+                        {theyTyping ? (
+                          <HeaderTyping />
+                        ) : (
+                          <Text variant="caption2" weight="600" color="secondaryLabel">
+                            online
+                          </Text>
+                        )}
+                      </Animated.View>
+                    ) : null}
+                  </View>
+                </Glass>
+              </Pressable>
+            </View>
+            <GlassButton icon="more" label="Chat Options" size={44} onPress={openMenu} />
           </View>
         )}
-      </Glass>
+      </View>
 
       {menu ? (
         <MessageMenu
@@ -1087,39 +1062,6 @@ function SelectionBar({ count, bottom, canStar, allStarred, onStar, onDelete }: 
   );
 }
 
-/** The + turns gently into a × while its panel is open. */
-function PlusIcon({ open }: { open: boolean }) {
-  const c = useColors();
-  const turn = useSharedValue(0);
-  useEffect(() => {
-    turn.set(withTiming(open ? 1 : 0, { duration: 220, easing: Easing.out(Easing.cubic) }));
-  }, [open, turn]);
-  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 45}deg` }] }));
-  return (
-    <Animated.View style={style}>
-      <Icon name="plus" size={26} color={c.label} weight="regular" />
-    </Animated.View>
-  );
-}
-
-function RoundButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
-  const c = useColors();
-  return (
-    <Pressable
-      onPress={() => {
-        haptic.tap();
-        onPress();
-      }}
-      hitSlop={8}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => ({ width: 36, height: 40, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.55 : 1 })}
-    >
-      <Icon name={icon} size={icon === 'back' ? 22 : 20} color={c.label} weight="semibold" />
-    </Pressable>
-  );
-}
-
 /** A flat send button that springs in once there's something to send. */
 function SendButton({ on, onPress }: { on: boolean; onPress: () => void }) {
   const c = useColors();
@@ -1131,7 +1073,7 @@ function SendButton({ on, onPress }: { on: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} disabled={!on} accessibilityRole="button" accessibilityLabel="Send" hitSlop={6}>
       <Animated.View style={[{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint }, style]}>
-        <Icon name="send" size={17} color="#FFFFFF" weight="bold" />
+        <Icon name="paperplane" size={18} color="#FFFFFF" />
       </Animated.View>
     </Pressable>
   );

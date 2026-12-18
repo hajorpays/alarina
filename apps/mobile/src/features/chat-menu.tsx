@@ -7,7 +7,8 @@ import { space } from '@/theme/tokens';
 import { useColors, useIsDark } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
 import { haptic, Text } from '@/ui/primitives';
-import { describe, kindIcon } from './chat-ui';
+import { Glass } from '@/ui/kit';
+import { describe, kindIcon, Tail } from './chat-ui';
 
 export interface MenuAction {
   icon: IconName;
@@ -17,8 +18,9 @@ export interface MenuAction {
 }
 
 /**
- * Press and hold a message: the message itself, a row of reactions above it and the actions under
- * it, over a blurred chat (as iMessage and WhatsApp).
+ * Press and hold a message, as WhatsApp: the chat blurs and dims, the message lifts out in its own
+ * bubble, a glass row of reactions sits above it and a glass menu below (icon, then the action;
+ * delete last, in red). The reactions are a fixed set, so there's no "+" for any emoji.
  */
 export function MessageMenu({
   m,
@@ -51,8 +53,9 @@ export function MessageMenu({
         {onReact ? (
           <Animated.View
             entering={reduce ? undefined : ZoomIn.duration(200)}
-            style={{ flexDirection: 'row', gap: 2, padding: 6, borderRadius: 28, backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}
+            style={{ borderRadius: 30, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}
           >
+            <Glass style={{ flexDirection: 'row', gap: 2, padding: 6, borderRadius: 30 }}>
             {MESSAGE_REACTIONS.map((e) => {
               const on = mineReaction === e;
               return (
@@ -65,23 +68,25 @@ export function MessageMenu({
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={on ? `Remove ${e}` : `React ${e}`}
-                  style={({ pressed }) => ({ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.tintedFill : 'transparent', transform: [{ scale: pressed ? 1.25 : 1 }] })}
+                  style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.tintedFill : 'transparent', transform: [{ scale: pressed ? 1.25 : 1 }] })}
                 >
-                  <Text style={{ fontSize: 26, lineHeight: 32 }}>{e}</Text>
+                  <Text style={{ fontSize: 28, lineHeight: 34 }}>{e}</Text>
                 </Pressable>
               );
             })}
+            </Glass>
           </Animated.View>
         ) : null}
 
         {/* The message being acted on. */}
         <Animated.View
-          entering={reduce ? undefined : FadeIn.duration(160)}
-          style={{ maxWidth: '82%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, borderCurve: 'continuous', backgroundColor: m.mine ? c.label : c.surface }}
+          entering={reduce ? undefined : ZoomIn.springify().damping(18).stiffness(260)}
+          style={{ maxWidth: '82%', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderBottomRightRadius: m.mine ? 6 : 18, borderBottomLeftRadius: m.mine ? 18 : 6, borderCurve: 'continuous', backgroundColor: m.mine ? c.bubbleMine : c.bubbleIn, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}
         >
+          <Tail mine={m.mine} color={m.mine ? c.bubbleMine : c.bubbleIn} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            {icon ? <Icon name={icon} size={14} color={m.mine ? c.background : c.secondaryLabel} /> : null}
-            <Text variant="body" numberOfLines={8} style={{ color: m.mine ? c.background : c.label, flexShrink: 1 }}>
+            {icon ? <Icon name={icon} size={14} color={m.mine ? 'rgba(255,255,255,0.85)' : c.secondaryLabel} /> : null}
+            <Text variant="body" numberOfLines={8} style={{ color: m.mine ? '#FFFFFF' : c.label, flexShrink: 1 }}>
               {describe(m)}
             </Text>
           </View>
@@ -89,8 +94,9 @@ export function MessageMenu({
 
         <Animated.View
           entering={reduce ? undefined : FadeInDown.duration(220)}
-          style={{ width: 250, borderRadius: 16, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}
+          style={{ width: 250, borderRadius: 24, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}
         >
+          <Glass style={{ borderRadius: 24, overflow: 'hidden', paddingVertical: 6 }}>
           {actions.map((a, i) => (
             <Pressable
               key={a.label}
@@ -104,20 +110,23 @@ export function MessageMenu({
               style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',
-                justifyContent: 'space-between',
+                gap: 14,
                 height: 46,
-                paddingHorizontal: space.lg,
+                marginHorizontal: 6,
+                paddingHorizontal: space.md,
+                borderRadius: 16,
                 backgroundColor: pressed ? c.fill : 'transparent',
-                borderTopWidth: i ? StyleSheet.hairlineWidth : 0,
-                borderTopColor: c.separator,
+                // Delete and Report sit apart at the bottom, as WhatsApp.
+                marginTop: a.destructive && i > 0 && !actions[i - 1]?.destructive ? 6 : 0,
               })}
             >
-              <Text variant="body" style={{ color: a.destructive ? c.tint : c.label }}>
+              <Icon name={a.icon} size={20} color={a.destructive ? c.red : c.label} />
+              <Text variant="body" style={{ color: a.destructive ? c.red : c.label }}>
                 {a.label}
               </Text>
-              <Icon name={a.icon} size={17} color={a.destructive ? c.tint : c.label} />
             </Pressable>
           ))}
+          </Glass>
         </Animated.View>
       </View>
     </Modal>

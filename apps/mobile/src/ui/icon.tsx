@@ -159,6 +159,8 @@ const ICONS = {
   scribble: ['scribble', 'draw'],
   textFormat: ['textformat', 'title'],
   replay: ['arrow.counterclockwise', 'replay'],
+  paperplane: ['paperplane.fill', 'send'],
+  chevronUp: ['chevron.up', 'expand_less'],
 } as const satisfies Record<string, readonly [SFSymbol, AndroidSymbol]>;
 
 export type IconName = keyof typeof ICONS;

@@ -10,7 +10,7 @@ import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
 import { Glass } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
-import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Path, Pattern, Rect } from 'react-native-svg';
 
 /** ✓ sent, ✓✓ read, or a clock while sending. */
 export function Ticks({ read, pending, size = 13, color }: { read?: boolean; pending?: boolean; size?: number; color?: string }) {
@@ -77,10 +77,25 @@ export function SystemLine({ m, name }: { m: ChatMessage; name: string | null })
 
 /** Up to 70pt of drag to the right; past REPLY_AT it's a reply. */
 const REPLY_AT = 56;
-/** Bubble corner radius, and the little tail on the first bubble of a run. */
-const R = 10;
-const TAIL_W = 8;
-const TAIL_H = 12;
+/** Bubble corner radius, and the little curled tail on the last bubble of a run (as WhatsApp). */
+const R = 18;
+const TAIL_W = 9;
+const TAIL_H = 15;
+
+/** The curl at a bubble's bottom corner, drawn in the bubble's own colour. */
+export function Tail({ mine, color }: { mine: boolean; color: string }) {
+  return (
+    <Svg
+      width={TAIL_W}
+      height={TAIL_H}
+      viewBox={`0 0 ${TAIL_W} ${TAIL_H}`}
+      pointerEvents="none"
+      style={[{ position: 'absolute', bottom: 0 }, mine ? { right: -TAIL_W + 3 } : { left: -TAIL_W + 3 }]}
+    >
+      <Path d={mine ? 'M0 0 C0 7 3 12 9 15 L0 15 Z' : 'M9 0 C9 7 6 12 0 15 L9 15 Z'} fill={color} />
+    </Svg>
+  );
+}
 
 /** The time, ticks and small marks that sit inside a bubble, bottom right. */
 function Meta({ m, time, onPhoto = false }: { m: ChatMessage; time: string; onPhoto?: boolean }) {
@@ -105,8 +120,8 @@ function Meta({ m, time, onPhoto = false }: { m: ChatMessage; time: string; onPh
 }
 
 /**
- * A message, in the familiar chat shape: yours on the right in soft coral, theirs on the left in
- * white, on a warm wallpaper. The first bubble of a run has a tail; the time and ticks sit inside
+ * A message, in the familiar chat shape: yours on the right in coral, theirs on the left in white,
+ * on a doodled wallpaper. The last bubble of a run has a curled tail at its bottom corner; the time and ticks sit inside
  * every bubble, bottom right (on a photo, over it). Swipe right to reply, press and hold for more;
  * in select mode a tap picks it.
  */
@@ -148,7 +163,7 @@ export function Bubble({
   // A photo or video fills its bubble, with the time laid over it.
   const visual = !!media && !m.deleted && !m.pending && !m.media?.viewOnce && (m.kind === 'PHOTO' || m.kind === 'VIDEO');
   const bg = mine ? c.bubbleMine : c.bubbleIn;
-  const tail = first && !sticker;
+  const tail = last && !sticker;
 
   const dx = useSharedValue(0);
   const armed = useSharedValue(false);
@@ -185,7 +200,7 @@ export function Bubble({
       disabled={!onQuote || selecting}
       accessibilityRole="button"
       accessibilityLabel={`Reply to ${m.replyTo.mine ? 'you' : (m.replyTo.senderName ?? 'them')}: ${describe({ ...m.replyTo, text: m.replyTo.text })}`}
-      style={{ marginBottom: 4, paddingVertical: 6, paddingLeft: 9, paddingRight: 10, borderRadius: 7, borderLeftWidth: 4, borderLeftColor: mine ? '#FFFFFF' : c.tint, backgroundColor: mine ? 'rgba(255,255,255,0.2)' : c.fill, overflow: 'hidden' }}
+      style={{ marginBottom: 4, paddingVertical: 7, paddingLeft: 10, paddingRight: 12, borderRadius: 12, borderCurve: 'continuous', borderLeftWidth: 4, borderLeftColor: mine ? '#FFFFFF' : c.tint, backgroundColor: mine ? 'rgba(255,255,255,0.2)' : c.fill, overflow: 'hidden' }}
     >
       <Text variant="footnote" weight="700" style={{ color: mine ? '#FFFFFF' : c.tint }} numberOfLines={1}>
         {m.replyTo.mine ? 'You' : (m.replyTo.senderName ?? 'Them')}
@@ -280,15 +295,7 @@ export function Bubble({
           </Animated.View>
           <Animated.View style={[{ flex: 1, alignItems: mine ? 'flex-end' : 'flex-start' }, slide]}>
             <View style={{ maxWidth: '80%', opacity: m.deleted ? 0.7 : 1 }}>
-              {tail ? (
-                <View
-                  pointerEvents="none"
-                  style={[
-                    { position: 'absolute', top: 0, width: 0, height: 0, borderTopWidth: TAIL_H, borderTopColor: bg },
-                    mine ? { right: -TAIL_W + 1, borderRightWidth: TAIL_W, borderRightColor: 'transparent' } : { left: -TAIL_W + 1, borderLeftWidth: TAIL_W, borderLeftColor: 'transparent' },
-                  ]}
-                />
-              ) : null}
+              {tail ? <Tail mine={mine} color={bg} /> : null}
               <View
                 style={[
                   {
@@ -296,16 +303,16 @@ export function Bubble({
                     overflow: 'hidden',
                     backgroundColor: bg,
                     padding: visual ? 3 : undefined,
-                    paddingHorizontal: visual ? 3 : 9,
-                    paddingTop: visual ? 3 : 6,
-                    paddingBottom: visual ? 3 : 5,
+                    paddingHorizontal: visual ? 3 : 12,
+                    paddingTop: visual ? 3 : 7,
+                    paddingBottom: visual ? 3 : 6,
                     shadowColor: '#000',
                     shadowOpacity: 0.06,
                     shadowRadius: 1,
                     shadowOffset: { width: 0, height: 1 },
                     elevation: 1,
                   },
-                  tail ? (mine ? { borderTopRightRadius: 0 } : { borderTopLeftRadius: 0 }) : null,
+                  tail ? (mine ? { borderBottomRightRadius: 6 } : { borderBottomLeftRadius: 6 }) : null,
                   sticker ? { backgroundColor: 'transparent', padding: 0, paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0, shadowOpacity: 0, elevation: 0 } : null,
                 ]}
               >
@@ -357,8 +364,8 @@ export function TypingBubble() {
   }, [reduce, a, b, d]);
   return (
     <Animated.View entering={reduce ? undefined : FadeInDown.duration(200)} style={{ paddingHorizontal: space.md + 4, marginTop: space.sm, alignItems: 'flex-start' }}>
-      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: space.md + 4 - TAIL_W + 1, width: 0, height: 0, borderTopWidth: TAIL_H, borderTopColor: c.bubbleIn, borderLeftWidth: TAIL_W, borderLeftColor: 'transparent' }} />
-      <View accessibilityLabel="Typing" style={{ flexDirection: 'row', gap: 4, paddingHorizontal: 12, height: 34, alignItems: 'center', borderRadius: R, borderTopLeftRadius: 0, backgroundColor: c.bubbleIn }}>
+      <View accessibilityLabel="Typing" style={{ flexDirection: 'row', gap: 4, paddingHorizontal: 14, height: 36, alignItems: 'center', borderRadius: R, borderBottomLeftRadius: 6, backgroundColor: c.bubbleIn }}>
+        <Tail mine={false} color={c.bubbleIn} />
         <Dot v={a} />
         <Dot v={b} />
         <Dot v={d} />
@@ -420,19 +427,53 @@ export function DayPill({ label }: { label: string }) {
   );
 }
 
-/** The chat wallpaper: the app's own background with a faint coral pattern of rings and dots. */
+/**
+ * The chat wallpaper: the app's own background with faint line doodles (hearts, chat bubbles,
+ * stars, a sun, a moon, a coffee cup, a ring), in the spirit of WhatsApp's, drawn in the text
+ * colour at a whisper so the messages stay in front.
+ */
 export function ChatBackdrop() {
   const c = useColors();
-  const ink = c.tint;
+  const ink = c.label;
+  const line = { stroke: ink, strokeWidth: 1.5, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: c.chatWall }]} pointerEvents="none">
-      <Svg width="100%" height="100%" style={{ opacity: 0.08 }}>
+      <Svg width="100%" height="100%" style={{ opacity: 0.07 }}>
         <Defs>
-          <Pattern id="wall" width={44} height={44} patternUnits="userSpaceOnUse">
-            <Circle cx={10} cy={10} r={4} stroke={ink} strokeWidth={1.4} fill="none" />
-            <Circle cx={32} cy={30} r={1.6} fill={ink} />
-            <Circle cx={34} cy={8} r={1} fill={ink} />
-            <Circle cx={12} cy={34} r={1} fill={ink} />
+          <Pattern id="wall" width={150} height={150} patternUnits="userSpaceOnUse">
+            {/* Heart */}
+            <Path d="M22 30 C22 24 14 22 12 28 C10 22 2 24 2 30 C2 36 12 42 12 42 C12 42 22 36 22 30 Z" {...line} />
+            {/* Chat bubble */}
+            <G transform="translate(58 10)">
+              <Path d="M2 4 Q2 0 6 0 H26 Q30 0 30 4 V16 Q30 20 26 20 H12 L6 26 V20 H6 Q2 20 2 16 Z" {...line} />
+              <Path d="M9 8 H23 M9 13 H18" {...line} />
+            </G>
+            {/* Star */}
+            <Path d="M118 8 L121 16 L130 16 L123 21 L126 30 L118 25 L110 30 L113 21 L106 16 L115 16 Z" {...line} />
+            {/* Sun */}
+            <G transform="translate(20 80)">
+              <Circle cx={10} cy={10} r={5} {...line} />
+              <Path d="M10 0 V2 M10 18 V20 M0 10 H2 M18 10 H20 M3 3 L4.5 4.5 M15.5 15.5 L17 17 M3 17 L4.5 15.5 M15.5 4.5 L17 3" {...line} />
+            </G>
+            {/* Ring */}
+            <G transform="translate(70 66)">
+              <Circle cx={10} cy={14} r={8} {...line} />
+              <Path d="M6 5 L10 1 L14 5 L10 8 Z" {...line} />
+            </G>
+            {/* Moon */}
+            <Path d="M128 70 A10 10 0 1 0 136 86 A8 8 0 1 1 128 70 Z" {...line} />
+            {/* Coffee */}
+            <G transform="translate(40 116)">
+              <Path d="M0 4 H16 V12 Q16 18 8 18 Q0 18 0 12 Z M16 7 Q21 7 21 10 Q21 13 16 13" {...line} />
+              <Path d="M5 0 Q4 -2 5 -4 M11 0 Q10 -2 11 -4" {...line} />
+            </G>
+            {/* Sparkle */}
+            <Path d="M104 118 Q106 126 112 128 Q106 130 104 138 Q102 130 96 128 Q102 126 104 118 Z" {...line} />
+            {/* Dots */}
+            <Circle cx={50} cy={52} r={1.6} fill={ink} />
+            <Circle cx={100} cy={48} r={1.6} fill={ink} />
+            <Circle cx={8} cy={128} r={1.6} fill={ink} />
+            <Circle cx={140} cy={136} r={1.6} fill={ink} />
           </Pattern>
         </Defs>
         <Rect width="100%" height="100%" fill="url(#wall)" />
