@@ -4,7 +4,7 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   DISAPPEAR_LABELS,
@@ -890,7 +890,7 @@ export default function Conversation() {
             </Text>
           </View>
         ) : (
-          <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.xs, gap: space.sm }}>
+          <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingLeft: space.xs, paddingRight: space.lg, gap: space.sm }}>
             <RoundButton icon="back" label="Back" onPress={() => router.back()} />
             <Pressable
               onPress={() => {
@@ -1225,74 +1225,93 @@ function VerifyCard({ first, bottom }: { first: string; bottom: number }) {
 }
 
 /**
- * The one-time messaging consent (ADR 0010, 0052), docked where the composer goes so it never sits
- * under the tab bar. Flat: four short facts and one button.
+ * The one-time messaging consent (ADRs 0010, 0052, 0067), docked where the composer goes so it
+ * never sits under the tab bar: a glass sheet, four tiles that say how chats work, one button.
  */
 function ConsentCard({ busy, onAgree, bottom }: { busy: boolean; onAgree: () => void; bottom: number }) {
   const c = useColors();
+  const reduce = useReducedMotion();
+  // How chats work now (ADR 0067), in four tiles. Plain facts, no fine print.
   const facts: { icon: IconName; title: string; body: string }[] = [
-    { icon: 'lock', title: 'Just the people in it', body: 'Nobody else can read it.' },
-    { icon: 'photoLine', title: 'Your photos stay', body: 'Or send one as view once: it opens a single time.' },
-    { icon: 'shield', title: 'Encrypted when stored', body: 'Not end-to-end. Our safety team sees a chat only if someone reports it.' },
-    { icon: 'clock', title: 'Gone after 90 days', body: 'Once the chat ends or you leave.' },
+    { icon: 'lock', title: 'Private', body: 'Only the people in this chat can read it.' },
+    { icon: 'chatsOutline', title: 'Messages stay', body: 'Like WhatsApp. Disappearing messages are up to you.' },
+    { icon: 'photoLine', title: 'Photos stay', body: 'Or send one as view once.' },
+    { icon: 'shield', title: 'Looked after', body: 'Encrypted when stored. Reviewed only if reported.' },
   ];
+  const enter = (i: number) => (reduce ? undefined : FadeInDown.delay(90 + i * 60).duration(340).easing(Easing.out(Easing.cubic)));
   return (
-    <Animated.View
-      entering={FadeInDown.duration(320)}
-      style={{
-        marginHorizontal: space.sm,
-        paddingHorizontal: space.lg,
-        paddingTop: space.lg,
-        paddingBottom: bottom,
-        borderTopLeftRadius: 30,
-        borderTopRightRadius: 30,
-        borderCurve: 'continuous',
-        backgroundColor: c.surface,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderBottomWidth: 0,
-        borderColor: c.separator,
-        gap: space.lg,
-      }}
-    >
-      <View style={{ gap: 4 }}>
-        <Text variant="title3" weight="800">
-          Before your first message
-        </Text>
-        <Text variant="subheadline" color="secondaryLabel">
-          How chats work. You agree once.
-        </Text>
-      </View>
-      <View style={{ gap: space.md }}>
-        {facts.map((f) => (
-          <View key={f.title} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-            <Icon name={f.icon} size={20} color={c.label} />
-            <View style={{ flex: 1 }}>
-              <Text variant="subheadline" weight="700">
+    <Animated.View entering={reduce ? undefined : FadeInDown.duration(320)} style={{ marginHorizontal: space.sm }}>
+      <Glass
+        style={{
+          paddingHorizontal: space.lg,
+          paddingTop: space.md,
+          paddingBottom: bottom,
+          borderTopLeftRadius: 30,
+          borderTopRightRadius: 30,
+          borderBottomLeftRadius: 0,
+          borderBottomRightRadius: 0,
+          gap: space.lg,
+        }}
+      >
+        <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: c.separator }} />
+        <View style={{ alignItems: 'center', gap: 4 }}>
+          <Icon name="chatsOutline" size={28} color={c.tint} />
+          <Text variant="title2" weight="800" align="center" style={{ letterSpacing: -0.3 }}>
+            Before you say hi
+          </Text>
+          <Text variant="subheadline" color="secondaryLabel" align="center">
+            How chats work here. You agree once.
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+          {facts.map((f, i) => (
+            <Animated.View
+              key={f.title}
+              entering={enter(i)}
+              accessible
+              accessibilityLabel={`${f.title}. ${f.body}`}
+              style={{ flexBasis: '47%', flexGrow: 1, padding: space.md, gap: 6, borderRadius: 20, borderCurve: 'continuous', backgroundColor: c.fill }}
+            >
+              <Icon name={f.icon} size={20} color={c.tint} />
+              <Text variant="subheadline" weight="800">
                 {f.title}
               </Text>
               <Text variant="footnote" color="secondaryLabel">
                 {f.body}
               </Text>
-            </View>
-          </View>
-        ))}
-      </View>
-      <View style={{ gap: space.sm }}>
-        <Pressable
-          onPress={onAgree}
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityLabel="Agree and start chatting"
-          style={({ pressed }) => ({ height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', backgroundColor: c.label, opacity: busy ? 0.6 : pressed ? 0.85 : 1 })}
-        >
-          <Text variant="headline" weight="700" style={{ color: c.background }}>
-            {busy ? 'One moment…' : 'Agree and start chatting'}
+            </Animated.View>
+          ))}
+        </View>
+        <Animated.View entering={enter(4)} style={{ gap: space.sm }}>
+          <Pressable
+            onPress={() => {
+              haptic.impact();
+              onAgree();
+            }}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Agree and start chatting"
+            style={({ pressed }) => ({
+              height: 54,
+              borderRadius: 27,
+              flexDirection: 'row',
+              gap: space.sm,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: c.tint,
+              opacity: busy ? 0.6 : 1,
+              transform: [{ scale: pressed ? 0.97 : 1 }],
+            })}
+          >
+            <Text variant="headline" weight="800" style={{ color: '#FFFFFF' }}>
+              {busy ? 'One moment…' : 'Agree and start chatting'}
+            </Text>
+          </Pressable>
+          <Text variant="caption1" color="tertiaryLabel" align="center">
+            Chats are deleted 90 days after they end. Change this anytime in Privacy.
           </Text>
-        </Pressable>
-        <Text variant="caption1" color="tertiaryLabel" align="center">
-          You can withdraw this any time in Privacy.
-        </Text>
-      </View>
+        </Animated.View>
+      </Glass>
     </Animated.View>
   );
 }

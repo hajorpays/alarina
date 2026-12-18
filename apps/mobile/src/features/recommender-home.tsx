@@ -61,6 +61,10 @@ export function RecommenderHome() {
     if (first) setActiveCircle(first.id);
     router.navigate({ pathname: '/circles', params: { tab: 'mine', at: String(++opened) } });
   };
+  // The summary card opens Circles › Mine (Add friends already has its own quick action).
+  const mine = () => {
+    router.navigate({ pathname: '/circles', params: { tab: 'mine', at: String(++opened) } });
+  };
   const enter = (i: number) => (reduce ? undefined : FadeInDown.delay(60 * i).duration(380));
 
   return (
@@ -78,7 +82,7 @@ export function RecommenderHome() {
       {/* How it's going: faces and a sentence, not a row of numbers */}
       <Animated.View entering={enter(1)} style={{ paddingHorizontal: space.lg }}>
         <TourTarget id="discover.pulse">
-        <Pulse friends={friends} singles={singles} circles={owned.length} waiting={waiting} loaded={!!data} onFriends={() => go('/friends/add')} onWaiting={waitingFor} />
+        <Pulse friends={friends} singles={singles} circles={owned.length} waiting={waiting} loaded={!!data} onOpen={mine} onWaiting={waitingFor} />
         </TourTarget>
       </Animated.View>
 
@@ -148,7 +152,7 @@ function Pulse({
   circles,
   waiting,
   loaded,
-  onFriends,
+  onOpen,
   onWaiting,
 }: {
   friends: FriendView[];
@@ -156,7 +160,8 @@ function Pulse({
   circles: number;
   waiting: number;
   loaded: boolean;
-  onFriends: () => void;
+  /** Opens Circles › Mine. */
+  onOpen: () => void;
   onWaiting: () => void;
 }) {
   const c = useColors();
@@ -172,10 +177,10 @@ function Pulse({
       <Pressable
         onPress={() => {
           haptic.tap();
-          onFriends();
+          onOpen();
         }}
         accessibilityRole="button"
-        accessibilityLabel={`${line}. ${friends.length} ${friends.length === 1 ? 'friend' : 'friends'}. Add friends`}
+        accessibilityLabel={`${line}. ${friends.length} ${friends.length === 1 ? 'friend' : 'friends'}. Open your circles`}
         style={({ pressed }) => ({ padding: space.lg, gap: space.md, backgroundColor: pressed ? c.surfacePressed : 'transparent' })}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
