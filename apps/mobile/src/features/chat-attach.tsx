@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { FlatList, Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -75,6 +75,9 @@ type Library = NonNullable<typeof mediaLibrary>;
 function useLibrary(active: boolean, source: Library | null) {
   const [items, setItems] = useState<RecentItem[]>([]);
   const [granted, setGranted] = useState(false);
+  /** The phone has been asked; until then nothing is said about access. */
+  const [checked, setChecked] = useState(false);
+  const [canAsk, setCanAsk] = useState(true);
   const [limited, setLimited] = useState(false);
   const [albums, setAlbums] = useState<AlbumRow[] | null>(null);
   const cursor = useRef<{ after?: string; more: boolean; busy: boolean; album?: string }>({ more: true, busy: false });
@@ -89,7 +92,9 @@ function useLibrary(active: boolean, source: Library | null) {
       let perm = await lib.getPermissionsAsync(false, ['photo', 'video']);
       if (!perm.granted && perm.canAskAgain) perm = await lib.requestPermissionsAsync(false, ['photo', 'video']);
       setGranted(perm.granted);
+      setCanAsk(perm.canAskAgain);
       setLimited(perm.accessPrivileges === 'limited');
+      setChecked(true);
       if (!perm.granted) return;
       const page = await lib.getAssetsAsync({
         first: PAGE,
@@ -136,7 +141,7 @@ function useLibrary(active: boolean, source: Library | null) {
     if (active) queueMicrotask(() => void load(true));
   }, [active, load]);
 
-  return { items, granted, limited, albums, load, loadAlbums };
+  return { items, granted, checked, canAsk, limited, albums, load, loadAlbums };
 }
 
 function Tile({ r, size, index, onPress }: { r: RecentItem; size: number; index: number; onPress: () => void }) {
@@ -247,6 +252,39 @@ function HdButton({ on, onToggle }: { on: boolean; onToggle: () => void }) {
         </View>
       </View>
     </Pressable>
+  );
+}
+
+/**
+ * Where the photos go when there are none to show yet: what's needed, and one tap to get it. An
+ * app build without the photo library (it came after earlier builds) says to update.
+ */
+function PhotosHint({ state, onPress }: { state: 'update' | 'ask' | 'settings' | 'choose'; onPress: () => void }) {
+  const c = useColors();
+  const copy = {
+    update: { line: 'Update MyAlárinà to see your photos here.', action: null },
+    ask: { line: 'See your latest photos here.', action: 'Allow photos' },
+    settings: { line: 'Allow photos in Settings to see them here.', action: 'Open Settings' },
+    choose: { line: 'Choose which photos show here.', action: 'Choose photos' },
+  }[state];
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.md, paddingHorizontal: space.xl, paddingBottom: space.lg }}>
+      <Icon name="photoLine" size={30} color={c.secondaryLabel} />
+      <Text variant="subheadline" color="secondaryLabel" align="center">
+        {copy.line}
+      </Text>
+      {copy.action ? (
+        <Pressable
+          onPress={onPress}
+          accessibilityRole="button"
+          style={({ pressed }) => ({ height: 40, paddingHorizontal: space.lg, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint, transform: [{ scale: pressed ? 0.96 : 1 }] })}
+        >
+          <Text variant="subheadline" weight="700" style={{ color: '#FFFFFF' }}>
+            {copy.action}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -645,6 +683,17 @@ export function ChatPanel({
                 ) : undefined
               }
               renderItem={({ item, index }) => <Tile r={item} size={tile} index={index} onPress={() => onRecent(item, hd)} />}
+            />
+          ) : onRecent && !expanded && (!library || (lib.checked && (!lib.granted || lib.limited))) ? (
+            <PhotosHint
+              state={!library ? 'update' : !lib.granted ? (lib.canAsk ? 'ask' : 'settings') : 'choose'}
+              onPress={() => {
+                haptic.tap();
+                if (!library) return;
+                if (!lib.granted && lib.canAsk) void lib.load(true);
+                else if (!lib.granted) void Linking.openSettings();
+                else void library.presentPermissionsPickerAsync(['photo', 'video']).then(() => lib.load(true));
+              }}
             />
           ) : null}
         </View>
