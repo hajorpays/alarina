@@ -236,14 +236,21 @@ export function HoldMic({ rec }: { rec: VoiceRecorder }) {
   const { dx, dy } = rec;
   const holding = useSharedValue(0);
   const done = useSharedValue(false);
+  // Plain functions on the app's side: the gesture runs on the UI thread and can only hand these
+  // over by reference (a function made inside the gesture can't run here).
+  const begin = () => void rec.start();
+  const send = () => void rec.stop(true);
+  const cancel = () => void rec.stop(false);
+  const lock = () => rec.lock();
   const pan = usePanGesture({
-    minDistance: 0,
+    minDistance: 2,
     shouldCancelWhenOutside: false,
-    onActivate: () => {
+    // The finger touching the mic starts the recording; no movement needed.
+    onBegin: () => {
       'worklet';
       done.set(false);
       holding.set(withSpring(1, { damping: 16, stiffness: 240 }));
-      scheduleOnRN(() => void rec.start());
+      scheduleOnRN(begin);
     },
     onUpdate: (e) => {
       'worklet';
@@ -260,10 +267,10 @@ export function HoldMic({ rec }: { rec: VoiceRecorder }) {
       }
       if (-left >= CANCEL_AT) {
         done.set(true);
-        scheduleOnRN(() => void rec.stop(false));
+        scheduleOnRN(cancel);
       } else if (-up >= LOCK_AT) {
         done.set(true);
-        scheduleOnRN(rec.lock);
+        scheduleOnRN(lock);
       }
     },
     onFinalize: () => {
@@ -271,7 +278,7 @@ export function HoldMic({ rec }: { rec: VoiceRecorder }) {
       holding.set(withSpring(0, { damping: 16, stiffness: 240 }));
       dx.set(withSpring(0));
       dy.set(withSpring(0));
-      if (!done.get()) scheduleOnRN(() => void rec.stop(true));
+      if (!done.get()) scheduleOnRN(send);
       done.set(false);
     },
   });

@@ -57,6 +57,7 @@ export const WEB_GLYPHS: Record<string, number> = {
   groups: 0xf233,
   home: 0xe88a,
   image: 0xe3f4,
+  photo_library: 0xe413,
   info: 0xe88e,
   key: 0xe73c,
   light_mode: 0xe518,

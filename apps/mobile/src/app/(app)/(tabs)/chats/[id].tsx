@@ -56,7 +56,6 @@ const TYPING_PAUSE_MS = 3_000;
 /** Space for the tab bar, which stays visible under pushed screens. */
 // Room for the tab bar under the message box. iOS's floating tab bar sits low, so the box only
 // needs a little above it (it was 50, which left a gap).
-const TAB_BAR = Platform.OS === 'ios' ? 34 : 0;
 const SYSTEM = new Set(['TIMER']);
 const SENDABLE = new Set(['TEXT', 'PHOTO', 'VIDEO', 'VOICE', 'STICKER']);
 
@@ -666,7 +665,7 @@ export default function Conversation() {
   const canType = view.canSend;
   const hasText = !!text.trim();
   const picks = selected ? view.messages.filter((m) => selected.has(m.id)) : [];
-  const bottom = keyboard ? space.sm : panel ? 0 : Math.max(insets.bottom, space.sm) + TAB_BAR;
+  const bottom = keyboard ? space.sm : panel ? 0 : Math.max(insets.bottom, space.sm);
 
   const mediaFor = (m: ChatMessage) => {
     if (!m.media || m.deleted) return undefined;
@@ -790,6 +789,8 @@ export default function Conversation() {
                     icon={panel === 'attach' ? 'keyboard' : 'plus'}
                     label={panel === 'attach' ? 'Keyboard' : 'Send a photo, video or sticker'}
                     size={44}
+                    weight="regular"
+                    iconScale={0.5}
                     onPress={() => togglePanel('attach')}
                   />
                   {/* The text box, with the sticker button inside it on the right. */}
@@ -815,10 +816,10 @@ export default function Conversation() {
                       hitSlop={6}
                       style={({ pressed }) => ({ width: 38, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}
                     >
-                      <Icon name={panel === 'stickers' ? 'keyboard' : 'smiley'} size={23} color={c.label} />
+                      <Icon name={panel === 'stickers' ? 'keyboard' : 'smiley'} size={24} color={c.label} weight="regular" />
                     </Pressable>
                   </Glass>
-                  {!hasText && !IS_WEB ? <GlassButton icon="cameraLine" label="Take a photo or video" size={44} onPress={camera} /> : null}
+                  {!hasText && !IS_WEB ? <GlassButton icon="cameraLine" label="Take a photo or video" size={44} weight="regular" iconScale={0.5} onPress={camera} /> : null}
                 </>
               )}
               {voice.locked ? null : hasText || IS_WEB || !Voice ? <SendButton on={hasText} onPress={() => void send()} /> : <Voice.HoldMic rec={voice} />}
@@ -826,11 +827,11 @@ export default function Conversation() {
             <PanelSpace mode={panel} height={keyboardHeight || 300 + insets.bottom} />
           </View>
         ) : open && view.messagingConsented && view.needsVerification ? (
-          <VerifyCard first={first} bottom={Math.max(insets.bottom, space.sm) + TAB_BAR} />
+          <VerifyCard first={first} bottom={Math.max(insets.bottom, space.sm)} />
         ) : open && !view.messagingConsented ? (
-          <ConsentCard busy={busy === 'agree'} onAgree={() => void agree()} bottom={Math.max(insets.bottom, space.sm) + TAB_BAR} />
+          <ConsentCard busy={busy === 'agree'} onAgree={() => void agree()} bottom={Math.max(insets.bottom, space.sm)} />
         ) : (
-          <View style={{ height: Math.max(insets.bottom, space.sm) + TAB_BAR }} />
+          <View style={{ height: Math.max(insets.bottom, space.sm) }} />
         )}
       </KeyboardAvoidingView>
 

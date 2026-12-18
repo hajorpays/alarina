@@ -84,6 +84,8 @@ export function GlassButton({
   size = 44,
   onPhoto,
   color,
+  weight,
+  iconScale = 0.42,
 }: {
   icon: IconName;
   label: string;
@@ -91,6 +93,10 @@ export function GlassButton({
   size?: number;
   onPhoto?: boolean;
   color?: string;
+  /** The symbol's stroke; lighter reads crisper at larger sizes. */
+  weight?: 'regular' | 'medium' | 'semibold' | 'bold';
+  /** The icon's size as a share of the button's. */
+  iconScale?: number;
 }) {
   const c = useColors();
   return (
@@ -105,7 +111,7 @@ export function GlassButton({
       style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.92 : 1 }] })}
     >
       <Glass interactive onPhoto={onPhoto} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={icon} size={size * 0.42} color={color ?? (onPhoto ? '#FFFFFF' : c.label)} />
+        <Icon name={icon} size={size * iconScale} color={color ?? (onPhoto ? '#FFFFFF' : c.label)} weight={weight} />
       </Glass>
     </Pressable>
   );

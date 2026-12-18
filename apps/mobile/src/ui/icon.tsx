@@ -155,6 +155,7 @@ const ICONS = {
   flame: ['flame.fill', 'local_fire_department'],
   smiley: ['face.smiling', 'mood'],
   smileyFill: ['face.smiling.inverse', 'mood'],
+  photoStack: ['photo.fill.on.rectangle.fill', 'photo_library'],
   keyboard: ['keyboard', 'keyboard'],
   bellSlash: ['bell.slash', 'notifications_off'],
   scribble: ['scribble', 'draw'],

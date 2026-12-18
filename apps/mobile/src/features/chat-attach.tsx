@@ -181,14 +181,29 @@ function OptionButton({ o }: { o: AttachOption }) {
       }}
       accessibilityRole="button"
       accessibilityLabel={o.label}
-      style={({ pressed }) => ({ width: `${100 / COLS}%`, alignItems: 'center', gap: 7, transform: [{ scale: pressed ? 0.92 : 1 }] })}
+      style={({ pressed }) => ({ width: `${100 / COLS}%`, alignItems: 'center', gap: 8, transform: [{ scale: pressed ? 0.94 : 1 }] })}
     >
       {({ pressed }) => (
         <>
-          <View style={{ width: 68, height: 48, borderRadius: 24, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? (dark ? '#3A3A3C' : '#E9E9EB') : dark ? '#2C2C2E' : '#FFFFFF' }}>
-            <Icon name={o.icon} size={31} color={o.color ?? c.tint} weight="regular" />
+          <View
+            style={{
+              width: 72,
+              height: 50,
+              borderRadius: 25,
+              borderCurve: 'continuous',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: pressed ? (dark ? '#3A3A3C' : '#ECECEF') : dark ? '#2C2C2E' : '#FFFFFF',
+              // A whisper of depth so the white keys sit crisply on the grey card.
+              shadowColor: '#000',
+              shadowOpacity: dark ? 0 : 0.05,
+              shadowRadius: 3,
+              shadowOffset: { width: 0, height: 1 },
+            }}
+          >
+            <Icon name={o.icon} size={28} color={o.color ?? c.tint} weight="medium" />
           </View>
-          <Text variant="subheadline" style={{ color: c.label }}>
+          <Text variant="subheadline" style={{ color: c.label, letterSpacing: -0.2 }}>
             {o.label}
           </Text>
         </>
@@ -548,7 +563,7 @@ export function ChatPanel({
   const tile = Math.floor((width - INSET * 2 - GAP * (COLS - 1)) / COLS);
   const photos: AttachOption = {
     key: 'photos',
-    icon: 'photo',
+    icon: 'photoStack',
     label: 'Photos',
     color: c.tint,
     onPress: () => {
@@ -579,9 +594,13 @@ export function ChatPanel({
             borderRadius: CARD_RADIUS,
             borderCurve: 'continuous',
             overflow: 'hidden',
-            backgroundColor: dark ? '#1C1C1E' : '#F2F2F4',
+            backgroundColor: dark ? '#1C1C1E' : '#F3F3F5',
             borderWidth: StyleSheet.hairlineWidth,
-            borderColor: dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)',
+            borderColor: dark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.1)',
+            shadowColor: '#000',
+            shadowOpacity: dark ? 0 : 0.08,
+            shadowRadius: 16,
+            shadowOffset: { width: 0, height: -2 },
           }}
         >
           <GestureDetector gesture={dragTop}>
