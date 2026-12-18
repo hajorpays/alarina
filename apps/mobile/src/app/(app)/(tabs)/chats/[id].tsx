@@ -34,8 +34,7 @@ import { Glass, GlassButton, PersonPhoto } from '@/ui/kit';
 import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { Bubble, ChatBackdrop, DayPill, describe, HeaderTyping, kindIcon, SystemLine, TypingBubble, type ChatMessage } from '@/features/chat-ui';
 import { MediaTile, MediaViewer, SendPreview, type Picked } from '@/features/chat-media';
-import { ChatPanel, type PanelMode, type RecentItem } from '@/features/chat-attach';
-import { PhotoGallery } from '@/features/chat-gallery';
+import { ChatPanel, PanelSpace, type PanelMode, type RecentItem } from '@/features/chat-attach';
 import { clipboard, hasAudio, mediaLibrary } from '@/lib/native';
 import { MessageMenu, type MenuAction } from '@/features/chat-menu';
 import { toUploadJpeg } from '@/features/upload-jpeg';
@@ -118,7 +117,6 @@ export default function Conversation() {
   /** The + panel or the stickers, docked where the keyboard goes. */
   const [panel, setPanel] = useState<PanelMode>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const [gallery, setGallery] = useState(false);
   const list = useRef<FlatList<Row>>(null);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   if (view && !seen) setSeen(new Set(view.messages.map((m) => m.id)));
@@ -825,21 +823,7 @@ export default function Conversation() {
               )}
               {voice.locked ? null : hasText || IS_WEB || !Voice ? <SendButton on={hasText} onPress={() => void send()} /> : <Voice.HoldMic rec={voice} />}
             </View>
-            <ChatPanel
-              mode={panel}
-              height={keyboardHeight || 300 + insets.bottom}
-              onRecent={IS_WEB ? undefined : (r) => {
-                setPanel(null);
-                void sendRecent(r);
-              }}
-              onSticker={(k) => void sendSticker(k)}
-              onExpand={mediaLibrary ? () => photosOpen() && setGallery(true) : undefined}
-              options={[
-                { key: 'photos', icon: 'photo', label: 'Photos', onPress: () => photosOpen() && (mediaLibrary ? setGallery(true) : void pick('library')) },
-                ...(IS_WEB ? [] : [{ key: 'camera', icon: 'cameraLine' as const, label: 'Camera', onPress: () => photosOpen() && void pick('camera') }]),
-                { key: 'stickers', icon: 'smiley', label: 'Stickers', onPress: () => setPanel('stickers') },
-              ]}
-            />
+            <PanelSpace mode={panel} height={keyboardHeight || 300 + insets.bottom} />
           </View>
         ) : open && view.messagingConsented && view.needsVerification ? (
           <VerifyCard first={first} bottom={Math.max(insets.bottom, space.sm) + TAB_BAR} />
@@ -849,6 +833,31 @@ export default function Conversation() {
           <View style={{ height: Math.max(insets.bottom, space.sm) + TAB_BAR }} />
         )}
       </KeyboardAvoidingView>
+
+      {/* The + and sticker panel: one card that can grow over the chat (as WhatsApp). */}
+      {canType && !selected ? (
+        <ChatPanel
+          mode={panel}
+          height={keyboardHeight || 300 + insets.bottom}
+          top={insets.top + 62}
+          canPhotos={photosOpen}
+          onLibrary={() => void pick('library')}
+          onRecent={
+            IS_WEB
+              ? undefined
+              : (r, hd) => {
+                  setPanel(null);
+                  void sendRecent(r, hd);
+                }
+          }
+          onSticker={(k) => void sendSticker(k)}
+          onClose={() => setPanel(null)}
+          options={[
+            ...(IS_WEB ? [] : [{ key: 'camera', icon: 'cameraLine' as const, label: 'Camera', onPress: () => photosOpen() && void pick('camera') }]),
+            { key: 'stickers', icon: 'smiley' as const, label: 'Stickers', onPress: () => setPanel('stickers') },
+          ]}
+        />
+      ) : null}
 
       {/*
         Header, as WhatsApp: no bar, separate glass pieces floating over the chat. A round back
@@ -940,16 +949,6 @@ export default function Conversation() {
             void load();
           }}
           onReport={open && !group ? () => startReport(viewer.id) : undefined}
-        />
-      ) : null}
-      {mediaLibrary ? (
-        <PhotoGallery
-          visible={gallery}
-          onClose={() => setGallery(false)}
-          onPick={(r, hd) => {
-            setPanel(null);
-            void sendRecent(r, hd);
-          }}
         />
       ) : null}
       {picked ? (

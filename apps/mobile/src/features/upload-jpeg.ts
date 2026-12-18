@@ -5,7 +5,7 @@ import { MEDIA_LIMITS } from '@alarina/shared';
 
 /** Longest side sent to the server; re-encoding as JPEG also drops location metadata. */
 export const MAX_SIDE = 1080;
-/** HD (chosen in the chat gallery): a larger longest side, as WhatsApp's HD. */
+/** HD (chosen in the chat photo sheet): a larger longest side, as WhatsApp's HD. */
 export const HD_SIDE = 2048;
 
 /**
