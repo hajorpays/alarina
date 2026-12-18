@@ -23,7 +23,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
-import { PersonPhoto } from '@/ui/kit';
+import { GlassButton, PersonPhoto } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
 
 const SPRING = { damping: 22, stiffness: 190, mass: 0.9 };
@@ -355,7 +355,7 @@ export function ImmersiveProfile({
         </View>
         {onMore ? (
           <View style={{ position: 'absolute', top: insets.top + space.xs, right: space.lg }}>
-            <DarkButton icon="more" label="More" onPress={onMore} />
+            <GlassButton icon="more" label="More" onPhoto onPress={onMore} />
           </View>
         ) : null}
 
@@ -390,35 +390,9 @@ function HeartBurst({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** A round glass button over a photo (back, close, …). */
 export function DarkButton({ icon, label, onPress, size = 44 }: { icon: Parameters<typeof Icon>[0]['name']; label: string; onPress: () => void; size?: number }) {
-  return (
-    <Pressable
-      onPress={() => {
-        haptic.tap();
-        onPress();
-      }}
-      hitSlop={8}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => ({
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'rgba(18,18,22,0.55)',
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: 'rgba(255,255,255,0.35)',
-        shadowColor: '#000',
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
-        shadowOffset: { width: 0, height: 3 },
-        transform: [{ scale: pressed ? 0.92 : 1 }],
-      })}
-    >
-      <Icon name={icon} size={size * 0.4} color="#FFFFFF" />
-    </Pressable>
-  );
+  return <GlassButton icon={icon} label={label} onPress={onPress} size={size} onPhoto />;
 }
 
 /** A section in the details: a small title and its content. */

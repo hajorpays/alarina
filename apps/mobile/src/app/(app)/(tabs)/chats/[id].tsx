@@ -30,7 +30,7 @@ import { space, type as typeRamp } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { ask, confirm, showActionSheet } from '@/ui/action-sheet';
 import { Icon, type IconName } from '@/ui/icon';
-import { Glass, PersonPhoto } from '@/ui/kit';
+import { Glass, GlassButton, PersonPhoto } from '@/ui/kit';
 import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { Bubble, ChatBackdrop, DayPill, describe, HeaderTyping, kindIcon, SystemLine, TypingBubble, type ChatMessage } from '@/features/chat-ui';
 import { MediaTile, MediaViewer, SendPreview, type Picked } from '@/features/chat-media';
@@ -983,7 +983,7 @@ export default function Conversation() {
                 </Animated.View>
               </View>
             </Pressable>
-            <RoundButton icon="more" label="Chat Options" onPress={openMenu} />
+            <GlassButton icon="more" label="Chat Options" size={36} onPress={openMenu} />
           </View>
         )}
       </Glass>

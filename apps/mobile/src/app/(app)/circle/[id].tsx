@@ -13,7 +13,7 @@ import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { confirm, showActionSheet } from '@/ui/action-sheet';
 import { Icon, type IconName } from '@/ui/icon';
-import { Glass, PersonPhoto } from '@/ui/kit';
+import { Glass, GlassButton, PersonPhoto } from '@/ui/kit';
 import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { DarkButton } from '@/features/immersive-profile';
 import { CircleCover } from '@/features/circle-ui';
@@ -213,7 +213,7 @@ export default function CircleDetail() {
 
       <View style={{ position: 'absolute', top: insets.top + space.xs, left: space.lg, right: space.lg, flexDirection: 'row', justifyContent: 'space-between' }}>
         <DarkButton icon="back" label="Back" onPress={() => router.back()} />
-        {status === 'MEMBER' ? <DarkButton icon="more" label="More" onPress={menu} /> : null}
+        {status === 'MEMBER' ? <GlassButton icon="more" label="More" onPhoto onPress={menu} /> : null}
       </View>
 
       {cta ? (

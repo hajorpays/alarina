@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
-import { BackHandler, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, useReducedMotion, Easing } from 'react-native-reanimated';
+import { BackHandler, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeIn, FadeOut, Keyframe, SlideInDown, SlideOutDown, useReducedMotion, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { radius, rounded, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from './icon';
+import { Glass } from './kit';
 import { haptic, Text } from './primitives';
 
 /**
- * Every confirmation, choice and short question in the app, as one sheet that slides up from the
- * bottom (never a dialog in the middle of the screen). One host at the root draws whichever is
- * open. Tap outside, Cancel, or the back button to close.
+ * Every confirmation, choice and short question in the app. A list of choices (a … menu, a pick
+ * of options) is a glass menu that grows out of the spot you tapped, as the system menus do; a
+ * confirmation is a sheet that slides up from the bottom (never a dialog in the middle of the
+ * screen). One host at the root draws whichever is open. Tap outside or the back button to close.
  */
 export interface SheetAction {
   label: string;
@@ -115,8 +117,20 @@ function iconFor(b: AskButton): IconName | null {
   return icon ? (OUTLINE[icon] ?? icon) : null;
 }
 
+/** Where the last tap landed (recorded at the app's root), so a menu can grow from there. */
+let lastTouch: { x: number; y: number; at: number } | null = null;
+export function noteTouch(x: number, y: number) {
+  // Some platforms report a touch with no position; keep the last good one.
+  if (!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0)) return;
+  lastTouch = { x, y, at: Date.now() };
+}
+const anchorNow = () => (lastTouch && Date.now() - lastTouch.at < 2000 ? { x: lastTouch.x, y: lastTouch.y } : undefined);
+
 interface Sheet {
   title: string;
+  /** A list of choices: shown as a glass menu growing from this point. */
+  anchor?: { x: number; y: number };
+  menu?: boolean;
   message?: string;
   buttons: AskButton[];
   /** A confirmation: the main button is filled; a list of choices is not. */
@@ -137,6 +151,8 @@ export function showActionSheet(title: string, message: string | undefined, acti
   show({
     title,
     message,
+    menu: true,
+    anchor: anchorNow(),
     buttons: [
       ...actions.map((a) => ({ text: a.label, onPress: a.selected ? undefined : a.onPress, icon: a.icon, selected: a.selected, system: a.system, style: a.destructive ? ('destructive' as const) : ('default' as const) })),
       { text: 'Cancel', style: 'cancel' as const },
@@ -172,7 +188,8 @@ export function confirmPoints(title: string, points: { icon: IconName; text: str
 
 /** A short question with a few answers. */
 export function ask(title: string, message: string | undefined, buttons: AskButton[]) {
-  show({ title, message, buttons, confirm: buttons.filter((b) => b.style !== 'cancel').length === 1 });
+  const confirm = buttons.filter((b) => b.style !== 'cancel').length === 1;
+  show({ title, message, buttons, confirm, menu: !confirm, anchor: confirm ? undefined : anchorNow() });
 }
 
 const EXIT_MS = 220;
@@ -184,10 +201,13 @@ export function ActionSheetHost() {
   const reduce = useReducedMotion();
   const [sheet, setSheet] = useState<Sheet | null>(current);
   const [visible, setVisible] = useState(!!current);
+  // Menu or sheet: kept while it animates away after a pick.
+  const [asMenu, setAsMenu] = useState(!!current?.menu);
 
   useEffect(() => {
     const on = (s: Sheet | null) => {
       if (s) {
+        setAsMenu(!!s.menu);
         setSheet(s);
         setVisible(true);
         haptic.tap();
@@ -223,6 +243,14 @@ export function ActionSheetHost() {
   const cancel = sheet?.buttons.find((b) => b.style === 'cancel');
   const filled = !!sheet?.confirm;
 
+  if (asMenu) {
+    return (
+      <Modal visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => show(null)}>
+        <Pressable accessibilityLabel="Close" onPress={() => show(null)} style={StyleSheet.absoluteFill} />
+        {sheet ? <GlassMenu sheet={sheet} actions={actions} onPick={pick} /> : null}
+      </Modal>
+    );
+  }
   return (
     <Modal visible={visible} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => show(null)}>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
@@ -360,6 +388,107 @@ function Row({ b, first, onPress }: { b: AskButton; first: boolean; onPress: () 
         ) : null}
         {b.selected ? <Icon name="check" size={16} color={c.tint} weight="bold" /> : null}
       </View>
+    </Pressable>
+  );
+}
+
+const MENU_W = 264;
+const MARGIN = 12;
+
+const GROW = new Keyframe({
+  0: { opacity: 0, transform: [{ scale: 0.35 }] },
+  60: { opacity: 1, transform: [{ scale: 1.02 }], easing: Easing.out(Easing.cubic) },
+  100: { opacity: 1, transform: [{ scale: 1 }], easing: Easing.inOut(Easing.quad) },
+}).duration(280);
+const SHRINK = new Keyframe({
+  0: { opacity: 1, transform: [{ scale: 1 }] },
+  100: { opacity: 0, transform: [{ scale: 0.6 }], easing: Easing.in(Easing.quad) },
+}).duration(170);
+
+/**
+ * A list of choices as a glass menu, growing out of the spot that was tapped (the … button), with
+ * a quick spring, like the system's own menus. Rows: a bare outline icon, the label, a value or a
+ * tick on the right. Risky ones (red) sit below a divider. No dark layer behind it.
+ */
+function GlassMenu({ sheet, actions, onPick }: { sheet: Sheet; actions: AskButton[]; onPick: (b: AskButton) => void }) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const reduce = useReducedMotion();
+  const { width: W, height: H } = useWindowDimensions();
+  const at = sheet.anchor ?? { x: W - MARGIN, y: H - insets.bottom - 40 };
+  const right = at.x > W / 2;
+  const below = at.y < H * 0.55;
+  const width = Math.min(MENU_W, W - MARGIN * 2);
+  const left = Math.max(MARGIN, Math.min(W - width - MARGIN, right ? at.x - width + 22 : at.x - 22));
+  const top = below ? Math.max(insets.top + 8, at.y + 14) : undefined;
+  const bottom = below ? undefined : Math.max(insets.bottom + 8, H - at.y + 14);
+  const maxHeight = below ? H - (top ?? 0) - insets.bottom - 16 : H - (bottom ?? 0) - insets.top - 16;
+  const origin = `${right ? 'right' : 'left'} ${below ? 'top' : 'bottom'}`;
+  const plain = actions.filter((b) => b.style !== 'destructive');
+  const risky = actions.filter((b) => b.style === 'destructive');
+
+  return (
+    <Animated.View
+      entering={reduce ? FadeIn.duration(120) : GROW}
+      exiting={reduce ? FadeOut.duration(120) : SHRINK}
+      accessibilityViewIsModal
+      style={{ position: 'absolute', left, top, bottom, width, maxHeight, transformOrigin: origin, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12, borderRadius: 26 }}
+    >
+      <Glass style={{ borderRadius: 26, borderCurve: 'continuous' }}>
+        <ScrollView bounces={false} style={{ maxHeight }} contentContainerStyle={{ paddingVertical: 6 }}>
+          {sheet.title ? (
+            <View style={{ paddingHorizontal: 18, paddingTop: 8, paddingBottom: 4 }}>
+              <Text variant="footnote" weight="600" color="secondaryLabel" numberOfLines={2}>
+                {sheet.title}
+              </Text>
+              {sheet.message ? (
+                <Text variant="caption1" color="tertiaryLabel" numberOfLines={3} style={{ marginTop: 2 }}>
+                  {sheet.message}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+          {plain.map((b) => (
+            <MenuRow key={b.text} b={b} onPress={() => onPick(b)} />
+          ))}
+          {plain.length && risky.length ? <View style={{ height: 6, marginVertical: 4, backgroundColor: c.fill }} /> : null}
+          {risky.map((b) => (
+            <MenuRow key={b.text} b={b} onPress={() => onPick(b)} />
+          ))}
+        </ScrollView>
+      </Glass>
+    </Animated.View>
+  );
+}
+
+function MenuRow({ b, onPress }: { b: AskButton; onPress: () => void }) {
+  const c = useColors();
+  const danger = b.style === 'destructive';
+  const icon = iconFor(b);
+  const at = b.text.indexOf(': ');
+  const label = at > 0 ? b.text.slice(0, at) : b.text;
+  const value = at > 0 ? b.text.slice(at + 2) : null;
+  const fg = danger ? c.red : c.label;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={b.text}
+      accessibilityState={b.selected ? { selected: true } : undefined}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, paddingHorizontal: 12, marginHorizontal: 6, borderRadius: 16, backgroundColor: pressed ? c.fill : 'transparent' })}
+    >
+      <View style={{ width: 22, alignItems: 'center' }}>{icon ? <Icon name={icon} size={18} color={fg} weight="regular" /> : null}</View>
+      <View style={{ flex: 1 }}>
+        <Text variant="body" weight="500" numberOfLines={2} style={{ color: fg }}>
+          {label}
+        </Text>
+        {value ? (
+          <Text variant="footnote" color="secondaryLabel" numberOfLines={1}>
+            {value}
+          </Text>
+        ) : null}
+      </View>
+      {b.selected ? <Icon name="check" size={15} color={c.tint} weight="bold" /> : null}
     </Pressable>
   );
 }

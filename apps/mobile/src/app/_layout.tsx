@@ -11,7 +11,7 @@ import { UnlockScreen } from '@/features/unlock-screen';
 import { PrivacyCover } from '@/features/privacy-cover';
 import { SessionProvider, useSession } from '@/lib/session';
 import { loadAppearance } from '@/lib/appearance';
-import { ActionSheetHost } from '@/ui/action-sheet';
+import { ActionSheetHost, noteTouch } from '@/ui/action-sheet';
 import { ToastHost } from '@/ui/toast';
 import { WebFrame } from '@/ui/web-frame';
 // Web build: service worker and the install prompt, set up before any screen shows.
@@ -43,7 +43,7 @@ function RootStack() {
   const base = dark ? DarkTheme : DefaultTheme;
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1 }} onTouchStart={(e) => noteTouch(e.nativeEvent.touches[0]?.pageX ?? e.nativeEvent.pageX, e.nativeEvent.touches[0]?.pageY ?? e.nativeEvent.pageY)} onPointerDown={(e) => noteTouch(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
     <WebFrame>
     <ThemeProvider
       value={{
