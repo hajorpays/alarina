@@ -103,6 +103,18 @@
           "enableBackgroundRecording": false,
           "enableBackgroundPlayback": false
         }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "MyAlárinà uses the photos and videos you choose for your profile or to send in a chat.",
+          "savePhotosPermission": false,
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": [
+            "photo",
+            "video"
+          ]
+        }
       ]
     ],
     "experiments": {

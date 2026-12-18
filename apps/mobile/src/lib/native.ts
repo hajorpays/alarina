@@ -16,3 +16,7 @@ export const screenCapture: typeof import('expo-screen-capture') | null =
 
 /** Voice notes need expo-audio (recording and playback). */
 export const hasAudio = has('ExpoAudio');
+
+/** Recent photos in the chat's + sheet need expo-media-library (added after earlier builds). */
+export const mediaLibrary: typeof import('expo-media-library/legacy') | null =
+  Platform.OS !== 'web' && has('ExpoMediaLibrary') ? require('expo-media-library/legacy') : null;

@@ -35,8 +35,8 @@ import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { Bubble, ChatBackdrop, DayPill, describe, HeaderTyping, kindIcon, SystemLine, TypingBubble, type ChatMessage } from '@/features/chat-ui';
 import { MediaTile, MediaViewer, SendPreview, type Picked } from '@/features/chat-media';
 import { StickerPicker } from '@/features/sticker-picker';
-import { AttachSheet } from '@/features/chat-attach';
-import { clipboard, hasAudio, screenCapture } from '@/lib/native';
+import { AttachSheet, type RecentItem } from '@/features/chat-attach';
+import { clipboard, hasAudio, mediaLibrary, screenCapture } from '@/lib/native';
 import { MessageMenu, type MenuAction } from '@/features/chat-menu';
 import { toUploadJpeg } from '@/features/upload-jpeg';
 
@@ -377,6 +377,24 @@ export default function Conversation() {
       setPicked({ uri: await toUploadJpeg(asset), kind: 'PHOTO', mime: 'image/jpeg', width: asset.width, height: asset.height });
     } catch {
       setError('That photo couldn’t be prepared. Try another.');
+    }
+  }
+
+  /** A photo or video tapped in the + sheet's recent strip: same checks as the picker. */
+  async function sendRecent(r: RecentItem) {
+    if (!photosOpen() || !mediaLibrary) return;
+    try {
+      const info = await mediaLibrary.getAssetInfoAsync(r.id, { shouldDownloadFromNetwork: true });
+      const uri = info.localUri ?? info.uri;
+      if (r.video) {
+        if (r.duration > MEDIA_LIMITS.VIDEO.seconds + 1.5) return setError('Videos can be up to a minute long.');
+        setPicked({ uri, kind: 'VIDEO', mime: /\.mov$/i.test(info.filename) ? 'video/quicktime' : 'video/mp4', durationMs: r.duration * 1000 });
+        return;
+      }
+      // Re-encoding as JPEG also drops the photo's location (ADR 0027).
+      setPicked({ uri: await toUploadJpeg({ uri, width: r.width, height: r.height } as ImagePicker.ImagePickerAsset), kind: 'PHOTO', mime: 'image/jpeg', width: r.width, height: r.height });
+    } catch {
+      setError('That one couldn’t be prepared. Try Photos instead.');
     }
   }
 
@@ -748,7 +766,7 @@ export default function Conversation() {
             onDelete={() => picks.length && remove(picks)}
           />
         ) : canType ? (
-          <View style={{ paddingHorizontal: space.sm, paddingTop: 6, paddingBottom: bottom, backgroundColor: c.background, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.separator }}>
+          <Glass style={{ paddingHorizontal: space.sm, paddingTop: 6, paddingBottom: bottom, borderRadius: 0, borderWidth: 0, borderTopWidth: StyleSheet.hairlineWidth }}>
             {view.photos?.required && view.photos.theirs && !view.photos.mine && !editing && !replyTo ? (
               <PhotosAsk name={first} onAllow={() => allowPhotos(true)} />
             ) : null}
@@ -785,9 +803,9 @@ export default function Conversation() {
                   paddingRight: 4,
                   borderRadius: 22,
                   borderCurve: 'continuous',
-                  backgroundColor: c.bubbleIn,
+                  backgroundColor: c.glass,
                   borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: c.separator,
+                  borderColor: c.glassBorder,
                 }}
               >
                 {voice.recording && Voice ? (
@@ -851,7 +869,7 @@ export default function Conversation() {
                 </Pressable>
               )}
             </View>
-          </View>
+          </Glass>
         ) : open && view.messagingConsented && view.needsVerification ? (
           <VerifyCard first={first} bottom={Math.max(insets.bottom, space.sm) + TAB_BAR} />
         ) : open && !view.messagingConsented ? (
@@ -961,6 +979,7 @@ export default function Conversation() {
       <AttachSheet
         visible={attaching}
         onClose={() => setAttaching(false)}
+        onRecent={IS_WEB ? undefined : (r) => void sendRecent(r)}
         options={[
           { key: 'photos', icon: 'photo', label: 'Photos', onPress: () => photosOpen() && void pick('library') },
           ...(IS_WEB ? [] : [{ key: 'camera', icon: 'cameraLine' as const, label: 'Camera', onPress: () => photosOpen() && void pick('camera') }]),
@@ -981,12 +1000,12 @@ export default function Conversation() {
   );
 }
 
-function PendingMedia({ label }: { label: string; mine?: boolean }) {
+function PendingMedia({ label, mine }: { label: string; mine?: boolean }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
-      <Icon name="clock" size={14} color={c.secondaryLabel} />
-      <Text variant="subheadline" weight="600" style={{ color: c.label }}>
+      <Icon name="clock" size={14} color={mine ? '#FFFFFF' : c.secondaryLabel} />
+      <Text variant="subheadline" weight="600" style={{ color: mine ? '#FFFFFF' : c.label }}>
         {label}
       </Text>
     </View>

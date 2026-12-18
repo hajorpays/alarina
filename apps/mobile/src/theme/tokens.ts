@@ -28,8 +28,8 @@ const light = {
   fillStrong: 'rgba(17, 17, 20, 0.09)',
   bubbleTheirs: '#EFEDF2',
   /** Chat (WhatsApp-like): wallpaper and the two bubbles. */
-  chatWall: '#F4EFEA',
-  bubbleMine: '#FFDCD8',
+  chatWall: '#F6F5F8',
+  bubbleMine: '#F2454B',
   bubbleIn: '#FFFFFF',
   readTick: '#34B7F1',
 
@@ -83,9 +83,9 @@ const dark: typeof light = {
   fill: 'rgba(255, 255, 255, 0.07)',
   fillStrong: 'rgba(255, 255, 255, 0.12)',
   bubbleTheirs: '#242428',
-  chatWall: '#0C0C0E',
-  bubbleMine: '#6B2327',
-  bubbleIn: '#1F1F23',
+  chatWall: '#0E0E10',
+  bubbleMine: '#FF4F55',
+  bubbleIn: '#1A1A1D',
   readTick: '#53BDEB',
 
   red: '#FF453A',

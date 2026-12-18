@@ -8,6 +8,7 @@ import { timeOfDay } from '@/lib/format';
 import { space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
+import { Glass } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
 import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 
@@ -63,12 +64,12 @@ export function SystemLine({ m, name }: { m: ChatMessage; name: string | null })
   const c = useColors();
   return (
     <View style={{ alignItems: 'center', marginVertical: space.sm, paddingHorizontal: space.xl }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 9, backgroundColor: c.bubbleIn }}>
+      <Glass style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14 }}>
         <Icon name={m.kind === 'SCREENSHOT' ? 'screenshot' : 'timer'} size={12} color={m.kind === 'SCREENSHOT' ? c.tint : c.secondaryLabel} />
         <Text variant="caption1" weight="600" color="secondaryLabel" align="center" style={{ flexShrink: 1 }}>
           {describe(m, m.senderName ?? name)}
         </Text>
-      </View>
+      </Glass>
     </View>
   );
 }
@@ -83,10 +84,11 @@ const TAIL_H = 12;
 /** The time, ticks and small marks that sit inside a bubble, bottom right. */
 function Meta({ m, time, onPhoto = false }: { m: ChatMessage; time: string; onPhoto?: boolean }) {
   const c = useColors();
-  const tone = onPhoto ? 'rgba(255,255,255,0.92)' : c.secondaryLabel;
+  const onCoral = m.mine && !onPhoto && m.kind !== 'STICKER';
+  const tone = onPhoto || onCoral ? 'rgba(255,255,255,0.88)' : c.secondaryLabel;
   return (
     <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 3 }, onPhoto ? { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 9, backgroundColor: 'rgba(0,0,0,0.38)' } : null]}>
-      {m.saved ? <Icon name="bookmark" size={10} color={onPhoto ? tone : c.tint} /> : null}
+      {m.saved ? <Icon name="bookmark" size={10} color={onPhoto || onCoral ? tone : c.tint} /> : null}
       {m.starred ? <Icon name="star" size={10} color={tone} /> : null}
       {m.expiresAt ? <Icon name="timer" size={10} color={tone} /> : null}
       {m.edited ? (
@@ -97,7 +99,7 @@ function Meta({ m, time, onPhoto = false }: { m: ChatMessage; time: string; onPh
       <Text variant="caption2" style={{ color: tone, fontVariant: ['tabular-nums'] }}>
         {time}
       </Text>
-      {m.mine && !m.group && !m.deleted ? <Ticks read={m.read} pending={m.pending} size={12} color={onPhoto && !m.read ? tone : undefined} /> : null}
+      {m.mine && !m.group && !m.deleted ? <Ticks read={m.read} pending={m.pending} size={12} color={onPhoto || onCoral ? (m.read ? '#FFFFFF' : tone) : undefined} /> : null}
     </View>
   );
 }
@@ -183,14 +185,14 @@ export function Bubble({
       disabled={!onQuote || selecting}
       accessibilityRole="button"
       accessibilityLabel={`Reply to ${m.replyTo.mine ? 'you' : (m.replyTo.senderName ?? 'them')}: ${describe({ ...m.replyTo, text: m.replyTo.text })}`}
-      style={{ marginBottom: 4, paddingVertical: 6, paddingLeft: 9, paddingRight: 10, borderRadius: 7, borderLeftWidth: 4, borderLeftColor: c.tint, backgroundColor: mine ? 'rgba(0,0,0,0.06)' : c.fill, overflow: 'hidden' }}
+      style={{ marginBottom: 4, paddingVertical: 6, paddingLeft: 9, paddingRight: 10, borderRadius: 7, borderLeftWidth: 4, borderLeftColor: mine ? '#FFFFFF' : c.tint, backgroundColor: mine ? 'rgba(255,255,255,0.2)' : c.fill, overflow: 'hidden' }}
     >
-      <Text variant="footnote" weight="700" style={{ color: c.tint }} numberOfLines={1}>
+      <Text variant="footnote" weight="700" style={{ color: mine ? '#FFFFFF' : c.tint }} numberOfLines={1}>
         {m.replyTo.mine ? 'You' : (m.replyTo.senderName ?? 'Them')}
       </Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        {kindIcon(m.replyTo.kind) && !m.replyTo.deleted ? <Icon name={kindIcon(m.replyTo.kind)!} size={12} color={c.secondaryLabel} /> : null}
-        <Text variant="footnote" color="secondaryLabel" style={{ fontStyle: m.replyTo.deleted ? 'italic' : 'normal', flexShrink: 1 }} numberOfLines={2}>
+        {kindIcon(m.replyTo.kind) && !m.replyTo.deleted ? <Icon name={kindIcon(m.replyTo.kind)!} size={12} color={mine ? 'rgba(255,255,255,0.85)' : c.secondaryLabel} /> : null}
+        <Text variant="footnote" style={{ color: mine ? 'rgba(255,255,255,0.85)' : c.secondaryLabel, fontStyle: m.replyTo.deleted ? 'italic' : 'normal', flexShrink: 1 }} numberOfLines={2}>
           {describe({ ...m.replyTo, text: m.replyTo.text })}
         </Text>
       </View>
@@ -202,8 +204,8 @@ export function Bubble({
     body = (
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
-          <Icon name="block" size={13} color={c.secondaryLabel} />
-          <Text variant="body" color="secondaryLabel" style={{ fontStyle: 'italic' }}>
+          <Icon name="block" size={13} color={mine ? 'rgba(255,255,255,0.85)' : c.secondaryLabel} />
+          <Text variant="body" style={{ fontStyle: 'italic', color: mine ? 'rgba(255,255,255,0.85)' : c.secondaryLabel }}>
             {describe(m)}
           </Text>
         </View>
@@ -241,7 +243,7 @@ export function Bubble({
     // Text and the time share the last line when there's room, as in any messaging app.
     body = (
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: 10 }}>
-        <Text variant="body" selectable={!selecting} style={{ lineHeight: 21, color: c.label, flexShrink: 1 }}>
+        <Text variant="body" selectable={!selecting} style={{ lineHeight: 21, color: mine ? '#FFFFFF' : c.label, flexShrink: 1 }}>
           {m.text}
         </Text>
         <View style={{ marginBottom: 1, marginLeft: 'auto' }}>
@@ -277,7 +279,7 @@ export function Bubble({
             </View>
           </Animated.View>
           <Animated.View style={[{ flex: 1, alignItems: mine ? 'flex-end' : 'flex-start' }, slide]}>
-            <View style={{ maxWidth: '80%' }}>
+            <View style={{ maxWidth: '80%', opacity: m.deleted ? 0.7 : 1 }}>
               {tail ? (
                 <View
                   pointerEvents="none"
@@ -293,7 +295,6 @@ export function Bubble({
                     borderRadius: R,
                     overflow: 'hidden',
                     backgroundColor: bg,
-                    opacity: m.deleted ? 0.85 : 1,
                     padding: visual ? 3 : undefined,
                     paddingHorizontal: visual ? 3 : 9,
                     paddingTop: visual ? 3 : 6,
@@ -408,25 +409,24 @@ function MiniDot({ v }: { v: SharedValue<number> }) {
 
 /** "Today", "Yesterday"… as a small centred capsule on the wallpaper. */
 export function DayPill({ label }: { label: string }) {
-  const c = useColors();
   return (
     <View style={{ alignItems: 'center', marginTop: space.lg, marginBottom: space.xs }}>
-      <View style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 9, backgroundColor: c.bubbleIn, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 1, shadowOffset: { width: 0, height: 1 }, elevation: 1 }}>
+      <Glass style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12 }}>
         <Text variant="caption1" weight="600" color="secondaryLabel">
           {label}
         </Text>
-      </View>
+      </Glass>
     </View>
   );
 }
 
-/** The chat wallpaper: a warm plain colour with a faint pattern of small rings and dots. */
+/** The chat wallpaper: the app's own background with a faint coral pattern of rings and dots. */
 export function ChatBackdrop() {
   const c = useColors();
-  const ink = c.label;
+  const ink = c.tint;
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: c.chatWall }]} pointerEvents="none">
-      <Svg width="100%" height="100%" style={{ opacity: 0.045 }}>
+      <Svg width="100%" height="100%" style={{ opacity: 0.08 }}>
         <Defs>
           <Pattern id="wall" width={44} height={44} patternUnits="userSpaceOnUse">
             <Circle cx={10} cy={10} r={4} stroke={ink} strokeWidth={1.4} fill="none" />
