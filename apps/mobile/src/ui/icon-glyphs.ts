@@ -8,6 +8,7 @@ export const WEB_GLYPHS: Record<string, number> = {
   mood: 0xe7f2,
   notifications_off: 0xe7f6,
   keyboard: 0xe312,
+  pause: 0xe034,
   expand_less: 0xe5ce,
   reply: 0xe15e,
   archive: 0xe149,

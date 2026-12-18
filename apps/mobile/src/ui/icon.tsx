@@ -83,6 +83,7 @@ const ICONS = {
   unarchive: ['archivebox.fill', 'unarchive'],
   video: ['video.fill', 'videocam'],
   stop: ['stop.fill', 'stop'],
+  pauseBare: ['pause.fill', 'pause'],
   waveform: ['waveform', 'graphic_eq'],
   timer: ['timer', 'timer'],
   copy: ['doc.on.doc', 'content_copy'],

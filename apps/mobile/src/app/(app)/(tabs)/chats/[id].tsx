@@ -44,7 +44,7 @@ import { toUploadJpeg } from '@/features/upload-jpeg';
 const Voice: typeof import('@/features/chat-voice') | null = hasAudio ? require('@/features/chat-voice') : null;
 type VoiceRecorder = import('@/features/chat-voice').VoiceRecorder;
 /** Without the audio module there's no mic (the send button shows instead), so this is never drawn. */
-const noVoice = (): VoiceRecorder => ({ recording: false, locked: false, durationMs: 0, start: async () => {}, stop: async () => {}, lock: () => {}, clearError: () => {} }) as unknown as VoiceRecorder;
+const noVoice = (): VoiceRecorder => ({ phase: 'idle', recording: false, locked: false, durationMs: 0, levels: [], start: async () => {}, stop: async () => {}, lock: () => {}, clearError: () => {} }) as unknown as VoiceRecorder;
 const useVoiceRecorder: (onFinished: (uri: string, durationMs: number) => void) => VoiceRecorder = Voice?.useVoiceRecorder ?? noVoice;
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -778,11 +778,9 @@ export default function Conversation() {
             ) : null}
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
               {voice.locked && Voice ? (
-                <Voice.RecordingBar durationMs={voice.durationMs} onCancel={() => void voice.stop(false)} onSend={() => void voice.stop(true)} />
+                <Voice.LockedPanel rec={voice} />
               ) : voice.recording && Voice ? (
-                <Glass style={{ flex: 1, minHeight: 44, borderRadius: 22, justifyContent: 'center' }}>
-                  <Voice.HoldBar rec={voice} />
-                </Glass>
+                <Voice.HoldBar rec={voice} />
               ) : (
                 <>
                   <GlassButton

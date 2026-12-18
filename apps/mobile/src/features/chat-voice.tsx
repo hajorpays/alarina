@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import {
   RecordingPresets,
@@ -10,7 +10,6 @@ import {
   useAudioPlayer,
   useAudioPlayerStatus,
   useAudioRecorder,
-  useAudioRecorderState,
 } from 'expo-audio';
 import { MEDIA_LIMITS, type MessageView } from '@alarina/shared';
 import { IS_WEB } from '@/lib/api';
@@ -18,7 +17,7 @@ import { fetchMedia } from '@/lib/chat-media';
 import { space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
-import { Glass } from '@/ui/kit';
+import { Glass, GlassButton } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
 import { clock } from './chat-media';
 
@@ -138,20 +137,35 @@ export function VoiceNote({ conversationId, m }: { conversationId: string; m: Me
 
 const MAX_VOICE_MS = MEDIA_LIMITS.VOICE.seconds * 1000;
 /** Slide this far left while holding and the recording is thrown away (as WhatsApp). */
-const CANCEL_AT = 120;
+const CANCEL_AT = 110;
 /** Slide this far up while holding and it keeps recording hands-free. */
-const LOCK_AT = 90;
+const LOCK_AT = 80;
+/** Shortest note worth sending; a tap is a hint, not a note. */
+const MIN_NOTE_MS = 700;
+const LEVELS_KEPT = 160;
 
 /**
- * Voice notes as WhatsApp does them: press and hold the mic to record, let go to send. Slide left
- * to cancel, slide up to lock and record hands-free (then send or bin from the bar). The phone's
- * recorder, AAC in an M4A file (what the server accepts).
+ * Where a voice note is:
+ * - holding: the mic is held; let go to send, slide left to cancel, slide up to lock.
+ * - locked: recording hands-free, with bin, pause and send.
+ * - paused: locked and paused; carry on, bin or send.
+ * - cancelling: the short "into the bin" moment after a cancel.
+ */
+export type VoicePhase = 'idle' | 'holding' | 'locked' | 'paused' | 'cancelling';
+
+/** The microphone's level (dB, about -160 to 0) as 0 to 1 for the waveform. */
+const level = (db: number | undefined) => (db == null ? 0 : Math.min(1, Math.max(0, (db + 50) / 45)));
+
+/**
+ * Voice notes as WhatsApp does them. Press and hold the mic: it records at once. Let go to send,
+ * slide left to cancel, slide up to lock and record hands-free; then pause and carry on, bin it
+ * or send it. The phone's recorder, AAC in an M4A file (what the server accepts).
  */
 export function useVoiceRecorder(onFinished: (uri: string, durationMs: number) => void) {
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const state = useAudioRecorderState(recorder, 200);
-  const [recording, setRecording] = useState(false);
-  const [locked, setLocked] = useState(false);
+  const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
+  const [phase, setPhase] = useState<VoicePhase>('idle');
+  const [durationMs, setDurationMs] = useState(0);
+  const [levels, setLevels] = useState<number[]>([]);
   const [error, setError] = useState<string>();
   /** The finger's drag while holding: left to cancel, up to lock. */
   const dx = useSharedValue(0);
@@ -160,6 +174,19 @@ export function useVoiceRecorder(onFinished: (uri: string, durationMs: number) =
   const active = useRef(false);
   const starting = useRef<Promise<void> | null>(null);
   const held = useRef(false);
+  const stopRef = useRef<(send: boolean) => Promise<void>>(async () => {});
+
+  // While recording: the time, the live waveform, and the length limit (sent as it is).
+  useEffect(() => {
+    if (phase !== 'holding' && phase !== 'locked') return;
+    const t = setInterval(() => {
+      const s = recorder.getStatus();
+      setDurationMs(s.durationMillis);
+      setLevels((l) => [...l.slice(-(LEVELS_KEPT - 1)), level(s.metering)]);
+      if (s.durationMillis >= MAX_VOICE_MS) void stopRef.current(true);
+    }, 100);
+    return () => clearInterval(t);
+  }, [phase, recorder]);
 
   async function begin() {
     if (IS_WEB) return;
@@ -168,15 +195,16 @@ export function useVoiceRecorder(onFinished: (uri: string, durationMs: number) =
       setError('Allow the microphone in Settings to record a voice note.');
       return;
     }
+    // Let go while the phone was asking: nothing to record.
     if (!held.current) return;
     setError(undefined);
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
     await recorder.prepareToRecordAsync();
+    if (!held.current) return;
     recorder.record();
     active.current = true;
     haptic.impact();
-    setRecording(true);
-    limit.current = setTimeout(() => void stopRef.current(true), MAX_VOICE_MS);
+    setPhase('holding');
   }
 
   /** The finger went down on the mic. */
@@ -184,6 +212,8 @@ export function useVoiceRecorder(onFinished: (uri: string, durationMs: number) =
     held.current = true;
     dx.set(0);
     dy.set(0);
+    setDurationMs(0);
+    setLevels([]);
     starting.current = begin().finally(() => {
       starting.current = null;
     });
@@ -193,43 +223,80 @@ export function useVoiceRecorder(onFinished: (uri: string, durationMs: number) =
   async function stop(send: boolean) {
     held.current = false;
     if (starting.current) await starting.current;
-    setLocked(false);
-    if (!active.current) return;
+    if (!active.current) {
+      setPhase('idle');
+      // A quick tap never started recording: say how it works (unless the microphone was refused).
+      if (send) setError((e) => e ?? 'Hold to record, release to send.');
+      return;
+    }
     active.current = false;
-    clearTimeout(limit.current);
-    const duration = recorder.currentTime * 1000 || state.durationMillis;
+    const duration = recorder.getStatus().durationMillis;
     await recorder.stop();
-    setRecording(false);
     await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
-    if (send && recorder.uri && duration >= 700) onFinished(recorder.uri, duration);
-    else if (send) {
+    if (!send) {
+      // Into the bin, then the message bar comes back.
+      haptic.warning();
+      setPhase('cancelling');
+      setTimeout(() => setPhase((p) => (p === 'cancelling' ? 'idle' : p)), 950);
+      return;
+    }
+    setPhase('idle');
+    if (recorder.uri && duration >= MIN_NOTE_MS) onFinished(recorder.uri, duration);
+    else {
       haptic.warning();
       setError('Hold to record, release to send.');
-    } else haptic.tap();
+    }
   }
-
-  function lock() {
-    held.current = false;
-    setLocked(true);
-    haptic.impact();
-  }
-
-  // At the limit, the note is sent as it is.
-  const limit = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const stopRef = useRef(stop);
   useEffect(() => {
     stopRef.current = stop;
   });
-  useEffect(() => () => clearTimeout(limit.current), []);
 
-  return { recording, locked, durationMs: state.durationMillis, dx, dy, start, stop, lock, error, clearError: () => setError(undefined) };
+  function lock() {
+    held.current = false;
+    haptic.impact();
+    setPhase('locked');
+  }
+
+  function pause() {
+    if (!active.current) return;
+    recorder.pause();
+    setDurationMs(recorder.getStatus().durationMillis);
+    haptic.tap();
+    setPhase('paused');
+  }
+
+  function resume() {
+    if (!active.current) return;
+    recorder.record();
+    haptic.tap();
+    setPhase('locked');
+  }
+
+  return {
+    phase,
+    /** The bar is the recorder's (holding, locked, paused or the bin moment). */
+    recording: phase !== 'idle',
+    locked: phase === 'locked' || phase === 'paused',
+    durationMs,
+    levels,
+    dx,
+    dy,
+    start,
+    stop,
+    lock,
+    pause,
+    resume,
+    error,
+    clearError: () => setError(undefined),
+  };
 }
 
 export type VoiceRecorder = ReturnType<typeof useVoiceRecorder>;
 
 /**
- * The round coral mic. Press and hold to record; while held it grows and follows the finger, with
- * the lock floating above it. Let go to send, slide left to cancel, slide up to lock.
+ * The round coral mic. The finger touching it starts recording; while it's held the button stays
+ * put, a little lighter, with the lock floating above it (as WhatsApp). Let go to send, slide left
+ * to cancel, slide up to lock.
  */
 export function HoldMic({ rec }: { rec: VoiceRecorder }) {
   const c = useColors();
@@ -249,7 +316,7 @@ export function HoldMic({ rec }: { rec: VoiceRecorder }) {
     onBegin: () => {
       'worklet';
       done.set(false);
-      holding.set(withSpring(1, { damping: 16, stiffness: 240 }));
+      holding.set(withTiming(1, { duration: 160 }));
       scheduleOnRN(begin);
     },
     onUpdate: (e) => {
@@ -267,34 +334,39 @@ export function HoldMic({ rec }: { rec: VoiceRecorder }) {
       }
       if (-left >= CANCEL_AT) {
         done.set(true);
+        holding.set(withTiming(0, { duration: 160 }));
         scheduleOnRN(cancel);
       } else if (-up >= LOCK_AT) {
         done.set(true);
+        holding.set(withTiming(0, { duration: 160 }));
         scheduleOnRN(lock);
       }
     },
     onFinalize: () => {
       'worklet';
-      holding.set(withSpring(0, { damping: 16, stiffness: 240 }));
-      dx.set(withSpring(0));
-      dy.set(withSpring(0));
+      holding.set(withTiming(0, { duration: 160 }));
+      dx.set(withTiming(0, { duration: 200 }));
+      dy.set(withTiming(0, { duration: 200 }));
       if (!done.get()) scheduleOnRN(send);
       done.set(false);
     },
   });
-  const ball = useAnimatedStyle(() => ({
-    transform: [{ translateX: dx.get() * 0.9 }, { translateY: dy.get() * 0.9 }, { scale: 1 + holding.get() * 0.75 }],
-  }));
-  const lockPill = useAnimatedStyle(() => ({
+  const button = useAnimatedStyle(() => ({ opacity: 1 - holding.get() * 0.45, transform: [{ scale: 1 + holding.get() * 0.08 }] }));
+  // The lock pill rises above the mic; sliding up draws it down towards the finger.
+  const pill = useAnimatedStyle(() => ({
     opacity: holding.get(),
-    transform: [{ translateY: -66 - holding.get() * 14 + Math.max(-LOCK_AT, dy.get()) * 0.5 }, { scale: 0.6 + holding.get() * 0.4 }],
+    transform: [{ translateY: (1 - holding.get()) * 30 + Math.max(-LOCK_AT, dy.get()) * 0.35 }],
   }));
+  const chevron = useAnimatedStyle(() => ({ opacity: 1 + Math.max(-1, dy.get() / (LOCK_AT * 0.6)) }));
   return (
     <View style={{ width: 44, height: 44 }}>
-      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 2, top: 0, width: 40, paddingVertical: 10, borderRadius: 20, alignItems: 'center', gap: 6 }, lockPill]}>
-        <Glass style={{ position: 'absolute', inset: 0, borderRadius: 20 }} />
-        <Icon name="lockLine" size={18} color={c.label} />
-        <Icon name="chevronUp" size={14} color={c.secondaryLabel} />
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, bottom: 58, width: 44, height: 96, borderRadius: 22, overflow: 'hidden' }, pill]}>
+        <Glass style={{ flex: 1, borderRadius: 22, alignItems: 'center', paddingTop: 16, gap: 10 }}>
+          <Icon name="lockLine" size={19} color={c.label} weight="regular" />
+          <Animated.View style={chevron}>
+            <Icon name="chevronUp" size={14} color={c.secondaryLabel} weight="medium" />
+          </Animated.View>
+        </Glass>
       </Animated.View>
       <GestureDetector gesture={pan}>
         <Animated.View
@@ -302,7 +374,7 @@ export function HoldMic({ rec }: { rec: VoiceRecorder }) {
           accessibilityRole="button"
           accessibilityLabel="Record a voice note"
           accessibilityHint="Press and hold to record, let go to send"
-          style={[{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint }, ball]}
+          style={[{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint }, button]}
         >
           <Icon name="mic" size={20} color="#FFFFFF" />
         </Animated.View>
@@ -312,69 +384,114 @@ export function HoldMic({ rec }: { rec: VoiceRecorder }) {
 }
 
 /**
- * Takes the place of the +, the text box and the camera while the mic is held: a blinking red mic
- * and the time on the left, "Slide to cancel" in the middle, moving with the finger (as WhatsApp).
+ * In place of the +, the text box and the camera while the mic is held (as WhatsApp): a blinking
+ * red mic and the time on the left, "Slide to cancel ‹" moving with the finger. On a cancel the mic
+ * jumps up and drops into a bin that rises to catch it, then the message bar comes back.
  */
 export function HoldBar({ rec }: { rec: VoiceRecorder }) {
   const c = useColors();
   const reduce = useReducedMotion();
-  const pulse = useSharedValue(1);
+  const cancelling = rec.phase === 'cancelling';
+  const blink = useSharedValue(1);
+  const micY = useSharedValue(0);
+  const micTurn = useSharedValue(0);
+  const micGone = useSharedValue(1);
+  const binY = useSharedValue(40);
   useEffect(() => {
-    if (!reduce) pulse.set(withRepeat(withTiming(0.2, { duration: 550 }), -1, true));
-  }, [reduce, pulse]);
-  const dot = useAnimatedStyle(() => ({ opacity: pulse.get() }));
+    if (!reduce && !cancelling) blink.set(withRepeat(withTiming(0.25, { duration: 520 }), -1, true));
+  }, [reduce, cancelling, blink]);
+  useEffect(() => {
+    if (!cancelling) return;
+    blink.set(1);
+    if (reduce) {
+      micGone.set(withTiming(0, { duration: 200 }));
+      return;
+    }
+    micY.set(withSequence(withTiming(-58, { duration: 300, easing: Easing.out(Easing.quad) }), withTiming(6, { duration: 280, easing: Easing.in(Easing.quad) })));
+    micTurn.set(withTiming(1, { duration: 580 }));
+    micGone.set(withDelay(520, withTiming(0, { duration: 80 })));
+    binY.set(withSequence(withDelay(220, withTiming(0, { duration: 220 })), withDelay(260, withTiming(44, { duration: 220 }))));
+  }, [cancelling, reduce, blink, micY, micTurn, micGone, binY]);
+
+  const micStyle = useAnimatedStyle(() => ({ opacity: blink.get() * micGone.get(), transform: [{ translateY: micY.get() }, { rotate: `${micTurn.get() * -200}deg` }] }));
+  const binStyle = useAnimatedStyle(() => ({ transform: [{ translateY: binY.get() }] }));
   const slide = useAnimatedStyle(() => ({
     opacity: 1 + Math.max(-1, rec.dx.get() / CANCEL_AT),
-    transform: [{ translateX: rec.dx.get() * 0.6 }],
+    transform: [{ translateX: rec.dx.get() }],
   }));
   return (
-    <Animated.View entering={FadeIn.duration(120)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingLeft: space.sm }}>
-      <Animated.View style={dot}>
-        <Icon name="mic" size={20} color={c.red} />
-      </Animated.View>
-      <Text variant="body" style={{ marginLeft: space.sm, width: 54, fontVariant: ['tabular-nums'] }}>
-        {clock(rec.durationMs)}
-      </Text>
-      <Animated.View style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 }, slide]}>
-        <Text variant="subheadline" color="secondaryLabel">
-          Slide to cancel
-        </Text>
-        <Icon name="back" size={14} color={c.secondaryLabel} />
-      </Animated.View>
-    </Animated.View>
+    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', height: 44, paddingLeft: space.sm }}>
+      <View style={{ width: 24, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+        <Animated.View style={[{ position: 'absolute', bottom: 2 }, binStyle]}>
+          <Icon name="trashLine" size={22} color={c.secondaryLabel} weight="regular" />
+        </Animated.View>
+        <Animated.View style={micStyle}>
+          <Icon name="mic" size={21} color={c.red} />
+        </Animated.View>
+      </View>
+      {cancelling ? null : (
+        <>
+          <Text variant="body" style={{ marginLeft: space.sm, width: 52, fontVariant: ['tabular-nums'] }}>
+            {clock(rec.durationMs)}
+          </Text>
+          <Animated.View style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, paddingRight: space.lg }, slide]}>
+            <Text variant="body" color="secondaryLabel">
+              Slide to cancel
+            </Text>
+            <Icon name="back" size={15} color={c.secondaryLabel} weight="medium" />
+          </Animated.View>
+        </>
+      )}
+    </View>
   );
 }
 
-/** Locked: recording hands-free. A bin, the blinking dot and the time, and send (as WhatsApp). */
-export function RecordingBar({ durationMs, onCancel, onSend }: { durationMs: number; onCancel: () => void; onSend: () => void }) {
-  const c = useColors();
-  const reduce = useReducedMotion();
-  const pulse = useSharedValue(1);
-  useEffect(() => {
-    if (!reduce) pulse.set(withRepeat(withTiming(0.25, { duration: 600 }), -1, true));
-  }, [reduce, pulse]);
-  const dot = useAnimatedStyle(() => ({ opacity: pulse.get() }));
+/** The live waveform: newest on the right, quiet moments as dots (as WhatsApp). */
+function LiveWave({ levels, color }: { levels: number[]; color: string }) {
+  const [width, setWidth] = useState(0);
+  const fit = Math.max(1, Math.floor(width / 4));
+  const shown = levels.slice(-fit);
   return (
-    <Animated.View entering={FadeIn.duration(150)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 }}>
-      <Pressable onPress={onCancel} hitSlop={8} accessibilityRole="button" accessibilityLabel="Delete recording" style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
-        <Icon name="trashLine" size={22} color={c.label} />
-      </Pressable>
-      <Glass style={{ flex: 1, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg }}>
-        <Animated.View style={[{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: c.red }, dot]} />
-        <Text variant="body" style={{ flex: 1, fontVariant: ['tabular-nums'] }}>
-          {clock(durationMs)}
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flex: 1, height: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 2, overflow: 'hidden' }}>
+      {shown.map((v, i) => (
+        <View key={i} style={{ width: 2, height: Math.max(2, Math.round(v * 26)), borderRadius: 1, backgroundColor: color }} />
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Locked: recording hands-free, in two rows (as WhatsApp). On top, the time and the live waveform;
+ * below, the bin, pause (a mic to carry on once paused) and send.
+ */
+export function LockedPanel({ rec }: { rec: VoiceRecorder }) {
+  const c = useColors();
+  const paused = rec.phase === 'paused';
+  return (
+    <Animated.View entering={FadeIn.duration(160)} style={{ flex: 1, gap: 10 }}>
+      <Glass style={{ height: 48, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg }}>
+        <Text variant="body" weight="600" style={{ fontVariant: ['tabular-nums'], minWidth: 44 }}>
+          {clock(rec.durationMs)}
         </Text>
-        <Icon name="lock" size={14} color={c.secondaryLabel} />
+        <LiveWave levels={rec.levels} color={paused ? c.secondaryLabel : c.label} />
       </Glass>
-      <Pressable
-        onPress={onSend}
-        accessibilityRole="button"
-        accessibilityLabel="Send voice note"
-        hitSlop={6}
-        style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint, transform: [{ scale: pressed ? 0.92 : 1 }] })}
-      >
-        <Icon name="paperplane" size={18} color="#FFFFFF" />
-      </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 }}>
+        <GlassButton icon="trashLine" label="Delete recording" size={44} weight="regular" iconScale={0.5} color={c.red} onPress={() => void rec.stop(false)} />
+        {paused ? (
+          <GlassButton icon="micLine" label="Carry on recording" size={44} weight="regular" iconScale={0.5} onPress={rec.resume} />
+        ) : (
+          <GlassButton icon="pauseBare" label="Pause recording" size={44} weight="regular" iconScale={0.42} onPress={rec.pause} />
+        )}
+        <Pressable
+          onPress={() => void rec.stop(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Send voice note"
+          hitSlop={6}
+          style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint, transform: [{ scale: pressed ? 0.92 : 1 }] })}
+        >
+          <Icon name="paperplane" size={18} color="#FFFFFF" />
+        </Pressable>
+      </View>
     </Animated.View>
   );
 }
