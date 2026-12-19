@@ -431,23 +431,17 @@ describe('Circles', () => {
     await s.w.a.post(`/discover/${s.m1.id}`, { circleId: s.circleId, action: 'INTERESTED' }).expect(404);
   });
 
-  it('joining needs a photo and records photo-sharing consent', async () => {
+  it('joining records photo-sharing consent (everyone has a photo first, ADR 0069)', async () => {
     const r = await person(R);
     const circle = (await r.a.put('/circles/mine', { members: await starters(r) }).expect(200)).body.circle;
-    // An account from before ADR 0069, with no photo yet.
-    const m = { cookie: await signInNamed(ctx, M1.phone, M1.e164, M1.name, { face: false }) } as Who;
-    m.a = api(ctx, m.cookie);
-    m.id = await idOf(M1);
+    const m = await person(M1);
     await onboard(ctx, m.cookie);
     await m.a.patch('/participants/me/preferences', { partnerAreas: [], dealBreakers: [] }).expect(200);
     await m.a.patch('/participants/me/basics', { gender: 'MAN', seekingGender: 'WOMAN' }).expect(200);
     await m.a.post('/participants/me/activate').expect(200);
     await befriend(r, m);
     await r.a.post('/circles/mine/members', { userId: m.id, vouch: 'KNOWN_PERSONALLY' }).expect(200);
-    const res = await m.a.post(`/circles/${circle.id}/invite/accept`, {}).expect(409);
-    expect(res.body.code).toBe('PHOTO_REQUIRED');
     expect((await m.a.get('/circles/memberships').expect(200)).body[0]).toMatchObject({ status: 'INVITED', invite: { broughtBy: null } });
-    await upload(m).expect(200);
     await m.a.post(`/circles/${circle.id}/invite/accept`, { showInCircle: false }).expect(200);
     await m.a.patch(`/circles/${circle.id}/membership`, { showInCircle: true }).expect(200);
     expect(
