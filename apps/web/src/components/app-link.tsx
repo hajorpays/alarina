@@ -1,15 +1,33 @@
+import { headers } from 'next/headers';
+
 /** Where the app can be downloaded once it's published. Unset: "coming soon". */
-const STORES = [
-  { label: 'App Store', href: process.env.NEXT_PUBLIC_APP_STORE_URL },
-  { label: 'Google Play', href: process.env.NEXT_PUBLIC_PLAY_STORE_URL },
-];
+const STORES = {
+  ios: { label: 'App Store', href: process.env.NEXT_PUBLIC_APP_STORE_URL },
+  android: { label: 'Google Play', href: process.env.NEXT_PUBLIC_PLAY_STORE_URL },
+} as const;
+
+type Device = keyof typeof STORES | 'other';
+
+/** Which phone opened the link, from the user agent. Only picks the store button: never stored. */
+function deviceOf(ua: string): Device {
+  if (/android/i.test(ua)) return 'android';
+  if (/iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && /mobile/i.test(ua))) return 'ios';
+  return 'other';
+}
+
+const solid = 'inline-flex h-12 items-center justify-center rounded-full bg-ink px-6 font-semibold text-white';
+const outline = 'inline-flex h-12 items-center justify-center rounded-full border border-ink/15 bg-white px-4 font-semibold text-ink';
 
 /**
- * A shared link that belongs in the app (ADR 0041): open it there if installed, or get the app.
- * An app store can't pass the link through an install, so someone new taps it again afterwards.
+ * A shared link that belongs in the app (ADR 0041, 0070). With the app installed, verified app links
+ * open it directly and this page is never seen; so the page leads with getting the app, from the
+ * store for the phone that opened it. A store can't pass the link through an install, so someone
+ * new taps it again afterwards.
  */
-export function AppLink({ kicker, heading, steps, appHref }: { kicker: string; heading: string; steps: string[]; appHref: string }) {
-  const live = STORES.filter((s) => s.href);
+export async function AppLink({ kicker, heading, steps, appHref }: { kicker: string; heading: string; steps: string[]; appHref: string }) {
+  const device = deviceOf((await headers()).get('user-agent') ?? '');
+  const mine = device === 'other' ? null : STORES[device];
+  const live = Object.values(STORES).filter((s) => s.href);
   return (
     <div className="glass-strong flex flex-col gap-6 rounded-[30px] p-6 sm:p-8">
       <div>
@@ -22,19 +40,32 @@ export function AppLink({ kicker, heading, steps, appHref }: { kicker: string; h
         ))}
       </ol>
       <div className="flex flex-col gap-3">
-        <a href={appHref} className="inline-flex h-12 items-center justify-center rounded-full bg-ink px-6 font-semibold text-white">
-          Open in MyAlárinà
-        </a>
-        {live.length ? (
-          <div className="flex gap-3">
-            {live.map((s) => (
-              <a key={s.label} href={s.href} className="inline-flex h-12 flex-1 items-center justify-center rounded-full border border-ink/15 bg-white px-4 font-semibold text-ink">
-                {s.label}
-              </a>
-            ))}
-          </div>
+        {mine?.href ? (
+          <>
+            <a href={mine.href} className={solid}>
+              Get MyAlárinà on {mine.label}
+            </a>
+            <a href={appHref} className={outline}>
+              I have the app: Open It
+            </a>
+          </>
         ) : (
-          <p className="text-subheadline text-ink-soft">Coming soon to the App Store and Google Play.</p>
+          <>
+            <a href={appHref} className={solid}>
+              Open in MyAlárinà
+            </a>
+            {live.length ? (
+              <div className="flex gap-3">
+                {live.map((s) => (
+                  <a key={s.label} href={s.href} className={`${outline} flex-1`}>
+                    {s.label}
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="text-subheadline text-ink-soft">Coming soon to the App Store and Google Play.</p>
+            )}
+          </>
         )}
       </div>
     </div>
