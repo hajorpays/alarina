@@ -7,6 +7,7 @@ import { CompanionCheckIn } from '@/features/companion-check-in';
 import { useAppLife } from '@/lib/app-life';
 import { takeCircleLink, takeFriendCode, takeInvite, takePassLink, takeReferral } from '@/lib/pending-link';
 import { installReferrer, markInstallReferrerUsed } from '@/lib/install-referrer';
+import { sharedLinkPath } from '@/features/get-app';
 import { PushProvider } from '@/lib/push';
 import { useSession } from '@/lib/session';
 import { PhotoRequired } from '@/features/photo-required';
@@ -23,6 +24,11 @@ export default function AppLayout() {
 /** Opens whatever link was waiting for you to sign in, once. */
 function openWaiting() {
   void markInstallReferrerUsed();
+  // Web: signed in already, the link's own page is open; just let go of the held copy.
+  if (Platform.OS === 'web' && sharedLinkPath(window.location.pathname)) {
+    [takeReferral, takeInvite, takeCircleLink, takePassLink, takeFriendCode].forEach((take) => take());
+    return;
+  }
   const token = takeReferral();
   if (token) router.push({ pathname: '/r/[token]', params: { token } });
   const invite = takeInvite();

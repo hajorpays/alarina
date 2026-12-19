@@ -111,3 +111,33 @@ export function takeFriendCode(): string | null {
   pendingFriend = null;
   return c;
 }
+
+/** Hold any shared MyAlárinà link (or its path) until you're signed in. True if it was one. */
+export function rememberSharedLink(link: string): boolean {
+  const referral = referralToken(link);
+  if (referral) {
+    rememberReferral(referral);
+    return true;
+  }
+  const invite = inviteToken(link);
+  if (invite) {
+    rememberInvite(invite);
+    return true;
+  }
+  const circle = circleLinkToken(link);
+  if (circle) {
+    rememberCircleLink(circle);
+    return true;
+  }
+  const pass = passLinkToken(link);
+  if (pass) {
+    rememberPassLink(pass);
+    return true;
+  }
+  const friend = friendCodeFromLink(link);
+  if (friend) {
+    rememberFriendCode(friend);
+    return true;
+  }
+  return false;
+}

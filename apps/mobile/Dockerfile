@@ -15,7 +15,11 @@ COPY packages/shared packages/shared
 COPY apps/mobile apps/mobile
 ARG EXPO_PUBLIC_API_URL
 ARG EXPO_PUBLIC_WEB_URL
+# Optional: once the app is published, phone browsers opening a shared link get these store buttons.
+ARG EXPO_PUBLIC_APP_STORE_URL=""
+ARG EXPO_PUBLIC_PLAY_STORE_URL=""
 ENV EXPO_PUBLIC_API_URL=$EXPO_PUBLIC_API_URL EXPO_PUBLIC_WEB_URL=$EXPO_PUBLIC_WEB_URL \
+    EXPO_PUBLIC_APP_STORE_URL=$EXPO_PUBLIC_APP_STORE_URL EXPO_PUBLIC_PLAY_STORE_URL=$EXPO_PUBLIC_PLAY_STORE_URL \
     NODE_ENV=production EXPO_NO_TELEMETRY=1 CI=1
 RUN test -n "$EXPO_PUBLIC_API_URL" && test -n "$EXPO_PUBLIC_WEB_URL" \
  && pnpm --filter @alarina/shared build \

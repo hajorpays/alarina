@@ -1,17 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { application } from '@/lib/native';
-import {
-  circleLinkToken,
-  friendCodeFromLink,
-  inviteToken,
-  passLinkToken,
-  referralToken,
-  rememberCircleLink,
-  rememberFriendCode,
-  rememberInvite,
-  rememberPassLink,
-  rememberReferral,
-} from '@/lib/pending-link';
+import { rememberSharedLink } from '@/lib/pending-link';
 
 const USED = 'install-referrer-used';
 
@@ -40,16 +29,7 @@ export const installReferrer: Promise<void> = (async () => {
   if (await SecureStore.getItemAsync(USED)) return;
   const link = linkFromReferrer(await application.getInstallReferrerAsync());
   if (!link) return;
-  const referral = referralToken(link);
-  const invite = inviteToken(link);
-  const circle = circleLinkToken(link);
-  const pass = passLinkToken(link);
-  const friend = friendCodeFromLink(link);
-  if (referral) rememberReferral(referral);
-  else if (invite) rememberInvite(invite);
-  else if (circle) rememberCircleLink(circle);
-  else if (pass) rememberPassLink(pass);
-  else if (friend) rememberFriendCode(friend);
+  rememberSharedLink(link);
 })().catch(() => undefined);
 
 /** Once signed in and the link has opened, an install's referrer is never used again. */

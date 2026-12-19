@@ -5,7 +5,8 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
-import { referralToken, rememberReferral } from '@/lib/pending-link';
+import { rememberSharedLink } from '@/lib/pending-link';
+import { GetApp, phoneOf, sharedLinkPath } from '@/features/get-app';
 import { LaunchSplash } from '@/features/launch-splash';
 import { UnlockScreen } from '@/features/unlock-screen';
 import { PrivacyCover } from '@/features/privacy-cover';
@@ -23,11 +24,12 @@ import { useColors, useIsDark } from '@/theme/use-theme';
 void SplashScreen.preventAutoHideAsync();
 void loadAppearance();
 
-// Web build: a referral link (/r/<token>) opened while signed out still opens after sign-in.
-if (Platform.OS === 'web' && typeof window !== 'undefined') {
-  const token = referralToken(window.location.pathname);
-  if (token) rememberReferral(token);
-}
+// Web build: a shared link (/f, /c, /p, /i, /r) opened while signed out still opens after sign-in.
+// Opened in a phone's browser, it first offers that phone's app store (ADR 0070).
+const WEB = Platform.OS === 'web' && typeof window !== 'undefined';
+const SHARED = WEB ? sharedLinkPath(window.location.pathname) : null;
+const PHONE = WEB && SHARED ? phoneOf(navigator.userAgent) : null;
+if (SHARED) rememberSharedLink(SHARED);
 
 function RootStack() {
   const { status } = useSession();
@@ -35,6 +37,7 @@ function RootStack() {
   const dark = useIsDark();
   const ready = status !== 'loading';
   const [launching, setLaunching] = useState(true);
+  const [getApp, setGetApp] = useState(!!(SHARED && PHONE));
   const launched = useCallback(() => setLaunching(false), []);
 
   useEffect(() => {
@@ -66,6 +69,7 @@ function RootStack() {
       </Stack>
       {status === 'locked' || status === 'offline' ? <UnlockScreen ready={!launching} /> : null}
       {launching ? <LaunchSplash onDone={launched} /> : null}
+      {getApp && SHARED && PHONE ? <GetApp path={SHARED} phone={PHONE} onContinue={() => setGetApp(false)} /> : null}
       <ActionSheetHost />
       <ToastHost />
       <PrivacyCover />
