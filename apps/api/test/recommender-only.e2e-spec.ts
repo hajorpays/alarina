@@ -71,7 +71,8 @@ describe('Recommender-only accounts', () => {
     expect((await r.a.post('/participants/me/start', START).expect(403)).body.code).toBe('RECOMMENDER_ONLY');
     // Saying "single" in the same request doesn't sneak past an earlier answer: it replaces it.
     expect((await r.a.post('/participants/me/start', { ...START, relationshipStatus: 'ENGAGED' }).expect(403)).body.code).toBe('RECOMMENDER_ONLY');
-    expect(await ctx.prisma.participantProfile.count({ where: { userId: r.id } })).toBe(0);
+    // Only the photo-only profile (ADR 0069): no answers, never activated.
+    expect(await ctx.prisma.participantProfile.count({ where: { userId: r.id, OR: [{ preferences: { isNot: null } }, { activatedAt: { not: null } }] } })).toBe(0);
     await r.a.put('/participants/me/relationship-status', { status: 'NOT_A_STATUS' }).expect(400);
 
     // Life changes: once single, they can join.

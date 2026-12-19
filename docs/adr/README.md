@@ -70,5 +70,7 @@
 | [0066](0066-referrals.md) | Referrals: whoever someone befriends within 48 hours of joining brought them in; once the friend has been set up 7 days, both get 2 days of Plus (referrer at most 8 a year), given in a Monday batch with no names; no money, vouches never rewarded | Accepted |
 | [0067](0067-whatsapp-style-chat.md) | WhatsApp-style chat: messages stay (disappearing off unless someone turns it on), photos stay unless the sender picks View once (one look, no replay, no timer), edit within 15 minutes; after viewing, Save in Chat, streaks and screenshot notices removed. Supersedes those parts of 0052 and 0057 | Accepted |
 | [0068](0068-whatsapp-style-chat-list.md) | WhatsApp-style chat list: big title and search under a slim bar, filter chips, flat rows, swipe right for Unread/Pin and left for More/Archive, mark as unread, Read All, New chat with friends | Accepted |
+| [0069](0069-everyone-has-a-photo.md) | Everyone has a photo: a required first step for every account, anyone can upload, your main photo shows wherever your name does (friends, circles, chats), and people without one are never listed | Accepted |
+| [0070](0070-add-friends-by-qr.md) | Add friends by QR or link, not by typing codes: your QR with your photo in the middle, Scan with the camera, Share Link, Paste a Link; the code stays inside the link | Accepted |
 
 All numeric limits in these ADRs are **initial configurable defaults**, not hard-coded constants.

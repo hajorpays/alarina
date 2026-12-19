@@ -81,10 +81,10 @@ describe('Member photos', () => {
   }
 
   describe('uploading', () => {
-    it('needs participation, accepts only real JPEGs of a sensible size', async () => {
-      const cookie = await signInNamed(ctx, B.phone, B.e164, B.name);
+    it('anyone can add a photo (ADR 0069), and only real JPEGs of a sensible size', async () => {
+      const cookie = await signInNamed(ctx, B.phone, B.e164, B.name, { face: false });
       const b = { cookie, a: api(ctx, cookie) };
-      expect((await upload(b, fakeJpeg()).expect(409)).body.code).toBe('PARTICIPATION_NOT_STARTED');
+      expect((await b.a.get('/auth/me').expect(200)).body.hasPhoto).toBe(false);
       await onboard(ctx, cookie);
       await upload(b, Buffer.from('\x89PNG\r\n\x1a\n0000000000', 'binary')).expect(422);
       await upload(b, fakeJpeg(100, 100)).expect(422);
@@ -111,7 +111,7 @@ describe('Member photos', () => {
     });
 
     it('cannot share before uploading; sharing is a separate, revocable consent', async () => {
-      const cookie = await signInNamed(ctx, B.phone, B.e164, B.name);
+      const cookie = await signInNamed(ctx, B.phone, B.e164, B.name, { face: false });
       const b = { cookie, a: api(ctx, cookie) };
       await onboard(ctx, cookie);
       await b.a.patch('/privacy/disclosure-permissions', { PHOTO: 'AFTER_MUTUAL' }).expect(422);
@@ -150,16 +150,15 @@ describe('Member photos', () => {
       expect(img.headers['cache-control']).toContain('no-store');
       const events = await ctx.prisma.disclosureEvent.findMany({ where: { proposalId: r.id, stage: 'MUTUAL' } });
       expect(events.some((e) => e.fields.includes('Photo'))).toBe(true);
-      // D never uploaded one.
-      expect((await r.b.a.get(`/introductions/${r.id}`).expect(200)).body.theirPhoto).toBe(false);
-      await r.b.a.get(`/introductions/${r.id}/photo`).expect(404);
+      // D's main photo shows too: everyone has one (ADR 0069).
+      expect((await r.b.a.get(`/introductions/${r.id}`).expect(200)).body.theirPhoto).toBe(true);
     });
 
-    it('stays private when not shared, even after mutual approval', async () => {
+    it('shows the main photo after mutual approval even when not shared for previews (ADR 0069)', async () => {
       const r = await discovered(false);
       await approveBoth(r);
-      expect((await r.d.a.get(`/introductions/${r.id}`).expect(200)).body.theirPhoto).toBe(false);
-      await r.d.a.get(`/introductions/${r.id}/photo`).expect(404);
+      expect((await r.d.a.get(`/introductions/${r.id}`).expect(200)).body.theirPhoto).toBe(true);
+      await r.d.a.get(`/introductions/${r.id}/photo`).expect(200);
     });
 
     it('stops at once when hidden, deleted or blocked', async () => {
@@ -186,13 +185,16 @@ describe('Member photos', () => {
       await ctx.http().get(`/api/v1/introductions/${r.id}/photo`).set(H).expect(401);
     });
 
-    it('is deleted when the person leaves matchmaking', async () => {
+    it('keeps only the main photo when the person leaves matchmaking (ADR 0069)', async () => {
       const r = await discovered();
+      const bId = (await r.b.a.get('/auth/me').expect(200)).body.id as string;
+      await ctx.http().put('/api/v1/participants/me/photos/1').set(H).set('Cookie', r.b.cookie).set('Content-Type', 'image/jpeg').send(fakeJpeg(1080, 1350)).expect(200);
       await r.b.a.post('/participants/me/withdraw').expect(200);
-      expect(await ctx.prisma.profilePhoto.count()).toBe(0);
-      expect(
-        await ctx.prisma.consentRecord.count({ where: { type: 'PROFILE_PHOTO_DISCLOSURE', withdrawnAt: null } }),
-      ).toBe(0);
+      expect((await ctx.prisma.profilePhoto.findMany({ where: { userId: bId }, select: { position: true } })).map((x) => x.position)).toEqual([0]);
+      expect(await ctx.prisma.consentRecord.count({ where: { userId: bId, type: 'PROFILE_PHOTO_DISCLOSURE', withdrawnAt: null } })).toBe(1);
+      expect((await r.b.a.get('/auth/me').expect(200)).body.hasPhoto).toBe(true);
+      // Nothing about the introduction shows it any more.
+      await r.d.a.get(`/introductions/${r.id}/photo`).expect(404);
     });
   });
 });

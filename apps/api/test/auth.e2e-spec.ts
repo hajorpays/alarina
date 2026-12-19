@@ -167,7 +167,7 @@ describe('Authentication (phone OTP + sessions)', () => {
     });
 
     it('does not ask returning users for consent again when the policy is unchanged', async () => {
-      await signIn(ctx, PHONE, E164);
+      await signIn(ctx, PHONE, E164, { face: false });
       await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ phone: PHONE }).expect(202);
       const res = await ctx
         .http()
@@ -381,6 +381,7 @@ describe('Authentication (phone OTP + sessions)', () => {
       expect(Object.keys(res.body).sort()).toEqual([
         'createdAt',
         'emailMasked',
+        'hasPhoto',
         'id',
         'phoneMasked',
         'preferredName',

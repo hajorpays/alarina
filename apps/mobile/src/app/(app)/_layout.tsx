@@ -7,6 +7,8 @@ import { CompanionCheckIn } from '@/features/companion-check-in';
 import { useAppLife } from '@/lib/app-life';
 import { takeCircleLink, takeInvite, takePassLink, takeReferral } from '@/lib/pending-link';
 import { PushProvider } from '@/lib/push';
+import { useSession } from '@/lib/session';
+import { PhotoRequired } from '@/features/photo-required';
 import { useColors } from '@/theme/use-theme';
 
 /**
@@ -19,6 +21,8 @@ export default function AppLayout() {
 
 function MemberLayout() {
   const c = useColors();
+  // Everyone has a photo (ADR 0069): without one, nothing else until it's added.
+  const { me } = useSession();
   useAppLife();
   // A referral link opened before signing in opens now.
   useEffect(() => {
@@ -67,6 +71,7 @@ function MemberLayout() {
       <Stack.Screen name="c/[token]" options={{ headerShown: false, animation: 'fade' }} />
       <Stack.Screen name="p/[token]" options={{ headerShown: false, animation: 'fade' }} />
       <Stack.Screen name="friends/add" options={{ title: 'Add a Friend', ...pushed }} />
+      <Stack.Screen name="friends/scan" options={{ presentation: 'fullScreenModal', headerShown: false }} />
       <Stack.Screen name="circle/pick" options={{ title: 'Choose a Friend', ...pushed }} />
       <Stack.Screen name="circle/offer-pass" options={{ title: 'Pass for a Friend', ...pushed }} />
       <Stack.Screen name="circle/sister" options={{ title: 'Sister Circle', ...pushed }} />
@@ -107,6 +112,7 @@ function MemberLayout() {
     </Stack>
     <WordOfTheDay />
     <CompanionCheckIn />
+    {me && !me.hasPhoto ? <PhotoRequired /> : null}
     </TourProvider>
     </PushProvider>
   );

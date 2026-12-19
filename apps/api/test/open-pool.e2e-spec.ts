@@ -43,8 +43,8 @@ describe('Open singles', () => {
     await resetDb(ctx);
   });
 
-  async function person(who: Person): Promise<Who> {
-    const cookie = await signInNamed(ctx, who.phone, who.e164, who.name);
+  async function person(who: Person, opts: { face?: boolean } = {}): Promise<Who> {
+    const cookie = await signInNamed(ctx, who.phone, who.e164, who.name, opts);
     const id = (await ctx.prisma.user.findFirstOrThrow({ where: { preferredName: who.name } })).id;
     return { cookie, a: api(ctx, cookie), id };
   }
@@ -69,7 +69,8 @@ describe('Open singles', () => {
   const discover = async (who: Who) => (await who.a.get('/discover').expect(200)).body as { open: boolean; cards: { userId: string; circleId: string | null; vouch: string }[] };
 
   it('needs a photo to finish setup, and to be open', async () => {
-    const w = await person(W);
+    // An account from before ADR 0069, with no photo yet.
+    const w = await person(W, { face: false });
     await onboard(ctx, w.cookie);
     await w.a.patch('/participants/me/basics', { gender: 'WOMAN', seekingGender: 'MAN' }).expect(200);
     expect((await w.a.get('/participants/me').expect(200)).body.missing).toContain('photos');

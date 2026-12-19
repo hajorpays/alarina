@@ -20,3 +20,6 @@ export const hasAudio = has('ExpoAudio');
 /** Recent photos in the chat's + sheet need expo-media-library (added after earlier builds). */
 export const mediaLibrary: typeof import('expo-media-library/legacy') | null =
   Platform.OS !== 'web' && has('ExpoMediaLibrary') ? require('expo-media-library/legacy') : null;
+
+/** Scanning a friend's QR needs expo-camera (added after earlier builds). */
+export const camera: typeof import('expo-camera') | null = Platform.OS !== 'web' && has('ExpoCamera') ? require('expo-camera') : null;

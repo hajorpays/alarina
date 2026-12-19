@@ -1,4 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HAS_FACE } from '../common/face';
 import type { CircleVisibility, CircleVouch, EntryRequirement, NigerianState, Prisma, VisitorPassMode } from '@prisma/client';
 import {
   ageOn,
@@ -348,7 +349,9 @@ export class CirclesService {
         { ...card, vouch: '' },
       ]),
     );
-    const active = circle.members.filter((m) => m.status === 'ACTIVE');
+    // Nobody without a photo is listed, even to their coordinator (ADR 0069).
+    const hasFace = (m: (typeof circle.members)[number]) => (m.user.participantProfile?._count.photos ?? 0) > 0;
+    const active = circle.members.filter((m) => m.status === 'ACTIVE' && hasFace(m));
     {
       // Pass asks from Plus members come first among the asks (ADR 0065 §2.7); everyone else keeps
       // their place, and nothing in the view says why.
@@ -418,7 +421,7 @@ export class CirclesService {
         };
       }),
       requests: circle.members
-        .filter((m) => m.status === 'REQUESTED')
+        .filter((m) => m.status === 'REQUESTED' && hasFace(m))
         .map((m) => ({
           memberId: m.id,
           userId: m.userId,
@@ -1479,7 +1482,8 @@ export class CirclesService {
     );
 
     const people = await this.prisma.user.findMany({
-      where: { id: { in: ids }, status: 'ACTIVE' },
+      // A friend without a photo isn't listed until they add one (ADR 0069).
+      where: { id: { in: ids }, status: 'ACTIVE', ...HAS_FACE },
       select: {
         id: true,
         preferredName: true,
@@ -1547,8 +1551,8 @@ export class CirclesService {
             ...(sameCircle.has(p.id) ? (['SAME_CIRCLE'] as const) : []),
           ],
           since: since.get(p.id)!.toISOString(),
-          // Same rule as the photo route: a coordinator who isn't single can still have a photo.
-          photo: (mine.has(p.id) || p.shareWithFriends) && !!pp && pp.status !== 'WITHDRAWN' && pp._count.photos > 0 && p.consents.length > 0,
+          // Every friend listed has a face, and friends always see the main one (ADR 0069).
+          photo: true,
           // Friends see who you are, never what you're looking for (ADR 0032).
           profile:
             shared && pp
@@ -2547,7 +2551,8 @@ export class CirclesService {
     );
     return sources.flatMap((s) => {
       const p = byId.get(s.userId);
-      if (!p) return [];
+      // A card always has a face (ADR 0069).
+      if (!p || !p._count.photos) return [];
       return [
         {
           userId: s.userId,

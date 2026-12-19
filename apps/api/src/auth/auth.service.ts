@@ -598,6 +598,8 @@ export class AuthService {
         appleSubHash: true,
         createdAt: true,
         roles: { select: { role: true }, orderBy: { role: 'asc' } },
+        participantProfile: { select: { photos: { where: { position: 0 }, select: { position: true } } } },
+        consents: { where: { type: 'PROFILE_PHOTO_DISCLOSURE', status: 'GRANTED', withdrawnAt: null }, select: { id: true }, take: 1 },
       },
     });
     return {
@@ -611,6 +613,7 @@ export class AuthService {
         apple: !!user.appleSubHash,
       },
       createdAt: user.createdAt.toISOString(),
+      hasPhoto: !!user.participantProfile?.photos.length && user.consents.length > 0,
     };
   }
 

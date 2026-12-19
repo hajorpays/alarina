@@ -213,7 +213,7 @@ export default function Profile() {
           <EditPill label="Edit" />
         </Pressable>
         <PlusRow />
-        <AccountRow icon="personAdd" title="Friend code" onPress={() => router.push('/friends/add')} />
+        <AccountRow icon="personAdd" title="Add a Friend" onPress={() => router.push('/friends/add')} />
         {data ? <AccountRow icon="heartLine" title="Relationship status" detail={data.relationshipStatus ? RELATIONSHIP_STATUSES[data.relationshipStatus] : 'Add'} onPress={changeStatus} /> : null}
         {dating ? <AccountRow icon="quoteLine" title="Prompts" onPress={() => router.push('/prompts')} /> : null}
         {dating ? <AccountRow icon="privateEye" title="Private Mode and travel" detail="Plus" onPress={() => router.push('/plus-settings')} /> : null}

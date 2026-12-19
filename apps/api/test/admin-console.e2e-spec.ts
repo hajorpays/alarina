@@ -311,6 +311,7 @@ describe('Admin dashboard API (ADR 0062)', () => {
 
       // Photos: super admins only, each view audited.
       const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
+      await ctx.prisma.profilePhoto.deleteMany({ where: { userId: m.id } });
       await ctx.prisma.profilePhoto.create({
         data: { userId: m.id, position: 0, dataEncrypted: crypto.encrypt(bytes.toString('base64')), width: 10, height: 10, sizeBytes: bytes.length },
       });

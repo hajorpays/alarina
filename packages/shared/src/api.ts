@@ -34,6 +34,8 @@ export interface MeResponse {
   /** How this account can sign in besides an email code (ADR 0029). */
   signInMethods: { google: boolean; apple: boolean };
   createdAt: string;
+  /** Has a main photo that shows (ADR 0069). Without one, the app asks for it before anything else. */
+  hasPhoto: boolean;
 }
 
 export interface SessionSummary {

@@ -9,6 +9,7 @@ import {
   codeFrom,
   createTestApp,
   emailCodeFrom,
+  giveFace,
   H,
   resetDb,
   signIn,
@@ -301,10 +302,11 @@ describe('Nominations & invitations (Phase 2)', () => {
 
     it('shows JOINED only when the nominee chooses to share it', async () => {
       const { a, token } = await invite();
-      await acceptAs(token, NOMINEE.e164, { letNominatorKnow: true }).then((r) =>
-        expect(r.status).toBe(200),
-      );
+      const res = await acceptAs(token, NOMINEE.e164, { letNominatorKnow: true });
+      expect(res.status).toBe(200);
       expect((await list(a))[0]!.status).toBe('JOINED');
+      // Friends are listed once they have their photo (ADR 0069), which the app asks for first.
+      await giveFace(ctx, ([] as string[]).concat(res.headers['set-cookie'] ?? [])[0]!.split(';')[0]!);
       // Letting the nominator know also makes them friends (ADR 0032).
       const friends = await api(ctx, a).get('/circles/friends').expect(200);
       expect(friends.body).toHaveLength(1);

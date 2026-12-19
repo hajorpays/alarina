@@ -82,7 +82,7 @@
         "expo-image-picker",
         {
           "photosPermission": "MyAlárinà uses the photos and videos you choose for your profile or to send in a chat.",
-          "cameraPermission": "MyAlárinà uses the camera only when you take a photo or video to send.",
+          "cameraPermission": "MyAlárinà uses the camera only when you take a photo or video to send, or scan a friend's QR.",
           "microphonePermission": "MyAlárinà uses the microphone only while you record a voice note or video."
         }
       ],
@@ -114,6 +114,14 @@
             "photo",
             "video"
           ]
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "MyAlárinà uses the camera only when you take a photo or video to send, or scan a friend's QR.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
         }
       ]
     ],

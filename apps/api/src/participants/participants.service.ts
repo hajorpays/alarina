@@ -1,3 +1,4 @@
+import { joined, JOINED_SELECT } from '../common/face';
 import { closeEmptyCircles } from '../circles/empty-circles';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { ConsentType, Prisma } from '@prisma/client';
@@ -63,7 +64,7 @@ const WITHDRAWAL_CONSENTS: ConsentType[] = [
   'PLATFORM_DISCOVERY',
   'IDENTITY_VERIFICATION',
   'RECOMMENDATION_DISCLOSURE',
-  'PROFILE_PHOTO_DISCLOSURE',
+  // Not PROFILE_PHOTO_DISCLOSURE: everyone keeps a main photo where their name shows (ADR 0069).
 ];
 
 /** Trust facts kept outside the profile (separate records — CLAUDE.md §8 invariants 3–4). */
@@ -240,7 +241,8 @@ export class ParticipantsService {
     const faith = this.dec(pr?.faithEncrypted) as Faith | null;
     const importance = this.dec(pr?.faithImportanceEncrypted) as FaithImportance | null;
     return {
-      status: p?.status ?? 'NOT_STARTED',
+      // A bare profile that only holds your photo (ADR 0069) hasn't started matchmaking.
+      status: !p || (p.status === 'ONBOARDING' && !p.preferences) ? 'NOT_STARTED' : p.status,
       dateOfBirth: dob,
       age: dob ? ageOn(dob, now) : null,
       state: p?.state ?? null,
@@ -309,7 +311,7 @@ export class ParticipantsService {
       where: { userId },
       include: FULL_INCLUDE,
     });
-    if (!p || p.status === 'WITHDRAWN') throw notStarted();
+    if (!p || !joined(p)) throw notStarted();
     const now = new Date();
     const trust = await this.trustFacts(userId, now);
     const v = this.toView(p, now, trust);
@@ -366,8 +368,8 @@ export class ParticipantsService {
       );
     });
     if (taken) {
-      const p = await this.prisma.participantProfile.findUnique({ where: { userId }, select: { status: true } });
-      if (p && p.status !== 'WITHDRAWN') await this.withdraw(userId, requestId);
+      const p = await this.prisma.participantProfile.findUnique({ where: { userId }, select: JOINED_SELECT });
+      if (joined(p)) await this.withdraw(userId, requestId);
     }
     return this.view(userId);
   }
@@ -401,13 +403,15 @@ export class ParticipantsService {
     await this.prisma.$transaction(async (tx) => {
       await lockKey(tx, `participant:${userId}`);
       await this.assertSingle(tx, userId);
-      const existing = await tx.participantProfile.findUnique({ where: { userId } });
+      const existing = await tx.participantProfile.findUnique({ where: { userId }, include: { preferences: { select: { userId: true } } } });
       for (const type of PARTICIPATION_CONSENTS) {
         await this.consent.grant(tx, userId, type, 'WEB_ONBOARDING', requestId);
       }
-      if (existing && existing.status !== 'WITHDRAWN') return;
+      // A bare profile holding only your photo (ADR 0069) is filled in like a new one.
+      const bare = !!existing && existing.status === 'ONBOARDING' && !existing.preferences;
+      if (existing && existing.status !== 'WITHDRAWN' && !bare) return;
 
-      if (existing) {
+      if (existing && !bare) {
         await tx.participantProfile.update({
           where: { userId },
           data: {
@@ -417,8 +421,10 @@ export class ParticipantsService {
             startedAt: new Date(),
           },
         });
-      } else {
+      } else if (!existing) {
         await tx.participantProfile.create({ data: { userId } });
+      } else {
+        await tx.participantProfile.update({ where: { userId }, data: { startedAt: new Date() } });
       }
       await tx.participantPreferences.create({ data: { userId } });
       await tx.matchmakingPoolSetting.create({ data: { userId } });
@@ -428,6 +434,7 @@ export class ParticipantsService {
           field,
           level: defaultDisclosure()[field],
         })),
+        skipDuplicates: true,
       });
       await this.audit.record(
         {
@@ -447,8 +454,8 @@ export class ParticipantsService {
   /** Loads the caller's own non-withdrawn profile inside a transaction, or refuses. */
   private async ownProfile(tx: Db, userId: string) {
     await lockKey(tx, `participant:${userId}`);
-    const p = await tx.participantProfile.findUnique({ where: { userId } });
-    if (!p || p.status === 'WITHDRAWN') throw notStarted();
+    const p = await tx.participantProfile.findUnique({ where: { userId }, include: { preferences: { select: { userId: true } } } });
+    if (!p || !joined(p)) throw notStarted();
     return p;
   }
 
@@ -533,7 +540,8 @@ export class ParticipantsService {
       await tx.relationshipIntention.deleteMany({ where: { userId } });
       await tx.participantPreferences.deleteMany({ where: { userId } });
       await tx.disclosurePermission.deleteMany({ where: { userId } });
-      await tx.profilePhoto.deleteMany({ where: { userId } });
+      // The main photo stays: it shows wherever your name does (ADR 0069). The rest were for matchmaking.
+      await tx.profilePhoto.deleteMany({ where: { userId, position: { gt: 0 } } });
       await tx.matchmakingPoolSetting.deleteMany({ where: { userId } });
       await tx.participantProfile.update({
         where: { userId },

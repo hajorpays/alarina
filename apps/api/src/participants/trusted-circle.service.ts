@@ -1,3 +1,4 @@
+import { joined, JOINED_SELECT } from '../common/face';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { TrustPermission } from '@prisma/client';
 import {
@@ -47,9 +48,9 @@ export class TrustedCircleService {
   private async requireParticipant(db: Db, userId: string) {
     const p = await db.participantProfile.findUnique({
       where: { userId },
-      select: { status: true },
+      select: JOINED_SELECT,
     });
-    if (!p || p.status === 'WITHDRAWN') {
+    if (!joined(p)) {
       throw new AppError(
         HttpStatus.CONFLICT,
         'PARTICIPATION_NOT_STARTED',

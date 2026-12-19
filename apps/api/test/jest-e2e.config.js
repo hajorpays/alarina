@@ -7,5 +7,6 @@ module.exports = {
   testEnvironment: 'node',
   setupFiles: ['<rootDir>/setup-env.ts'],
   globalSetup: '<rootDir>/global-setup.ts',
-  testTimeout: 30000,
+  // Every test account adds a photo on sign-in (ADR 0069), which takes a moment on a busy machine.
+  testTimeout: 60000,
 };

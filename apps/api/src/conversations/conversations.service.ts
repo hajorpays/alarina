@@ -1,4 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HAS_FACE } from '../common/face';
 import type { Conversation, ConversationCloseReason, MessageKind, Prisma } from '@prisma/client';
 import {
   CONVERSATION_STATE_MESSAGES,
@@ -389,9 +390,13 @@ export class ConversationsService {
       include: WITH_PEOPLE,
       orderBy: [{ lastMessageAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
     });
+    // Someone without a photo isn't shown in your chats until they add one (ADR 0069).
+    const others = [...new Set(rows.flatMap((c) => (c.kind === 'CHECK_IN' ? [] : c.members.filter((m) => m.userId !== userId).map((m) => m.userId))))];
+    const faces = new Set((await this.prisma.user.findMany({ where: { id: { in: others }, ...HAS_FACE }, select: { id: true } })).map((u) => u.id));
     const out: ConversationSummary[] = [];
     for (const c of rows) {
       const me = c.members.find((m) => m.userId === userId)!;
+      if (c.kind !== 'CHECK_IN' && c.members.some((m) => m.userId !== userId && !faces.has(m.userId))) continue;
       // "Delete chat": gone from your list until someone writes again.
       if (me.clearedAt && (!c.lastMessageAt || c.lastMessageAt <= me.clearedAt)) continue;
       const other = c.members.find((m) => m.userId !== userId)!;

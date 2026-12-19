@@ -68,14 +68,11 @@ export class PhotosService {
     const dataEncrypted = this.crypto.encrypt(img.data.toString('base64'));
     await this.prisma.$transaction(async (tx) => {
       await lockKey(tx, `participant:${userId}`);
+      // Everyone has a photo (ADR 0069), recommenders too. Without matchmaking it lives on a bare
+      // profile (no preferences, never activated): "not started" to everyone, as the seed's
+      // coordinators. Starting matchmaking later fills it in.
       const p = await tx.participantProfile.findUnique({ where: { userId }, select: { status: true } });
-      if (!p || p.status === 'WITHDRAWN') {
-        throw new AppError(
-          HttpStatus.CONFLICT,
-          'PARTICIPATION_NOT_STARTED',
-          'Start private matchmaking before adding a photo.',
-        );
-      }
+      if (!p) await tx.participantProfile.create({ data: { userId } });
       const count = await tx.profilePhoto.count({ where: { userId } });
       // Never leave a gap: a position past the end becomes "add at the end".
       const at = Math.min(position, count);
@@ -89,6 +86,10 @@ export class PhotosService {
         update: data,
       });
       await this.record(tx, userId, 'photo.uploaded', requestId);
+      // Adding your photo is agreeing it shows wherever your name does (the screen says so, ADR 0069).
+      if (!(await this.consent.isActive(tx, userId, 'PROFILE_PHOTO_DISCLOSURE'))) {
+        await this.consent.grant(tx, userId, 'PROFILE_PHOTO_DISCLOSURE', 'WEB_SETTINGS', requestId);
+      }
     });
   }
 
@@ -189,8 +190,8 @@ export class PhotosService {
     const row = await this.prisma.profilePhoto.findUnique({
       where: { userId_position: { userId: subjectId, position } },
     });
-    // Browsing a circle only ever reaches the photos they chose for Discover.
-    if (!row || (access === 'DISCOVER' && position > 0 && !row.discover)) throw notFound();
+    // Browsing a circle only ever reaches the photos they chose for Discover; knowing someone, their main one.
+    if (!row || (access === 'DISCOVER' && position > 0 && !row.discover) || (access === 'MAIN' && position > 0)) throw notFound();
     return this.decode(row.dataEncrypted);
   }
 
@@ -214,8 +215,45 @@ export class PhotosService {
    * How much of someone's photos a viewer may see: `ALL`, only the ones they chose for Discover
    * (`DISCOVER`, when the only way in is browsing a circle), or nothing (`null`).
    */
-  async access(db: Db, viewerId: string, subjectId: string, now = new Date()): Promise<'ALL' | 'DISCOVER' | null> {
+  async access(db: Db, viewerId: string, subjectId: string, now = new Date()): Promise<'ALL' | 'DISCOVER' | 'MAIN' | null> {
     if (viewerId === subjectId) return 'ALL';
+    const matchmaking = await this.matchmakingAccess(db, viewerId, subjectId, now);
+    if (matchmaking) return matchmaking;
+    // Everyone's face (ADR 0069): wherever someone's name shows to you, their main photo does too.
+    return (await this.knows(db, viewerId, subjectId)) ? 'MAIN' : null;
+  }
+
+  /**
+   * People who see each other's names in the app (ADR 0069): friends, a coordinator and the
+   * people in their circles, and anyone sharing an open chat. Never across a block, never once
+   * they stopped sharing photos or their account isn't active.
+   */
+  private async knows(db: Db, viewerId: string, subjectId: string): Promise<boolean> {
+    const [consented, blocked, subject] = await Promise.all([
+      this.consent.isActive(db, subjectId, 'PROFILE_PHOTO_DISCLOSURE'),
+      db.block.count({ where: { OR: [{ blockerId: viewerId, blockedId: subjectId }, { blockerId: subjectId, blockedId: viewerId }] } }),
+      db.user.findUnique({ where: { id: subjectId }, select: { status: true } }),
+    ]);
+    if (!consented || blocked || subject?.status !== 'ACTIVE') return false;
+    const [lo, hi] = viewerId < subjectId ? [viewerId, subjectId] : [subjectId, viewerId];
+    const [friends, circles, chats] = await Promise.all([
+      db.friendship.count({ where: { lowId: lo, highId: hi, status: 'ACCEPTED' } }),
+      db.circleMember.count({
+        where: {
+          status: 'ACTIVE',
+          OR: [
+            { userId: viewerId, circle: { ownerId: subjectId } },
+            { userId: subjectId, circle: { ownerId: viewerId } },
+          ],
+        },
+      }),
+      db.conversation.count({ where: { status: 'OPEN', AND: [{ members: { some: { userId: viewerId } } }, { members: { some: { userId: subjectId } } }] } }),
+    ]);
+    return friends + circles + chats > 0;
+  }
+
+  /** The matchmaking routes to someone's photos (ADRs 0031–0034, 0038, 0065). */
+  private async matchmakingAccess(db: Db, viewerId: string, subjectId: string, now: Date): Promise<'ALL' | 'DISCOVER' | null> {
     const [consented, blocked, subject] = await Promise.all([
       this.consent.isActive(db, subjectId, 'PROFILE_PHOTO_DISCLOSURE'),
       db.block.count({
@@ -309,9 +347,8 @@ export class PhotosService {
       }),
       this.prisma.user.findUnique({ where: { id: subjectId }, select: { status: true, participantProfile: { select: { status: true } } } }),
     ]);
-    if (!consented || blocked || subject?.status !== 'ACTIVE' || !subject.participantProfile || subject.participantProfile.status === 'WITHDRAWN') {
-      throw notFound();
-    }
+    // Recommenders too (ADR 0069): everyone in a chat shows their face.
+    if (!consented || blocked || subject?.status !== 'ACTIVE') throw notFound();
     const row = await this.prisma.profilePhoto.findUnique({ where: { userId_position: { userId: subjectId, position: 0 } } });
     if (!row) throw notFound();
     return this.decode(row.dataEncrypted);

@@ -39,7 +39,8 @@ describe('Private participation (Phase 3)', () => {
       const a = api(ctx, cookie);
       const before = await a.get('/participants/me').expect(200);
       expect(before.body.status).toBe('NOT_STARTED');
-      expect(await ctx.prisma.participantProfile.count()).toBe(0);
+      // Their photo is kept (ADR 0069), but no matchmaking profile: no answers, never activated.
+      expect(await ctx.prisma.participantProfile.count({ where: { OR: [{ preferences: { isNot: null } }, { activatedAt: { not: null } }] } })).toBe(0);
 
       await a.post('/participants/me/start', { consentParticipation: true }).expect(400);
       await a
@@ -48,7 +49,8 @@ describe('Private participation (Phase 3)', () => {
           consentPreferenceProcessing: false,
         })
         .expect(400);
-      expect(await ctx.prisma.participantProfile.count()).toBe(0);
+      // Their photo is kept (ADR 0069), but no matchmaking profile: no answers, never activated.
+      expect(await ctx.prisma.participantProfile.count({ where: { OR: [{ preferences: { isNot: null } }, { activatedAt: { not: null } }] } })).toBe(0);
 
       const res = await a.post('/participants/me/start', START).expect(200);
       expect(res.body.status).toBe('ONBOARDING');
@@ -62,6 +64,8 @@ describe('Private participation (Phase 3)', () => {
         'ACCOUNT_REGISTRATION',
         'MATCHMAKING_PARTICIPATION',
         'PREFERENCE_PROCESSING',
+        // Given with their photo, which everyone adds first (ADR 0069).
+        'PROFILE_PHOTO_DISCLOSURE',
       ]);
       // Joining is not activation and does not grant the participant role.
       const me = await a.get('/auth/me').expect(200);
@@ -419,7 +423,8 @@ describe('Private participation (Phase 3)', () => {
       const active = await ctx.prisma.consentRecord.findMany({
         where: { userId, status: 'GRANTED', withdrawnAt: null },
       });
-      expect(active.map((c) => c.type)).toEqual(['ACCOUNT_REGISTRATION']);
+      // Their main photo stays where their name shows, so its sharing consent does too (ADR 0069).
+      expect(active.map((c) => c.type).sort()).toEqual(['ACCOUNT_REGISTRATION', 'PROFILE_PHOTO_DISCLOSURE']);
 
       await b.patch('/participants/me/basics', { area: 'IKORODU' }).expect(409);
       const again = await b.post('/participants/me/start', START).expect(200);

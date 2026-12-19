@@ -1,13 +1,14 @@
 ﻿import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request, { type Test as Req } from 'supertest';
-import { CLIENT_HEADER, CLIENT_HEADER_VALUE } from '@alarina/shared';
+import { CLIENT_HEADER, CLIENT_HEADER_VALUE, isAdminRole } from '@alarina/shared';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { loadConfig } from '../src/config/env';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { MockSmsProvider } from '../src/sms/mock-sms.provider';
 import { MockEmailProvider } from '../src/email/mock-email.provider';
+import { fakeJpeg } from './jpeg-fixtures';
 
 export interface TestContext {
   app: NestExpressApplication;
@@ -74,7 +75,7 @@ export function emailCodeFrom(ctx: TestContext, email: string): string {
 }
 
 /** Full sign-in with an email code (registering if needed). Returns the session cookie. */
-export async function signInByEmail(ctx: TestContext, email: string): Promise<string> {
+export async function signInByEmail(ctx: TestContext, email: string, opts: { face?: boolean } = {}): Promise<string> {
   await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ email }).expect(202);
   const res = await ctx
     .http()
@@ -84,11 +85,24 @@ export async function signInByEmail(ctx: TestContext, email: string): Promise<st
     .expect(200);
   const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? [])[0];
   if (!cookie) throw new Error('No session cookie set');
-  return cookie.split(';')[0]!;
+  const session = cookie.split(';')[0]!;
+  if (opts.face !== false) await giveFace(ctx, session);
+  return session;
+}
+
+/**
+ * Everyone has a photo (ADR 0069), and the app asks for it before anything else: test accounts
+ * get one on first sign-in too, unless a suite is about having none (`face: false`).
+ */
+export async function giveFace(ctx: TestContext, cookie: string): Promise<void> {
+  const me = await ctx.http().get('/api/v1/auth/me').set(H).set('Cookie', cookie).expect(200);
+  // Staff use the web dashboard only and never appear to members (ADR 0054).
+  if (me.body.hasPhoto || (me.body.roles as string[]).some(isAdminRole)) return;
+  await ctx.http().put('/api/v1/participants/me/photo').set(H).set('Cookie', cookie).set('Content-Type', 'image/jpeg').send(fakeJpeg()).expect(200);
 }
 
 /** Full sign-in (registering if needed). Returns the session cookie header. */
-export async function signIn(ctx: TestContext, phone: string, e164: string): Promise<string> {
+export async function signIn(ctx: TestContext, phone: string, e164: string, opts: { face?: boolean } = {}): Promise<string> {
   await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ phone }).expect(202);
   const res = await ctx
     .http()
@@ -98,7 +112,9 @@ export async function signIn(ctx: TestContext, phone: string, e164: string): Pro
     .expect(200);
   const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? [])[0];
   if (!cookie) throw new Error('No session cookie set');
-  return cookie.split(';')[0]!;
+  const session = cookie.split(';')[0]!;
+  if (opts.face !== false) await giveFace(ctx, session);
+  return session;
 }
 
 /** Signs in and sets a preferred name (matchmaker onboarding). */
@@ -107,8 +123,9 @@ export async function signInNamed(
   phone: string,
   e164: string,
   preferredName: string,
+  opts: { face?: boolean } = {},
 ): Promise<string> {
-  const cookie = await signIn(ctx, phone, e164);
+  const cookie = await signIn(ctx, phone, e164, opts);
   await ctx
     .http()
     .patch('/api/v1/auth/me')

@@ -148,7 +148,7 @@ describe('Circles', () => {
     const s = await setup();
     const seen = (await s.w.a.get('/circles/friends').expect(200)).body;
     expect(seen).toHaveLength(1);
-    expect(seen[0]).toMatchObject({ userId: s.r.id, name: 'Ronke', how: ['YOUR_RECOMMENDER'], photo: false });
+    expect(seen[0]).toMatchObject({ userId: s.r.id, name: 'Ronke', how: ['YOUR_RECOMMENDER'], photo: true });
     expect(seen[0].circle).toMatchObject({ id: s.circleId, yours: 'MEMBER', pass: null, left: null });
     // A fellow member is not one of your people, and can't be looked up.
     await s.w.a.get(`/circles/friends/${s.m1.id}`).expect(404);
@@ -434,7 +434,10 @@ describe('Circles', () => {
   it('joining needs a photo and records photo-sharing consent', async () => {
     const r = await person(R);
     const circle = (await r.a.put('/circles/mine', { members: await starters(r) }).expect(200)).body.circle;
-    const m = await person(M1);
+    // An account from before ADR 0069, with no photo yet.
+    const m = { cookie: await signInNamed(ctx, M1.phone, M1.e164, M1.name, { face: false }) } as Who;
+    m.a = api(ctx, m.cookie);
+    m.id = await idOf(M1);
     await onboard(ctx, m.cookie);
     await m.a.patch('/participants/me/preferences', { partnerAreas: [], dealBreakers: [] }).expect(200);
     await m.a.patch('/participants/me/basics', { gender: 'MAN', seekingGender: 'WOMAN' }).expect(200);
@@ -665,14 +668,16 @@ describe('Circles', () => {
     ]);
   });
 
-  it('friends see photos and basics only when that person chose to share them, never what they want', async () => {
+  it('friends always see the main photo, and the rest only when that person chose to share it, never what they want', async () => {
     const t = await participant(T, 'WOMAN');
     const o = await participant(O, 'MAN');
     await befriend(o, t);
     const photo = () => ctx.http().get(`/api/v1/people/${t.id}/photos/0`).set(H).set('Cookie', o.cookie);
     const view = async () => (await o.a.get('/circles/friends').expect(200)).body.find((f: { userId: string }) => f.userId === t.id) as { photo: boolean; profile: unknown };
+    // Their main photo shows wherever their name does (ADR 0069); the rest of the profile waits for their choice.
     expect((await view()).profile).toBeNull();
-    await photo().expect(404);
+    expect((await view()).photo).toBe(true);
+    await photo().expect(200);
     expect((await t.a.put('/friends/settings', { shareWithFriends: true }).expect(200)).body).toEqual({ shareWithFriends: true });
     const f = await view();
     expect(f.photo).toBe(true);
@@ -684,7 +689,7 @@ describe('Circles', () => {
     await ctx.http().get(`/api/v1/people/${t.id}/photos/0`).set(H).set('Cookie', x.cookie).expect(404);
     await t.a.put('/friends/settings', { shareWithFriends: false }).expect(200);
     expect((await view()).profile).toBeNull();
-    await photo().expect(404);
+    await photo().expect(200);
     // Someone without a finished profile can't turn it on.
     const y = await person(R3);
     expect((await y.a.put('/friends/settings', { shareWithFriends: true }).expect(409)).body.code).toBe('PROFILE_INCOMPLETE');

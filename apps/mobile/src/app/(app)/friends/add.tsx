@@ -1,10 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState, Fragment } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { shareMessage } from '@/lib/share';
 import type { FriendCodeView, OwnedCircleSummary } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { WEB_URL } from '@/lib/config';
+import { camera, clipboard } from '@/lib/native';
+import { friendCodeFromLink } from '@/lib/pending-link';
+import { useSession } from '@/lib/session';
+import { FriendQr } from '@/features/friend-qr';
+import { PersonPhoto } from '@/ui/kit';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { useLoad } from '@/lib/use-load';
 import { usePlus } from '@/lib/plus';
@@ -18,18 +23,16 @@ import { toast } from '@/ui/toast-store';
 import { Icon } from '@/ui/icon';
 import { Banner, Button, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 
-/** "AB3K9XQ2" → "AB3K-9XQ2": easier to read out. */
-const pretty = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
 
 type Tab = 'ON' | 'NEW';
 
 /**
  * Add a friend (ADR 0032, 0056): the one place to bring anyone in. Friends come first, and a
  * circle is filled only from your friends.
- * - On MyAlárinà: share your private code, or enter theirs. You're friends once you both agree.
+ * - On MyAlárinà: scan each other's QR, or share your link. You're friends once you both agree.
  * - Not on it yet: send a private link (a coordinator can also invite them to a circle), set up
  *   their profile (coordinators, ADR 0055), or invite them by email.
- * There's no search, so nobody can find you without your code.
+ * There's no search, so nobody can find you without your QR or link.
  */
 export default function AddFriends() {
   const c = useColors();
@@ -40,20 +43,21 @@ export default function AddFriends() {
   });
   const [tab, setTab] = useState<Tab>('ON');
   const [sharing, setSharing] = useState(false);
-  // Opened from a friend's link (…/f/ABCD1234): their code is filled in, ready to send.
+  const { me } = useSession();
+  // Opened from a friend's link (…/f/ABCD1234): one tap sends the request.
   const { code: linked } = useLocalSearchParams<{ code?: string }>();
-  const [code, setCode] = useState(() => (linked && /^[0-9A-Za-z]{8}$/.test(linked) ? pretty(linked.toUpperCase()) : ''));
+  const [sendable, setSendable] = useState(() => !!linked && /^[0-9A-Za-z]{8}$/.test(linked));
   const [busy, setBusy] = useState<string>();
   const [notice, setNotice] = useState<string>();
 
-  async function send() {
+  async function send(code: string) {
     setBusy('send');
     setError(undefined);
     setNotice(undefined);
     try {
       const res = await api<{ status: 'SENT' | 'FRIENDS' }>('/friends/requests', { method: 'POST', body: { code } });
       haptic.success();
-      setCode('');
+      setSendable(false);
       setNotice(res.status === 'FRIENDS' ? "You're friends now." : "Sent. You'll be friends once they accept.");
     } catch (e) {
       haptic.warning();
@@ -76,15 +80,27 @@ export default function AddFriends() {
     }
   }
 
+  /** A friend's link copied from WhatsApp or anywhere: read it from the clipboard and send. */
+  async function pasteLink() {
+    haptic.tap();
+    const text = (await clipboard?.getStringAsync().catch(() => '')) ?? '';
+    const code = friendCodeFromLink(text);
+    if (!code) {
+      setNotice(undefined);
+      setError('Copy your friend’s MyAlárinà link first, then tap Paste.');
+      return;
+    }
+    await send(code);
+  }
+
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="form" />;
-  const mine = pretty(data.code);
-  const typed = code.toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const link = `${WEB_URL}/f/${data.code}`;
   const owned = data.owned;
 
   /** Your friend link: they sign up, open it, and send you a friend request in one tap. */
   const shareFriendLink = () =>
-    void shareMessage(`Add me as a friend on MyAlárinà. My code is ${mine}
-${WEB_URL}/f/${data.code}`).then((r) => r === 'copied' && toast.success('Link copied. Paste it to a friend.'));
+    void shareMessage(`Add me as a friend on MyAlárinà
+${link}`).then((r) => r === 'copied' && toast.success('Link copied. Paste it to a friend.'));
 
   /** A coordinator can also invite them to a circle; opening it makes you friends first. */
   function sendLink() {
@@ -157,80 +173,77 @@ ${WEB_URL}/f/${data.code}`).then((r) => r === 'copied' && toast.success('Link co
         </View>
       ) : (
       <>
-      {/* Your code */}
-      <View style={{ borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden' }}>
-        <View style={{ position: 'absolute', inset: 0, backgroundColor: '#1C1C1E' }} />
-        <View style={{ position: 'absolute', right: -50, top: -50, width: 180, height: 180, borderRadius: 90, borderWidth: 20, borderColor: 'rgba(242,69,75,0.55)' }} />
-        <View style={{ position: 'absolute', left: -30, bottom: -60, width: 140, height: 140, borderRadius: 70, borderWidth: 16, borderColor: 'rgba(255,255,255,0.1)' }} />
-        <View style={{ padding: space.xl, gap: space.lg }}>
-          <Text variant="subheadline" weight="700" style={{ color: 'rgba(255,255,255,0.75)' }}>
-            Your friend code
+      {/* Opened from a friend's link: one tap to send. */}
+      {linked && sendable ? (
+        <View style={{ padding: space.lg, gap: space.md, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface }}>
+          <Text variant="title3" weight="800">
+            Add your friend?
           </Text>
-          <View accessible accessibilityLabel={`Your code: ${data.code.split('').join(' ')}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            {data.code.split('').map((ch, i) => (
-              <Fragment key={i}>
-                {i === 4 ? <View style={{ width: 8, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.45)' }} /> : null}
-                <View style={{ flex: 1, maxWidth: 42, aspectRatio: 0.78, borderRadius: 10, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.22)' }}>
-                  <Text weight="800" allowFontScaling={false} adjustsFontSizeToFit numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 24 }}>
-                    {ch}
-                  </Text>
-                </View>
-              </Fragment>
-            ))}
-          </View>
-          <Text variant="footnote" style={{ color: 'rgba(255,255,255,0.7)' }}>
-            Share it only with people you know. Nobody can find you without it.
+          <Text variant="subheadline" color="secondaryLabel">
+            From the link you opened. You&apos;re friends once they accept.
           </Text>
-          <View style={{ flexDirection: 'row', gap: space.sm }}>
-            <Pressable
-              onPress={() => void shareMessage(`Add me as a friend on MyAlárinà. My code is ${mine}
-${WEB_URL}/f/${data.code}`).then((r) => r === 'copied' && setNotice('Copied. Paste it to a friend.'))}
-              accessibilityRole="button"
-              accessibilityLabel="Share your code"
-              style={({ pressed }) => ({ flex: 1, height: 46, borderRadius: 23, backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, opacity: pressed ? 0.85 : 1 })}
-            >
-              <Icon name="share" size={15} color="#111114" />
-              <Text variant="headline" weight="800" style={{ color: '#111114' }}>
-                Share Code
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => confirm('Make a new code?', 'Your old code stops working. Friends you have stay friends.', 'New Code', () => void reset())}
-              disabled={!!busy}
-              accessibilityRole="button"
-              accessibilityLabel="Make a new code"
-              style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.85 : 1 })}
-            >
-              <Icon name="undo" size={16} color="#FFFFFF" />
-            </Pressable>
+          <Button title={busy === 'send' ? 'Sending…' : 'Send Friend Request'} icon="personAdd" disabled={!!busy} onPress={() => void send(linked)} />
+        </View>
+      ) : null}
+
+      {/* Your QR: your face in the middle, so a friend knows it's you. */}
+      <View style={{ alignItems: 'center', paddingVertical: space.xl, paddingHorizontal: space.lg, gap: space.md, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: '#FFFFFF' }}>
+        <FriendQr value={link} size={232}>
+          <View style={{ width: 62, height: 62, borderRadius: 31, borderWidth: 4, borderColor: '#FFFFFF', overflow: 'hidden', backgroundColor: '#FFFFFF' }}>
+            <PersonPhoto own position={0} style={{ width: '100%', height: '100%' }} />
           </View>
+        </FriendQr>
+        <View style={{ alignItems: 'center', gap: 2 }}>
+          <Text variant="title3" weight="800" style={{ color: '#111114' }}>
+            {me?.preferredName ?? 'You'}
+          </Text>
+          <Text variant="subheadline" style={{ color: '#6E6E73' }}>
+            Scan to add me on MyAlárinà
+          </Text>
         </View>
       </View>
 
-      {/* Their code */}
-      <View style={{ gap: space.md }}>
-        <View style={{ gap: 2, paddingHorizontal: space.xs }}>
-          <Text variant="title3" weight="800">
-            Got a friend&apos;s code?
-          </Text>
-          <Text variant="subheadline" color="secondaryLabel">
-            Enter it and they&apos;ll get a request.
-          </Text>
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        {camera ? (
+          <View style={{ flex: 1 }}>
+            <Button
+              title="Scan"
+              icon="camera"
+              onPress={() => {
+                haptic.tap();
+                router.push('/friends/scan');
+              }}
+            />
+          </View>
+        ) : null}
+        <View style={{ flex: 1 }}>
+          <Button title="Share Link" icon="share" kind={camera ? 'tinted' : 'filled'} onPress={shareFriendLink} />
         </View>
-        <TextInput
-          value={code}
-          onChangeText={(v) => setCode(v.toUpperCase())}
-          placeholder="ABCD-1234"
-          placeholderTextColor={c.tertiaryLabel}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          maxLength={12}
-          accessibilityLabel="Friend code"
-          style={{ height: 64, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.surface, color: c.label, textAlign: 'center', fontSize: 26, fontWeight: '800', letterSpacing: 3 }}
-        />
-        {error ? <Banner message={error} /> : null}
-        {notice ? <Banner message={notice} tone="green" /> : null}
-        <Button title={busy === 'send' ? 'Sending…' : 'Send Friend Request'} icon="personAdd" disabled={typed.length !== 8 || !!busy} onPress={() => void send()} />
+      </View>
+
+      {error ? <Banner message={error} /> : null}
+      {notice ? <Banner message={notice} tone="green" /> : null}
+
+      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: space.xl }}>
+        {clipboard ? (
+          <Pressable onPress={() => void pasteLink()} disabled={!!busy} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, padding: space.sm, opacity: pressed ? 0.6 : 1 })}>
+            <Icon name="link" size={15} color={c.tint} />
+            <Text variant="subheadline" weight="700" style={{ color: c.tint }}>
+              Paste a Link
+            </Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          onPress={() => confirm('Make a new QR?', 'Your old QR and link stop working. Friends you have stay friends.', 'New QR', () => void reset())}
+          disabled={!!busy}
+          accessibilityRole="button"
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, padding: space.sm, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Icon name="undo" size={15} color={c.secondaryLabel} />
+          <Text variant="subheadline" weight="700" color="secondaryLabel">
+            New QR
+          </Text>
+        </Pressable>
       </View>
       </>
       )}

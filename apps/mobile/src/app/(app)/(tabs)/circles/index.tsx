@@ -32,7 +32,7 @@ type Run = (key: string, fn: () => Promise<unknown>) => Promise<void>;
  * Singles Circles (ADR 0031, 0032):
  * - Joined: invites waiting for your yes, the circles you're in (browse them freely), passes and
  *   any Spotlight offer.
- * - Friends: people you both agreed you know; add more with your friend code.
+ * - Friends: people you both agreed you know; add more by scanning each other's QR or a link.
  * - Mine: your own Singles Circle, who's waiting for you, and matchmaker actions.
  */
 export default function Circles() {
@@ -205,7 +205,7 @@ function Friends({ list, requests, share, busy, run }: { list: FriendView[]; req
       {list.length ? (
         <FriendGrid list={list} onAdd={add} />
       ) : requests.length ? null : (
-        <Empty icon="people" title="Your friends show up here" body="Share your friend code with people you know, or enter theirs. You're friends once you both agree." />
+        <Empty icon="people" title="Your friends show up here" body="Scan a friend's QR or send them your link. You're friends once you both agree." />
       )}
 
       <ShareWithFriends on={share} busy={busy === 'share'} onChange={(v) => void run('share', () => api('/friends/settings', { method: 'PUT', body: { shareWithFriends: v } }))} />

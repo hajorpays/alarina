@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { HAS_FACE } from '../common/face';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { FriendCodeView, FriendRequestView, FriendSettings } from '@alarina/shared';
 import { ConsentService } from '../consent/consent.service';
@@ -154,7 +155,7 @@ export class FriendsService {
   /** Requests waiting for you. */
   async incoming(userId: string): Promise<FriendRequestView[]> {
     const rows = await this.prisma.friendship.findMany({
-      where: { status: 'PENDING', askedById: { not: userId }, OR: [{ lowId: userId }, { highId: userId }], asker: { status: 'ACTIVE' } },
+      where: { status: 'PENDING', askedById: { not: userId }, OR: [{ lowId: userId }, { highId: userId }], asker: { status: 'ACTIVE', ...HAS_FACE } },
       include: { asker: { select: { id: true, preferredName: true } } },
       orderBy: { createdAt: 'desc' },
     });
