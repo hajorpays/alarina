@@ -16,6 +16,8 @@ import { ToastHost } from '@/ui/toast';
 import { WebFrame } from '@/ui/web-frame';
 // Web build: service worker and the install prompt, set up before any screen shows.
 import '@/lib/pwa';
+// Android: a shared link passed through a Play Store install, read early (ADR 0070).
+import '@/lib/install-referrer';
 import { useColors, useIsDark } from '@/theme/use-theme';
 
 void SplashScreen.preventAutoHideAsync();

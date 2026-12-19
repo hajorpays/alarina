@@ -15,19 +15,31 @@ function deviceOf(ua: string): Device {
   return 'other';
 }
 
+/**
+ * Google Play hands an install's referrer to the app it installs, so the Play button carries the
+ * shared link ("link=f/ABCD1234") and the app opens it after sign-up with no second tap (ADR 0070).
+ * The App Store has no such thing.
+ */
+function withLink(store: string, appHref: string): string {
+  if (!/^https:\/\/play\.google\.com\//.test(store)) return store;
+  const url = new URL(store);
+  url.searchParams.set('referrer', `link=${encodeURIComponent(appHref.replace(/^alarina:\/\//, ''))}`);
+  return url.toString();
+}
+
 const solid = 'inline-flex h-12 items-center justify-center rounded-full bg-ink px-6 font-semibold text-white';
 const outline = 'inline-flex h-12 items-center justify-center rounded-full border border-ink/15 bg-white px-4 font-semibold text-ink';
 
 /**
  * A shared link that belongs in the app (ADR 0041, 0070). With the app installed, verified app links
  * open it directly and this page is never seen; so the page leads with getting the app, from the
- * store for the phone that opened it. A store can't pass the link through an install, so someone
- * new taps it again afterwards.
+ * store for the phone that opened it. Google Play passes the link through the install; on iPhone,
+ * someone new taps it again afterwards.
  */
 export async function AppLink({ kicker, heading, steps, appHref }: { kicker: string; heading: string; steps: string[]; appHref: string }) {
   const device = deviceOf((await headers()).get('user-agent') ?? '');
   const mine = device === 'other' ? null : STORES[device];
-  const live = Object.values(STORES).filter((s) => s.href);
+  const live = Object.values(STORES).flatMap((s) => (s.href ? [{ label: s.label, href: withLink(s.href, appHref) }] : []));
   return (
     <div className="glass-strong flex flex-col gap-6 rounded-[30px] p-6 sm:p-8">
       <div>
@@ -42,7 +54,7 @@ export async function AppLink({ kicker, heading, steps, appHref }: { kicker: str
       <div className="flex flex-col gap-3">
         {mine?.href ? (
           <>
-            <a href={mine.href} className={solid}>
+            <a href={withLink(mine.href, appHref)} className={solid}>
               Get MyAlárinà on {mine.label}
             </a>
             <a href={appHref} className={outline}>

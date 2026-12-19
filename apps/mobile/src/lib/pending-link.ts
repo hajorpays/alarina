@@ -97,3 +97,17 @@ export function friendCodeFromLink(text: string): string | null {
   const m = /(?:^|[/:])f\/([0-9A-Za-z]{8})(?:[/?#\s]|$)/.exec(text.trim());
   return m ? m[1]!.toUpperCase() : null;
 }
+
+let pendingFriend: string | null = null;
+
+/** A friend's link that arrived before signing in (the Play Store hand-off): opens once you're in. */
+export function rememberFriendCode(code: string): void {
+  pendingFriend = code;
+}
+
+/** The waiting friend code, once: reading it clears it. */
+export function takeFriendCode(): string | null {
+  const c = pendingFriend;
+  pendingFriend = null;
+  return c;
+}

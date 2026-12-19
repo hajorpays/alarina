@@ -23,3 +23,7 @@ export const mediaLibrary: typeof import('expo-media-library/legacy') | null =
 
 /** Scanning a friend's QR needs expo-camera (added after earlier builds). */
 export const camera: typeof import('expo-camera') | null = Platform.OS !== 'web' && has('ExpoCamera') ? require('expo-camera') : null;
+
+/** The Play Store install referrer (a shared link passed through an install) needs expo-application. */
+export const application: typeof import('expo-application') | null =
+  Platform.OS === 'android' && has('ExpoApplication') ? require('expo-application') : null;

@@ -5,7 +5,8 @@ import { TourProvider } from '@/features/tour';
 import { WordOfTheDay } from '@/features/word-of-the-day';
 import { CompanionCheckIn } from '@/features/companion-check-in';
 import { useAppLife } from '@/lib/app-life';
-import { takeCircleLink, takeInvite, takePassLink, takeReferral } from '@/lib/pending-link';
+import { takeCircleLink, takeFriendCode, takeInvite, takePassLink, takeReferral } from '@/lib/pending-link';
+import { installReferrer, markInstallReferrerUsed } from '@/lib/install-referrer';
 import { PushProvider } from '@/lib/push';
 import { useSession } from '@/lib/session';
 import { PhotoRequired } from '@/features/photo-required';
@@ -19,21 +20,29 @@ export default function AppLayout() {
   return <MemberLayout />;
 }
 
+/** Opens whatever link was waiting for you to sign in, once. */
+function openWaiting() {
+  void markInstallReferrerUsed();
+  const token = takeReferral();
+  if (token) router.push({ pathname: '/r/[token]', params: { token } });
+  const invite = takeInvite();
+  if (invite) router.push({ pathname: '/i/[token]', params: { token: invite } });
+  const circle = takeCircleLink();
+  if (circle) router.push({ pathname: '/c/[token]', params: { token: circle } });
+  const pass = takePassLink();
+  if (pass) router.push({ pathname: '/p/[token]', params: { token: pass } });
+  const code = takeFriendCode();
+  if (code) router.push({ pathname: '/friends/add', params: { code } });
+}
+
 function MemberLayout() {
   const c = useColors();
   // Everyone has a photo (ADR 0069): without one, nothing else until it's added.
   const { me } = useSession();
   useAppLife();
-  // A referral link opened before signing in opens now.
+  // A link opened before signing in (or passed through a Play Store install) opens now.
   useEffect(() => {
-    const token = takeReferral();
-    if (token) router.push({ pathname: '/r/[token]', params: { token } });
-    const invite = takeInvite();
-    if (invite) router.push({ pathname: '/i/[token]', params: { token: invite } });
-    const circle = takeCircleLink();
-    if (circle) router.push({ pathname: '/c/[token]', params: { token: circle } });
-    const pass = takePassLink();
-    if (pass) router.push({ pathname: '/p/[token]', params: { token: pass } });
+    void installReferrer.then(openWaiting);
   }, []);
   const pushed = {
     headerTintColor: c.tint,
