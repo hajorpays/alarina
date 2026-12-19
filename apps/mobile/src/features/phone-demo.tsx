@@ -19,7 +19,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { COVER_IMAGES } from '@/features/circle-ui';
-import { rounded } from '@/theme/tokens';
+
 import { Icon, type IconName } from '@/ui/icon';
 import { Mascot } from '@/ui/mascot';
 import { PHOTOS } from '@/ui/vibe';
@@ -175,7 +175,6 @@ const ON_PHOTO_GREEN = '#30D158';
 const SEP = 'rgba(17,17,20,0.1)';
 const MORE = {
   manPortrait: require('../../assets/images/photos/man-portrait.jpg') as number,
-  manGlasses: require('../../assets/images/photos/man-glasses.jpg') as number,
 };
 
 /** The app's large-title tab header. */
@@ -238,7 +237,7 @@ function DiscoverScreen({ p }: { p: SharedValue<number> }) {
     return { opacity: a, transform: [{ translateY: (1 - a) * -14 }] };
   });
 
-  const cardH = z(530);
+  const cardH = z(490);
   return (
     <View style={{ flex: 1 }}>
       <TabHeader title="Discover" trailing={<GlassButton icon="list" />} />
@@ -261,13 +260,22 @@ function DiscoverScreen({ p }: { p: SharedValue<number> }) {
           </Animated.View>
         </View>
         {/* The real buttons: they overlap the card's bottom edge. */}
-        <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: z(16), marginTop: z(-38) }}>
-          <Round icon="undo" size={z(48)} color={AMBER} />
-          <Animated.View style={press}><Round icon="close" size={z(64)} color={INK} /></Animated.View>
-          <Round icon="heart" size={z(76)} color={TINT} solid />
-          <Round icon="clock" size={z(48)} color={AMBER} />
+        <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-start', gap: z(22), marginTop: z(-34) }}>
+          <Labelled label="Not Now"><Animated.View style={press}><Round icon="close" size={z(58)} color={INK} /></Animated.View></Labelled>
+          <Labelled label="Interested"><Round icon="heart" size={z(72)} color={TINT} solid /></Labelled>
+          <Labelled label="Later"><Round icon="clock" size={z(58)} color={AMBER} /></Labelled>
         </View>
       </View>
+    </View>
+  );
+}
+
+function Labelled({ label, children }: { label: string; children: ReactNode }) {
+  const z = useZ();
+  return (
+    <View style={{ alignItems: 'center', gap: z(4) }}>
+      <View style={{ height: z(72), justifyContent: 'center' }}>{children}</View>
+      <T size={z(12.5)} weight="700" color={SOFT}>{label}</T>
     </View>
   );
 }
@@ -338,19 +346,17 @@ function CirclesScreen({ p }: { p: SharedValue<number> }) {
 
   return (
     <View style={{ flex: 1 }}>
-      <TabHeader title="Circles" subtitle="Singles Circles, through people you know" trailing={<GlassButton icon="search" />} />
+      <TabHeader title="Circles" subtitle="Circles of singles, through people you know" trailing={<GlassButton icon="search" />} />
       <View style={{ marginHorizontal: z(16), padding: z(3), borderRadius: z(20), flexDirection: 'row', backgroundColor: 'rgba(17,17,20,0.06)' }}>
-        {['Joined', 'Friends', 'Mine'].map((x, i) => (
-          <View key={x} style={{ flex: 1, height: z(34), borderRadius: z(17), alignItems: 'center', justifyContent: 'center', backgroundColor: i === 0 ? SURFACE : 'transparent' }}>
-            <T size={z(14)} weight={i === 0 ? '700' : '600'} color={i === 0 ? INK : SOFT}>{x}</T>
+        {['Friends', 'Joined', 'My Circle'].map((x, i) => (
+          <View key={x} style={{ flex: 1, height: z(34), borderRadius: z(17), alignItems: 'center', justifyContent: 'center', backgroundColor: i === 1 ? SURFACE : 'transparent' }}>
+            <T size={z(14)} weight={i === 1 ? '700' : '600'} color={i === 1 ? INK : SOFT}>{x}</T>
           </View>
         ))}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: z(8), paddingHorizontal: z(20), paddingTop: z(18), paddingBottom: z(10) }}>
-        <T size={z(20)} weight="700">Your circles</T>
-        <View style={{ height: z(22), minWidth: z(22), paddingHorizontal: z(7), borderRadius: z(11), alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(17,17,20,0.06)' }}>
-          <T size={z(12)} weight="800">2</T>
-        </View>
+        <T size={z(20)} weight="800">Your circles</T>
+        <T size={z(20)} weight="800" color="rgba(17,17,20,0.3)">1</T>
       </View>
 
       <View style={{ gap: z(16) }}>
@@ -392,14 +398,34 @@ function CirclesScreen({ p }: { p: SharedValue<number> }) {
           </View>
         </View>
 
-        <View style={{ marginHorizontal: z(16), height: z(150), borderRadius: z(30), borderCurve: 'continuous', overflow: 'hidden' }}>
-          <Image source={COVER_IMAGES.books} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" />
-          <LinearGradient colors={['rgba(0,0,0,0.25)', 'transparent', 'rgba(0,0,0,0.72)']} locations={[0, 0.35, 1]} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
-          <OnPhoto style={{ position: 'absolute', top: z(12), left: z(12) }}><Icon name="ticket" size={z(12)} color="#FFFFFF" /><T size={z(13)} weight="700" color="#FFFFFF">Pass · 6 days</T></OnPhoto>
-          <View style={{ position: 'absolute', left: z(16), bottom: z(12) }}>
-            <T size={z(26)} weight="800" color="#FFFFFF" spacing={-0.5}>Tunde’s Book Club</T>
-          </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: z(8), paddingHorizontal: z(20), paddingTop: z(2) }}>
+          <T size={z(20)} weight="800">Your friends’ circles</T>
+          <T size={z(20)} weight="800" color="rgba(17,17,20,0.3)">3</T>
         </View>
+        <View style={{ flexDirection: 'row', gap: z(12), paddingLeft: z(16), marginTop: z(-6) }}>
+          <FriendCircleCard cover={COVER_IMAGES['lagos-sunset']} initial="T" tint="#2C2C2E" name="Sunday Brunch" sub="Tunde’s circle · 10+ singles" pill="Invited you" />
+          <FriendCircleCard cover={COVER_IMAGES.books} initial="A" tint="#D9363E" name="Book Club" sub="Amara’s circle · 10+ singles" pill="Visit" quiet />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** A friend's circle in the "Your friends' circles" rail: cover, the friend's avatar on its edge, a pill. */
+function FriendCircleCard({ cover, initial, tint, name, sub, pill, quiet }: { cover: number; initial: string; tint: string; name: string; sub: string; pill: string; quiet?: boolean }) {
+  const z = useZ();
+  return (
+    <View style={{ width: z(236), borderRadius: z(26), borderCurve: 'continuous', overflow: 'hidden', backgroundColor: SURFACE, borderWidth: 1, borderColor: 'rgba(17,17,20,0.05)' }}>
+      <Image source={cover} style={{ width: '100%', height: z(96) }} contentFit="cover" />
+      <View style={{ position: 'absolute', top: z(10), right: z(10), height: z(26), paddingHorizontal: z(11), borderRadius: z(13), justifyContent: 'center', backgroundColor: quiet ? SURFACE : TINT }}>
+        <T size={z(12.5)} weight="800" color={quiet ? INK : '#FFFFFF'}>{pill}</T>
+      </View>
+      <View style={{ position: 'absolute', top: z(74), left: z(12), width: z(42), height: z(42), borderRadius: z(21), borderWidth: z(3), borderColor: SURFACE, alignItems: 'center', justifyContent: 'center', backgroundColor: tint }}>
+        <T size={z(17)} weight="800" color="#FFFFFF">{initial}</T>
+      </View>
+      <View style={{ paddingHorizontal: z(14), paddingTop: z(24), paddingBottom: z(12) }}>
+        <T size={z(17)} weight="800">{name}</T>
+        <T size={z(13)} color={SOFT}>{sub}</T>
       </View>
     </View>
   );
@@ -431,80 +457,85 @@ function ChatScreen({ p }: { p: SharedValue<number> }) {
   });
   const typing = useAnimatedStyle(() => ({ opacity: seg(p.get(), 0.5, 0.56) * (1 - seg(p.get(), 0.72, 0.76)) }));
   const msg = useAnimatedStyle(() => ({ opacity: seg(p.get(), 0.74, 0.8) }));
+  const badge = useAnimatedStyle(() => ({ opacity: seg(p.get(), 0.74, 0.8), transform: [{ scale: 0.6 + seg(p.get(), 0.74, 0.8) * 0.4 }] }));
   const note = useAnimatedStyle(() => ({ opacity: seg(p.get(), 0.6, 0.7) }));
 
   return (
     <View style={{ flex: 1 }}>
-      <TabHeader title="Chats" subtitle="1 unread" />
-      <View style={{ marginHorizontal: z(16), flexDirection: 'row', alignItems: 'center', gap: z(8), height: z(46), paddingHorizontal: z(16), borderRadius: z(23), backgroundColor: SURFACE, borderWidth: 1, borderColor: SEP }}>
+      {/* The slim bar: "…" on the left, a coral + (New chat) on the right, as in the app. */}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: z(16), paddingTop: z(2) }}>
+        <GlassButton icon="more" />
+        <View style={{ width: z(38), height: z(38), borderRadius: z(19), alignItems: 'center', justifyContent: 'center', backgroundColor: TINT }}>
+          <Icon name="plus" size={z(17)} color="#FFFFFF" />
+        </View>
+      </View>
+      <T size={z(34)} weight="800" spacing={0.4} style={{ paddingHorizontal: z(20), paddingTop: z(2), paddingBottom: z(10) }}>Chats</T>
+      <View style={{ marginHorizontal: z(16), flexDirection: 'row', alignItems: 'center', gap: z(8), height: z(38), paddingHorizontal: z(12), borderRadius: z(12), backgroundColor: 'rgba(118,118,128,0.12)' }}>
         <Icon name="search" size={z(15)} color={SOFT} />
-        <T size={z(16)} color="rgba(17,17,20,0.35)">Search</T>
+        <T size={z(16)} color="rgba(17,17,20,0.4)">Search</T>
       </View>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: z(8), paddingHorizontal: z(20), paddingTop: z(20), paddingBottom: z(10) }}>
-        <T size={z(20)} weight="800">New matches</T>
-        <View style={{ minWidth: z(24), height: z(24), paddingHorizontal: z(7), borderRadius: z(12), alignItems: 'center', justifyContent: 'center', backgroundColor: TINT }}>
-          <T size={z(12)} weight="800" color="#FFFFFF">1</T>
-        </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: z(8), paddingHorizontal: z(20), paddingTop: z(16), paddingBottom: z(10) }}>
+        <T size={z(20)} weight="800">New for you</T>
+        <T size={z(20)} weight="800" color="rgba(17,17,20,0.3)">1</T>
       </View>
       <View style={{ flexDirection: 'row', gap: z(10), paddingHorizontal: z(16) }}>
-        <Animated.View style={[{ width: z(112), height: z(150), borderRadius: z(24), borderCurve: 'continuous', overflow: 'hidden' }, tile]}>
+        <Animated.View style={[{ width: z(96), height: z(124), borderRadius: z(22), borderCurve: 'continuous', overflow: 'hidden' }, tile]}>
           <Image source={PHOTOS.womanBraids} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" />
           <LinearGradient colors={['transparent', 'rgba(0,0,0,0.6)']} locations={[0.5, 1]} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
-          <View style={{ position: 'absolute', top: z(8), right: z(8), flexDirection: 'row', alignItems: 'center', gap: z(4), height: z(24), paddingHorizontal: z(8), borderRadius: z(12), backgroundColor: TINT }}>
-            <Icon name="heart" size={z(10)} color="#FFFFFF" />
-            <T size={z(11)} weight="800" color="#FFFFFF">Mutual</T>
+          <View style={{ position: 'absolute', top: z(7), left: z(7), flexDirection: 'row', alignItems: 'center', gap: z(4), height: z(22), paddingHorizontal: z(7), borderRadius: z(11), backgroundColor: TINT }}>
+            <Icon name="heart" size={z(9)} color="#FFFFFF" />
+            <T size={z(10.5)} weight="800" color="#FFFFFF">Mutual</T>
           </View>
-          <T size={z(17)} weight="800" color="#FFFFFF" style={{ position: 'absolute', left: z(10), bottom: z(10) }}>Bisi</T>
+          <T size={z(15)} weight="800" color="#FFFFFF" style={{ position: 'absolute', left: z(9), bottom: z(8) }}>Bisi</T>
         </Animated.View>
-        <View style={{ width: z(112), height: z(150), borderRadius: z(24), borderCurve: 'continuous', overflow: 'hidden', opacity: 0.9 }}>
-          <Image source={MORE.manGlasses} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" />
-          <LinearGradient colors={['transparent', 'rgba(0,0,0,0.6)']} locations={[0.5, 1]} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
-          <T size={z(17)} weight="800" color="#FFFFFF" style={{ position: 'absolute', left: z(10), bottom: z(10) }}>Tolu</T>
-        </View>
       </View>
 
-      <T size={z(20)} weight="800" style={{ paddingHorizontal: z(20), paddingTop: z(22), paddingBottom: z(10) }}>Messages</T>
-      <View style={{ paddingHorizontal: z(16), gap: z(10) }}>
-        <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: z(12), padding: z(10), paddingRight: z(16), borderRadius: z(24), borderCurve: 'continuous', backgroundColor: SURFACE, borderWidth: 1, borderColor: 'rgba(242,69,75,0.33)' }, row]}>
-          <View>
-            <Image source={PHOTOS.womanBraids} style={{ width: z(58), height: z(58), borderRadius: z(20) }} contentFit="cover" />
-            <View style={{ position: 'absolute', right: z(-3), top: z(-3), width: z(16), height: z(16), borderRadius: z(8), borderWidth: z(3), borderColor: SURFACE, backgroundColor: TINT }} />
+      {/* Filter chips, then flat rows: round photo, name and time, the last message. */}
+      <View style={{ flexDirection: 'row', gap: z(8), paddingHorizontal: z(16), paddingTop: z(16), paddingBottom: z(6) }}>
+        {['All', 'Unread', 'Favourites', 'Friends'].map((x, i) => (
+          <View key={x} style={{ height: z(32), paddingHorizontal: z(13), borderRadius: z(16), alignItems: 'center', justifyContent: 'center', backgroundColor: i === 0 ? 'rgba(242,69,75,0.14)' : 'rgba(118,118,128,0.12)' }}>
+            <T size={z(14)} weight={i === 0 ? '700' : '600'} color={i === 0 ? TINT : SOFT}>{x}</T>
           </View>
-          <View style={{ flex: 1, gap: z(4) }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <T size={z(17)} weight="800" family={rounded} style={{ flex: 1 }}>Bisi</T>
-              <T size={z(12)} weight="800" color={TINT}>now</T>
-            </View>
-            <View style={{ height: z(20) }}>
-              <Animated.View style={[{ position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: z(6) }, typing]}>
-                <View style={{ flexDirection: 'row', gap: z(3) }}>
-                  {[0, 1, 2].map((d) => <View key={d} style={{ width: z(4.5), height: z(4.5), borderRadius: z(2.25), backgroundColor: TINT, opacity: 0.4 + d * 0.3 }} />)}
-                </View>
-                <T size={z(15)} weight="700" color={TINT}>typing</T>
+        ))}
+      </View>
+      <Animated.View style={row}>
+        <ChatRow photo={PHOTOS.womanBraids} name="Bisi" time="now" timeTint>
+          <View style={{ height: z(20) }}>
+            <Animated.View style={[{ position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: z(6) }, typing]}>
+              <T size={z(15)} weight="600" color={TINT}>typing…</T>
+            </Animated.View>
+            <Animated.View style={[{ position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center' }, msg]}>
+              <T size={z(15)} color={SOFT} style={{ flex: 1 }}>Coffee on Saturday?</T>
+              <Animated.View style={[{ minWidth: z(20), height: z(20), borderRadius: z(10), paddingHorizontal: z(6), alignItems: 'center', justifyContent: 'center', backgroundColor: TINT }, badge]}>
+                <T size={z(12)} weight="800" color="#FFFFFF">1</T>
               </Animated.View>
-              <Animated.View style={[{ position: 'absolute', left: 0, right: 0 }, msg]}>
-                <T size={z(15)} weight="600">Coffee on Saturday?</T>
-              </Animated.View>
-            </View>
+            </Animated.View>
           </View>
-        </Animated.View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: z(12), padding: z(10), paddingRight: z(16), borderRadius: z(24), borderCurve: 'continuous', backgroundColor: SURFACE, borderWidth: 1, borderColor: SEP }}>
-          <Image source={MORE.manPortrait} style={{ width: z(58), height: z(58), borderRadius: z(20) }} contentFit="cover" />
-          <View style={{ flex: 1, gap: z(4) }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: z(8) }}>
-              <T size={z(17)} weight="700" family={rounded} style={{ flex: 1 }}>Seun</T>
-              <View style={{ paddingHorizontal: z(7), height: z(18), borderRadius: z(9), justifyContent: 'center', backgroundColor: 'rgba(17,17,20,0.05)' }}>
-                <T size={z(11)} weight="700" color={SOFT}>Friend</T>
-              </View>
-            </View>
-            <T size={z(15)} color={SOFT}>Haha, see you Sunday</T>
-          </View>
+        </ChatRow>
+      </Animated.View>
+      <ChatRow photo={MORE.manPortrait} name="Seun" time="Sat">
+        <T size={z(15)} color={SOFT}>Haha, see you Sunday</T>
+      </ChatRow>
+      <Animated.View style={[{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: z(6), marginTop: z(10) }, note]}>
+        <Icon name="lock" size={z(11)} color={SOFT} />
+        <T size={z(12)} weight="600" color={SOFT}>Only the two of you can read a chat</T>
+      </Animated.View>
+    </View>
+  );
+}
+
+function ChatRow({ photo, name, time, timeTint, children }: { photo: number; name: string; time: string; timeTint?: boolean; children: ReactNode }) {
+  const z = useZ();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: z(12), paddingLeft: z(16), paddingTop: z(9) }}>
+      <Image source={photo} style={{ width: z(52), height: z(52), borderRadius: z(26) }} contentFit="cover" />
+      <View style={{ flex: 1, gap: z(3), paddingRight: z(16), paddingBottom: z(10), borderBottomWidth: 0.5, borderBottomColor: SEP }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <T size={z(17)} weight="700" style={{ flex: 1 }}>{name}</T>
+          <T size={z(13)} weight={timeTint ? '700' : '400'} color={timeTint ? TINT : SOFT}>{time}</T>
         </View>
-        <Animated.View style={[{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: z(6), paddingHorizontal: z(14), height: z(32), borderRadius: z(16), backgroundColor: 'rgba(17,17,20,0.05)', marginTop: z(4) }, note]}>
-          <Icon name="lock" size={z(11)} color={SOFT} />
-          <T size={z(12)} weight="600" color={SOFT}>Only the two of you can read a chat</T>
-        </Animated.View>
+        {children}
       </View>
     </View>
   );
@@ -512,7 +543,7 @@ function ChatScreen({ p }: { p: SharedValue<number> }) {
 
 function YouScreen({ p }: { p: SharedValue<number> }) {
   const z = useZ();
-  const chips = ['Phone verified', 'Friend recommended', 'Intention confirmed'];
+  const chips = ['ID verified', 'Vouched for', 'Intention confirmed'];
   const card = useAnimatedStyle(() => {
     const a = seg(p.get(), 0.62, 0.72);
     return { opacity: a, transform: [{ translateY: (1 - a) * 18 }] };
@@ -577,9 +608,9 @@ function TrustChip({ p, at, label }: { p: SharedValue<number>; at: number; label
 // ─── Chrome ───────────────────────────────────────────────────────────────
 
 const TABS: { icon: IconName; label: string }[] = [
-  { icon: 'sparkles', label: 'Discover' },
-  { icon: 'people', label: 'Circles' },
-  { icon: 'bubble', label: 'Chats' },
+  { icon: 'heart', label: 'Discover' },
+  { icon: 'introductions', label: 'Circles' },
+  { icon: 'messages', label: 'Chats' },
   { icon: 'profile', label: 'You' },
 ];
 

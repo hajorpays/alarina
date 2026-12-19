@@ -67,6 +67,7 @@ The product owner asked for a more modern first impression and for more reasons 
   moment ("Not now" is never shown; hidden until you show yourself; you both say yes; nobody can
   search for you), with a floating badge per screen and a slow 3D tilt. Four captions, about 6 s
   each. The video files are no longer used.
+- **Redrawn 2026-12-19 (owner):** the four screens follow the current app: the tab icons, Discover's Not Now / Interested / Later, Circles with "Your friends' circles", the WhatsApp-style Chats list (ADR 0068) and today's trust chips.
 
 ### The widget (iOS, `@bacons/apple-targets`, `targets/widget`)
 - **Discreet by design (§6.12):** counts only, never a member's name or photo, and nothing about a
