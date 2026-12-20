@@ -14,9 +14,12 @@ Checked against Apple's App Review Guidelines and App Store Connect requirements
 | 5.1.1(v) revoke Sign in with Apple on deletion | `AppleTokensService` (needs `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` on the API) |
 | Privacy policy reachable in the app | "Terms and Privacy" on sign-in and on You (`/legal` on the web app) |
 | Permission prompts say why | `app.json`: photos, camera, microphone, Face ID |
-| Privacy manifests | `app.json` `ios.privacyManifests`; `targets/widget/PrivacyInfo.xcprivacy` |
+| Privacy manifests | `app.json` `ios.privacyManifests` (UserDefaults, file timestamps, boot time, disk space: React Native's own uses); `targets/widget/PrivacyInfo.xcprivacy` |
 | Export compliance | `ITSAppUsesNonExemptEncryption: false` (only standard HTTPS on the phone) |
 | 4.5.3 Live Activities, no spam | A pass countdown and a count only (ADR 0042) |
+| 2.1 no offers that can't be bought | A phone build without RevenueCat keys shows no Plus at all, even with the paywall on (`lib/plus.ts`) |
+| 2.2 not a beta | No "pilot", "beta" or "coming soon" in the app or the legal pages (audit 2026-12-20) |
+| Support page | `https://myalarina.com/support` (`public/support.html`): Help, emails, report/block, deletion, cancelling Plus |
 | Built with the current SDK | EAS production builds use Xcode 26 / iOS 26 SDK (required since 28 April 2026) |
 
 ## Before you submit
@@ -25,15 +28,17 @@ Checked against Apple's App Review Guidelines and App Store Connect requirements
    - `APPLE_SIGN_IN=apple`, plus `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (Apple Developer → Keys → a key with Sign in with Apple enabled).
    - `APP_REVIEW_EMAIL` and `APP_REVIEW_CODE` (six digits) for the reviewers' account. Clear both once approved.
    - Build the review world (see "Review account").
-2. **The web app is live** at the production domain, with `/legal` (Terms and Privacy) and a support page.
-3. **Build and upload:** `eas build -p ios --profile production`, then `eas submit -p ios`.
+2. **The web app is live** at https://myalarina.com, with `/legal` (Terms and Privacy) and `/support`.
+   The inboxes **support@myalarina.com** and **privacy@myalarina.com** must exist and be read (1.2: a way to reach you).
+3. **Sign in with Apple's email relay:** Apple Developer → Certificates, IDs & Profiles → Services → Sign in with Apple for Email Communication: register the sending domain and address (`alarina@aysynclabs.com`, with SPF/DKIM). Otherwise email to people who chose Hide My Email bounces.
+4. **Build and upload:** `eas build -p ios --profile production`, then `eas submit -p ios`.
 
 ## App Store Connect
 
 - **Availability:** Nigeria only. ID verification uses Nigeria's NIN, so nobody elsewhere can finish setup.
 - **Age rating:** answer the questionnaire honestly. Dating and Relationships: yes; user-generated content and messaging: yes; mature or suggestive themes: no. Expect **18+**, which matches the app's own 18+ rule.
 - **Category:** Lifestyle (or Social Networking).
-- **Privacy policy URL:** `https://<domain>/legal`. **Support URL:** `https://<domain>/support`.
+- **Privacy policy URL:** `https://myalarina.com/legal/privacy`. **Support URL:** `https://myalarina.com/support`.
 - **App Privacy (the "nutrition label").** Tracking: **No**. Everything below is linked to the person and used for app functionality only, never advertising:
   - Contact info: email address, name.
   - User content: photos or videos, audio (voice notes), other user content (messages, prompts).
@@ -70,8 +75,12 @@ Put this in **App Review Information → Notes**:
 > with Nigeria's National Identification Number (NIN) before they can be seen or send messages.
 > This review account is in a separate demo area with fictional people (stock photos), so you can
 > try Discover, a circle, Interested, matches and chats without a NIN. Real members never see it.
+> You don't need to verify an ID or wait for a friend: the review account is already vouched for.
+> What makes it different from other dating apps: nobody can browse strangers. You only meet singles
+> a friend vouches for, through friends' private circles; there are no public profiles or swiping,
+> and declines are never shown.
 > Report and Block are in the ••• menu of every chat and profile. Account deletion is in
-> You → Privacy → Delete account.
+> You → Privacy and data → Delete my account. Support: https://myalarina.com/support
 
 ## After approval
 
