@@ -68,6 +68,7 @@ The product owner asked for a more modern first impression and for more reasons 
   search for you), with a floating badge per screen and a slow 3D tilt. Four captions, about 6 s
   each. The video files are no longer used.
 - **Redrawn 2026-12-19 (owner):** the four screens follow the current app: the tab icons, Discover's Not Now / Interested / Later, Circles with "Your friends' circles", the WhatsApp-style Chats list (ADR 0068) and today's trust chips.
+- **Moved behind a link 2026-12-20 (owner):** the welcome screen now shows a silent street-at-night clip behind the words (docs/brand.md › Welcome video); the four screens open full screen from "See How It Works". Setting `WELCOME` to `'demo'` in `sign-in.tsx` brings back the phone on the welcome screen.
 
 ### The widget (iOS, `@bacons/apple-targets`, `targets/widget`)
 - **Discreet by design (§6.12):** counts only, never a member's name or photo, and nothing about a

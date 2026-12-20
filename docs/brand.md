@@ -133,6 +133,8 @@ Used for the welcome photo wall (`apps/mobile/assets/images/people/`) and the fi
 
 **Licence:** the [Unsplash License](https://unsplash.com/license): free for commercial use and no attribution required (we credit anyway). Don't sell the photos unaltered, don't compile them into a competing image service, and don't imply that anyone pictured endorses MyAlárinà. None are Unsplash+ images.
 
+**Welcome video (2026-12-20, owner):** the welcome screen's background is the Pexels clip [27270394](https://www.pexels.com/video/a-man-and-a-woman-walking-down-the-street-27270394/), "A man and woman walking down the street" by Alexander Mass, under the [Pexels License](https://www.pexels.com/license/). It's bundled as `apps/mobile/assets/video/welcome-bg.mp4` (720p, silent, re-encoded) with a still `welcome-bg-poster.jpg` for reduced motion. It's always darkened behind the words, with no names or captions that suggest the people pictured are members or met here. The earlier welcome (the app's four screens in a phone) is one switch away: `WELCOME` in `apps/mobile/src/app/sign-in.tsx`.
+
 **Selection rules:**
 
 - adults only, warm and modern;

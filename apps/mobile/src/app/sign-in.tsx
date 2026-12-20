@@ -5,7 +5,7 @@ import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, TextInput, View, type TextInputProps } from 'react-native';
 import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -28,6 +28,15 @@ import { AuthBack, AuthBackdrop, AuthButton, AuthLogo, AuthSteps, AuthTitle, Cor
 import { Banner, haptic, Text } from '@/ui/primitives';
 import { SwitchCard } from '@/ui/onboard';
 import { CAPTION_H, DemoCaption, DemoFullScreen, PhoneDemo, phoneWidthFor, useDemo } from '@/features/phone-demo';
+import { WelcomeVideo } from '@/features/welcome-video';
+import { Logo } from '@/ui/brand';
+
+/**
+ * What the welcome screen shows (owner, 2026-12-20). 'video': a street at night behind the words,
+ * with the app's four screens a tap away ("See How It Works"). 'demo': the earlier welcome, the
+ * four screens animated in a phone (ADR 0035), kept so the owner can switch back.
+ */
+const WELCOME: 'video' | 'demo' = 'video';
 
 /** No passwords (ADR 0051): an email code, Google or Apple, then the phone stays signed in. */
 type Step = 'start' | 'code' | 'consent';
@@ -71,9 +80,9 @@ export default function SignIn() {
   const [resendIn, setResendIn] = useState(0);
   const [resendTotal, setResendTotal] = useState(0);
   const reduce = useReducedMotion();
-  // The welcome recording; it plays only while the welcome screen is up.
-  const demo = useDemo(landing && step === 'start');
   const [fullDemo, setFullDemo] = useState(false);
+  // The app's four screens; they play only while someone can see them.
+  const demo = useDemo(landing && step === 'start' && (WELCOME === 'demo' || fullDemo));
   const [google, setGoogle] = useState(false);
   /** Sign in with Apple (ADR 0035): iPhone only, when the server has it on. */
   const [apple, setApple] = useState(false);
@@ -379,6 +388,50 @@ export default function SignIn() {
   };
 
   /* ───────────── The welcome screen: the app’s four screens, animated in a phone ───────────── */
+  if (landing && step === 'start' && WELCOME === 'video') {
+    const primary = apple ? (
+      <AppleButton onPress={() => void continueWithApple()} disabled={busy} />
+    ) : (
+      <AuthButton kind="white" title="Continue with Email" arrow onPress={openForm} />
+    );
+    return (
+      <ForceScheme scheme="dark">
+        <View style={{ flex: 1, backgroundColor: INK, overflow: 'hidden' }}>
+          <StatusBar style="light" />
+          <WelcomeVideo />
+          <DemoFullScreen demo={demo} visible={fullDemo} onClose={() => setFullDemo(false)} />
+
+          <Animated.View entering={reduce ? undefined : FadeIn.duration(800)} style={{ position: 'absolute', top: insets.top + space.md, alignSelf: 'center' }}>
+            <Logo size={30} />
+          </Animated.View>
+
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.xl, paddingBottom: insets.bottom + space.sm, gap: space.lg }}>
+            <Animated.View entering={reduce ? undefined : FadeInDown.delay(150).duration(700)} style={{ gap: space.sm, marginBottom: space.xs }}>
+              <RNText accessibilityRole="header" maxFontSizeMultiplier={1.4} style={{ color: '#FFFFFF', fontSize: 38, lineHeight: 42, fontWeight: '800', letterSpacing: -1.4 }}>
+                {'Love finds you through '}
+                <Coral>your people.</Coral>
+              </RNText>
+              <Text variant="callout" style={{ color: WHITE_70, lineHeight: 22 }}>
+                Private by default. Your choice, always.
+              </Text>
+            </Animated.View>
+
+            <Animated.View entering={reduce ? undefined : FadeInDown.delay(300).duration(700)} style={{ gap: space.md }}>
+              {error ? <Banner message={error} /> : null}
+              {primary}
+              {google ? <AuthButton kind="glass" title="Continue with Google" onPress={() => void continueWithGoogle()} disabled={busy} leading={<GoogleBadge />} /> : null}
+              <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space.md }}>
+                {apple ? <TextLink label="Continue with email" onPress={openForm} /> : null}
+                <TextLink label="See How It Works" onPress={() => setFullDemo(true)} />
+              </View>
+              {legal}
+            </Animated.View>
+          </View>
+        </View>
+      </ForceScheme>
+    );
+  }
+
   if (landing && step === 'start') {
     // Everything below the phone, measured: headline, up to three buttons, the links, the legal line.
     const buttons = 1 + (google ? 1 : 0);
