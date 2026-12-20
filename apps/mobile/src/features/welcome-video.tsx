@@ -10,19 +10,22 @@ import { useScreen } from '@/lib/screen';
 /**
  * The welcome screen's background (owner, 2026-12-20): a couple laughing in a park, silent and
  * looping across the top of the screen, fading into the ink where the words and buttons sit.
- * Stock footage (Pexels 7741779, "A Couple Date In The Park", Polina Tankilevitch), cropped
- * around the two of them: models, never members, so nothing here says they met on MyAlárinà.
+ * Stock footage (Pexels 7741779, "A Couple Date In The Park", Polina Tankilevitch), cropped to
+ * x 551–1469 of the 1920 frame, where both faces stay for the whole loop: models, never members, so nothing here says they met on MyAlárinà.
  * With reduced motion it is the still frame.
  */
 const CLIP = require('../../assets/video/welcome-bg.mp4');
 const STILL = require('../../assets/video/welcome-bg-poster.jpg');
+const CLIP_RATIO = 824 / 700;
 
 export function WelcomeVideo() {
   const reduce = useReducedMotion();
-  const { height } = useScreen();
+  const { width, height } = useScreen();
+  // The clip's own shape (700×824), so no screen trims its sides: both of them stay in view.
+  const boxH = Math.round(Math.min(height * 0.68, width * CLIP_RATIO));
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: INK }]} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: Math.round(height * 0.68), overflow: 'hidden' }}>
+      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: boxH, overflow: 'hidden' }}>
         <Image source={STILL} style={StyleSheet.absoluteFill} contentFit="cover" />
         {reduce ? null : <Clip />}
         {/* Soft at the top for the logo, then into the ink the words sit on. */}
@@ -48,5 +51,11 @@ function Clip() {
   useEffect(() => {
     player.play();
   }, [player]);
-  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} playsInline />;
+  // A plain width/height: on the web the player ignores absolute fill and draws the clip at its own
+  // size, showing only its top-left corner.
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} playsInline />
+    </View>
+  );
 }
