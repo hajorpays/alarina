@@ -216,7 +216,7 @@ export default function Profile() {
         <AccountRow icon="personAdd" title="Add a Friend" onPress={() => router.push('/friends/add')} />
         {data ? <AccountRow icon="heartLine" title="Relationship status" detail={data.relationshipStatus ? RELATIONSHIP_STATUSES[data.relationshipStatus] : 'Add'} onPress={changeStatus} /> : null}
         {dating ? <AccountRow icon="quoteLine" title="Prompts" onPress={() => router.push('/prompts')} /> : null}
-        {dating ? <AccountRow icon="privateEye" title="Private Mode and travel" detail="Plus" onPress={() => router.push('/plus-settings')} /> : null}
+        <PlusSettingsRow dating={dating} />
         {dating ? <AccountRow icon="shieldLine" title={data.verificationStatus === 'VERIFIED' ? 'ID verified' : 'Verify your ID'} onPress={() => router.push('/verify')} /> : null}
         <AccountRow icon="helpLine" title="Help" detail={helpUnread ? `${helpUnread} new` : undefined} onPress={() => router.push('/help')} />
         <AccountRow icon="lockLine" title="Privacy and data" onPress={() => router.push('/privacy')} />
@@ -543,6 +543,13 @@ function PhotoStrip({ view }: { view: ParticipantView }) {
       </ScrollView>
     </>
   );
+}
+
+/** Private Mode and travel: only once Plus can be had (someone has it, or people are asked to pay). */
+function PlusSettingsRow({ dating }: { dating: boolean }) {
+  const plus = usePlus();
+  if (!dating || !plus || (!plus.paywall && !plus.plus)) return null;
+  return <AccountRow icon="privateEye" title="Private Mode and travel" detail="Plus" onPress={() => router.push('/plus-settings')} />;
 }
 
 /** MyAlárinà Plus (ADR 0065): hidden while nobody is asked to pay, unless they have it. */

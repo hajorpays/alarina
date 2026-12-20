@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 import type { PlusFeature, PlusStatus } from '@alarina/shared';
 import { api, ApiError } from './api';
+import { storeConfigured } from './purchases';
 import { prefs } from './storage';
 
 /**
@@ -13,6 +15,7 @@ let inflight: Promise<PlusStatus> | null = null;
 
 export async function refreshPlus(): Promise<PlusStatus> {
   inflight ??= api<PlusStatus>('/plus')
+    .then(phoneView)
     .then((s) => {
       cached = s;
       for (const l of listeners) l(s);
@@ -22,6 +25,16 @@ export async function refreshPlus(): Promise<PlusStatus> {
       inflight = null;
     });
   return inflight;
+}
+
+/**
+ * A phone build without App Store / Google Play purchases set up offers no Plus at all, even when
+ * the server asks people to pay: the stores allow only their own billing in the app, and Apple
+ * rejects offers that can't be bought (guideline 2.1). Plus someone already has still works.
+ */
+function phoneView(s: PlusStatus): PlusStatus {
+  if (Platform.OS === 'web' || storeConfigured() || !s.paywall) return s;
+  return { ...s, paywall: false, trialAvailable: false, referralDays: 0 };
 }
 
 /** The current Plus status; fetched once per app session, refreshed by `refreshPlus()`. */
