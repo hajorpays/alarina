@@ -159,6 +159,11 @@ stronger than the rows-only `alarina_app` role (ADR 0050).
 - **Every push** to the chosen branch rebuilds only the services whose files changed (the
   `watchPatterns` in `infra/railway/*.json`). `migrate` reruns whenever `apps/api/prisma/` changes;
   migrations are forward-only, so review the SQL before merging (`docs/deployment.md`).
+- **If a push deploys nothing**, check that each service still has a deploy trigger (Railway's
+  GitHub app must be able to see the repo). On 2026-12-20 app, api, admin and migrate had none, after
+  Railway lost access to `hajorpays/alarina`; access was granted again on GitHub and one trigger per
+  service (branch `mvp-build`) was added with the `deploymentTriggerCreate` API call. Until then,
+  `railway redeploy -s <service> --from-source -y` deploys the latest commit (migrate first).
 - `migrate` shows as stopped between runs. That's expected: it does its work and exits.
 - **Rollback:** Railway → service → Deployments → an earlier one → Redeploy. A rollback doesn't
   undo a migration.
