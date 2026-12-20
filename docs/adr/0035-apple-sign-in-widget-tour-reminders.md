@@ -62,6 +62,7 @@ The product owner asked for a more modern first impression and for more reasons 
 - The end crossfades into the start.
 - Files: `assets/video/app-demo.mp4` (about 3 MB, 45 s) and its poster image. It is muted and mixes
   with other audio. With reduced motion it stays still.
+  The recording and its poster were deleted on 2026-12-20 (owner): unused since the screens were drawn in code.
 - **Revised 2026-12-04 (owner):** the web recording is replaced by the four main screens
   (Discover, Circles, Chats, You) drawn in code in the app's style, each animating one privacy
   moment ("Not now" is never shown; hidden until you show yourself; you both say yes; nobody can
