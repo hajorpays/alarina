@@ -5,28 +5,33 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { INK } from '@/features/auth-ui';
+import { useScreen } from '@/lib/screen';
 
 /**
- * The welcome screen's background (owner, 2026-12-20): a quiet street at night, silent, looping,
- * darkened so the words and buttons sit on it. Stock footage (Pexels, "A man and woman walking
- * down the street", Alexander Mass): models, never members, so nothing here says they met on
- * MyAlárinà. With reduced motion it is the still frame.
+ * The welcome screen's background (owner, 2026-12-20): a couple laughing in a park, silent and
+ * looping across the top of the screen, fading into the ink where the words and buttons sit.
+ * Stock footage (Pexels 7741779, "A Couple Date In The Park", Polina Tankilevitch), cropped
+ * around the two of them: models, never members, so nothing here says they met on MyAlárinà.
+ * With reduced motion it is the still frame.
  */
 const CLIP = require('../../assets/video/welcome-bg.mp4');
 const STILL = require('../../assets/video/welcome-bg-poster.jpg');
 
 export function WelcomeVideo() {
   const reduce = useReducedMotion();
+  const { height } = useScreen();
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: INK }]} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
-      <Image source={STILL} style={StyleSheet.absoluteFill} contentFit="cover" />
-      {reduce ? null : <Clip />}
-      {/* The ink the words sit on: light at the top, deep where the buttons are. */}
-      <LinearGradient
-        colors={['rgba(10,10,13,0.45)', 'rgba(10,10,13,0.15)', 'rgba(10,10,13,0.7)', INK]}
-        locations={[0, 0.3, 0.62, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: Math.round(height * 0.68), overflow: 'hidden' }}>
+        <Image source={STILL} style={StyleSheet.absoluteFill} contentFit="cover" />
+        {reduce ? null : <Clip />}
+        {/* Soft at the top for the logo, then into the ink the words sit on. */}
+        <LinearGradient
+          colors={['rgba(10,10,13,0.4)', 'rgba(10,10,13,0)', 'rgba(10,10,13,0.35)', INK]}
+          locations={[0, 0.22, 0.7, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+      </View>
     </View>
   );
 }
