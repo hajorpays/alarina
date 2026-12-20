@@ -406,13 +406,24 @@ export default function SignIn() {
           </Animated.View>
 
           <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.xl, paddingBottom: insets.bottom + space.sm, gap: space.lg }}>
-            <Animated.View entering={reduce ? undefined : FadeInDown.delay(150).duration(700)} style={{ gap: space.sm, marginBottom: space.xs }}>
-              <RNText accessibilityRole="header" maxFontSizeMultiplier={1.4} style={{ color: '#FFFFFF', fontSize: 38, lineHeight: 42, fontWeight: '800', letterSpacing: -1.4 }}>
-                {'Love finds you through '}
+            <Animated.View entering={reduce ? undefined : FadeInDown.delay(150).duration(700)} style={{ alignItems: 'center', gap: space.md, marginBottom: space.sm }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={{ width: 18, height: 1.5, borderRadius: 1, backgroundColor: CORAL }} />
+                <Text variant="caption1" weight="800" style={{ color: CORAL, letterSpacing: 2.2, textTransform: 'uppercase' }}>
+                  Private matchmaking
+                </Text>
+                <View style={{ width: 18, height: 1.5, borderRadius: 1, backgroundColor: CORAL }} />
+              </View>
+              <RNText
+                accessibilityRole="header"
+                maxFontSizeMultiplier={1.3}
+                style={{ color: '#FFFFFF', fontSize: 34, lineHeight: 39, fontWeight: '800', letterSpacing: -1.1, textAlign: 'center' }}
+              >
+                {'Love finds you\nthrough '}
                 <Coral>your people.</Coral>
               </RNText>
-              <Text variant="callout" style={{ color: WHITE_70, lineHeight: 22 }}>
-                Private by default. Your choice, always.
+              <Text variant="callout" align="center" style={{ color: WHITE_70, lineHeight: 22, maxWidth: 300 }}>
+                Meet singles your friends vouch for. Nothing is ever public.
               </Text>
             </Animated.View>
 
