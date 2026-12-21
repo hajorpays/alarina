@@ -144,6 +144,8 @@ async function setup() {
   await photo(coord.id, COORDINATOR.photo);
   await prisma.user.update({ where: { id: coord.id }, data: { shareWithFriends: true, relationshipStatus: 'MARRIED', relationshipStatusAt: now } });
   await prisma.userRole.upsert({ where: { userId_role: { userId: coord.id, role: 'MATCHMAKER' } }, update: {}, create: { userId: coord.id, role: 'MATCHMAKER' } });
+  // An approved recommender (ADR 0064), so the circle vouches for its members like a real one.
+  await prisma.recommenderApproval.upsert({ where: { userId: coord.id }, update: { status: 'APPROVED', decidedAt: now }, create: { userId: coord.id, status: 'APPROVED', decidedAt: now } });
 
   const circle =
     (await prisma.circle.findFirst({ where: { ownerId: coord.id }, select: { id: true } })) ??
