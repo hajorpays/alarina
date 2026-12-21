@@ -17,3 +17,5 @@ The matching engine needs to know who each participant is and whom they wish to 
 
 - The legal review brief must include this item explicitly.
 - Product-owner action is required before Phase 3 ships these fields.
+
+> 2026-12-21: the product owner set `MATCHING_ALLOWED_PAIRINGS=WOMAN:MAN,MAN:WOMAN` on the live service (it had been empty there, so nobody could be paired; local dev already had it).
