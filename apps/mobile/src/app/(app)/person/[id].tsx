@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { ID_CHECK } from '@/lib/config';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { PROFILE_PROMPTS, type InterestResult, type LikeTarget, type PersonCard } from '@alarina/shared';
@@ -120,9 +121,9 @@ export default function Person() {
         location={p.location}
         badge={p.vouch}
         chips={
-          p.intention || p.verified ? (
+          p.intention || (ID_CHECK && p.verified) ? (
             <>
-              {p.verified ? <Pill icon="shield" label="ID verified" /> : null}
+              {ID_CHECK && p.verified ? <Pill icon="shield" label="ID verified" /> : null}
               {p.intention ? <Pill label={p.intention} /> : null}
             </>
           ) : null

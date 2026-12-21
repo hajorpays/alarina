@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { ID_CHECK } from '@/lib/config';
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { CITIES, citiesIn, NIGERIAN_STATES, type City, type NigerianState, type PlusFeature, type PlusSettingsUpdate, type PlusSettingsView } from '@alarina/shared';
@@ -99,7 +100,7 @@ export default function PlusSettings() {
         </Section>
 
         <Section icon="shieldLine" title="Trust filters">
-          <SwitchCard label="Verified ID only" value={s.onlyVerifiedId} onChange={(v) => void save('id', { onlyVerifiedId: v }, 'TRUST_FILTERS')} />
+          {ID_CHECK ? <SwitchCard label="Verified ID only" value={s.onlyVerifiedId} onChange={(v) => void save('id', { onlyVerifiedId: v }, 'TRUST_FILTERS')} /> : null}
           <SwitchCard label="Recommended by two or more" value={s.onlyRecommendedTwice} onChange={(v) => void save('rec', { onlyRecommendedTwice: v }, 'TRUST_FILTERS')} />
           <SwitchCard label="Vouched for in your circles" value={s.onlyVouchedInMyCircles} onChange={(v) => void save('vouch', { onlyVouchedInMyCircles: v }, 'TRUST_FILTERS')} />
           <LockLine>Who vouched always stays private.</LockLine>

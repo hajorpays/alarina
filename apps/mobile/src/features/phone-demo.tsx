@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { ID_CHECK } from '@/lib/config';
 import { LinearGradient } from 'expo-linear-gradient';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Modal, PixelRatio, Pressable, Text as RNText, useWindowDimensions, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
@@ -543,7 +544,7 @@ function ChatRow({ photo, name, time, timeTint, children }: { photo: number; nam
 
 function YouScreen({ p }: { p: SharedValue<number> }) {
   const z = useZ();
-  const chips = ['ID verified', 'Vouched for', 'Intention confirmed'];
+  const chips = ID_CHECK ? ['ID verified', 'Vouched for', 'Intention confirmed'] : ['Vouched for', 'Intention confirmed'];
   const card = useAnimatedStyle(() => {
     const a = seg(p.get(), 0.62, 0.72);
     return { opacity: a, transform: [{ translateY: (1 - a) * 18 }] };

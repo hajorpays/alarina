@@ -8,7 +8,7 @@ import { chatListTime } from '@/lib/format';
 import { useLoad } from '@/lib/use-load';
 import { radius, rounded, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
-import { FAQS, TOPIC_ICONS, TOPIC_SHORT, topicLabel } from '@/features/help-ui';
+import { FAQS, TOPIC_ICONS, TOPIC_SHORT, topicLabel, OFFERED_TOPICS } from '@/features/help-ui';
 import { Icon } from '@/ui/icon';
 import { Mascot, mascotName } from '@/ui/mascot';
 import { Banner, haptic, Text } from '@/ui/primitives';
@@ -122,7 +122,7 @@ export default function Help() {
         <View style={{ gap: space.sm }}>
           <Section title="Write to the team" />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-            {HELP_TOPIC_KEYS.map((t, i) => (
+            {OFFERED_TOPICS(HELP_TOPIC_KEYS).map((t, i) => (
               <Animated.View key={t} entering={reduce ? undefined : FadeIn.delay(i * 30).duration(260)} style={{ width: '31.5%', flexGrow: 1 }}>
                 <Pressable
                   onPress={() => write({ topic: t })}

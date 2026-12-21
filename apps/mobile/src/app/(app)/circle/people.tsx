@@ -1,4 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
+import { ID_CHECK } from '@/lib/config';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
@@ -270,7 +271,7 @@ function Page({
   const facts: { icon: IconName; text: string }[] = [
     ...(p.location ? [{ icon: 'pinLine' as IconName, text: p.location }] : []),
     ...(p.intention ? [{ icon: 'heartLine' as IconName, text: p.intention }] : []),
-    ...(p.verified ? [{ icon: 'shieldLine' as IconName, text: 'ID verified' }] : []),
+    ...(ID_CHECK && p.verified ? [{ icon: 'shieldLine' as IconName, text: 'ID verified' }] : []),
   ];
 
   return (

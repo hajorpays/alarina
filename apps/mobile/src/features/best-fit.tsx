@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ID_CHECK } from '@/lib/config';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import { PROFILE_PROMPTS, type BestFit, type PersonCard } from '@alarina/shared';
@@ -465,7 +466,7 @@ function PickReveal({ fit, guide, circleName, canLike, onClose, onDecide }: { fi
                   </Text>
                 </View>
               ) : null}
-              {p.verified ? <GlassPill icon="shield" label="ID verified" /> : null}
+              {ID_CHECK && p.verified ? <GlassPill icon="shield" label="ID verified" /> : null}
             </>
           }
           moreLabel="Why you two"
@@ -553,7 +554,7 @@ function PickDetails({ fit, guide }: { fit: BestFit; guide?: MascotName }) {
   const facts: { icon: IconName; label: string; value: string }[] = [
     ...(p.location ? [{ icon: 'pinLine' as IconName, label: 'Lives in', value: p.location }] : []),
     ...(p.intention ? [{ icon: 'heartLine' as IconName, label: 'Looking for', value: p.intention }] : []),
-    ...(p.verified ? [{ icon: 'shieldLine' as IconName, label: 'Identity', value: 'Verified' }] : []),
+    ...(ID_CHECK && p.verified ? [{ icon: 'shieldLine' as IconName, label: 'Identity', value: 'Verified' }] : []),
   ];
   const enter = (_i: number) => (reduce ? undefined : FadeIn.duration(240));
   return (

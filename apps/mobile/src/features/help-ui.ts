@@ -1,4 +1,5 @@
 import { HELP_TOPICS, type HelpTopic } from '@alarina/shared';
+import { ID_CHECK } from '@/lib/config';
 import type { IconName } from '@/ui/icon';
 
 export const TOPIC_ICONS: Record<HelpTopic, IconName> = {
@@ -30,7 +31,7 @@ export const topicLabel = (t: HelpTopic) => HELP_TOPICS[t];
 
 /** Quick answers, searchable on the Help screen. Short on purpose. */
 export const FAQS: { q: string; a: string; topic: HelpTopic }[] = [
-  { topic: 'VERIFICATION', q: 'Why verify my ID?', a: 'Everyone verifies before chatting, so you know who you’re talking to. It confirms identity, not character.' },
+  ...(ID_CHECK ? [{ topic: 'VERIFICATION' as HelpTopic, q: 'Why verify my ID?', a: 'Everyone verifies before chatting, so you know who you’re talking to. It confirms identity, not character.' }] : []),
   { topic: 'CIRCLES', q: 'Who can see my profile?', a: 'Only members of circles you’re in, if you chose to be shown, and people with a pass to that circle. Never the public.' },
   { topic: 'CIRCLES', q: 'What’s a pass?', a: 'A coordinator lets a friend browse their circle for a few days. You only appear if you chose to be shown to visitors.' },
   { topic: 'MATCHES_CHATS', q: 'Does anyone see my “Not now”?', a: 'Never. Nobody is told who passed on them.' },
@@ -39,3 +40,6 @@ export const FAQS: { q: string; a: string; topic: HelpTopic }[] = [
   { topic: 'PRIVACY', q: 'Can I download or delete my data?', a: 'Yes. You › Privacy and data has a copy of your data and account deletion.' },
   { topic: 'ACCOUNT', q: 'How do I sign in on a new phone?', a: 'Use the same email, Google or Apple. We send a code to your email.' },
 ];
+
+/** The topics offered when writing to the team (the ID check is hidden for now, see ID_CHECK). */
+export const OFFERED_TOPICS = (keys: readonly HelpTopic[]) => keys.filter((t) => ID_CHECK || t !== 'VERIFICATION');

@@ -45,3 +45,5 @@ its own pages.
   sandbox keys, and exactly where the date of birth sits in a NIN result. If the date of birth is
   missing, results go to a reviewer rather than passing.
 - ADR 0008's Smile ID remains a possible later provider behind the same interface.
+
+> 2026-12-21: the ID check is hidden in the app for now (owner): `ID_CHECK = false` in `apps/mobile/src/lib/config.ts` hides "Verify your ID", the ID check step, every "ID verified" chip, the "Verified ID only" Plus filter and the Help topic; `/verify` sends people to the You tab. It is meant to return later, likely as a paid verified tick. The server is unchanged (`VOUCHED_LAUNCH` already makes the vouch replace the ID checks).

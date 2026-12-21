@@ -36,3 +36,10 @@ if (!__DEV__ && !API_URL.startsWith('https://')) {
 if (!__DEV__ && !WEB_URL.startsWith('https://')) {
   throw new Error('Release builds need an https EXPO_PUBLIC_WEB_URL.');
 }
+
+/**
+ * The ID check is hidden for now (owner, 2026-12-21): no "Verify your ID", no "ID verified" chips,
+ * no ID filter or help topic. It returns later, likely as a paid verified tick. The server keeps its
+ * own rules (VOUCHED_LAUNCH); flip this to bring the screens back.
+ */
+export const ID_CHECK = false;

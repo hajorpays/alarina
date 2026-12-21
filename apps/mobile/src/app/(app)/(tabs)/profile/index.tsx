@@ -1,4 +1,5 @@
 import { OpenSwitch } from '@/features/open-switch';
+import { ID_CHECK , WEB_URL } from '@/lib/config';
 import { WeekNumbersCard } from '@/features/week-numbers';
 import { TourTarget, useTour } from '@/features/tour';
 import Constants from 'expo-constants';
@@ -13,7 +14,6 @@ import { CREDIBILITY_INDICATORS, INTENTION_SHORT, INTERESTS, locationLabel, NIGE
 import { api, errorMessage } from '@/lib/api';
 import { setParticipation } from '@/lib/participation';
 import { RefreshScroll } from '@/ui/refresh-scroll';
-import { WEB_URL } from '@/lib/config';
 import { forgetPeople } from '@/lib/people';
 import { usePlus } from '@/lib/plus';
 import { useSession } from '@/lib/session';
@@ -217,7 +217,7 @@ export default function Profile() {
         {data ? <AccountRow icon="heartLine" title="Relationship status" detail={data.relationshipStatus ? RELATIONSHIP_STATUSES[data.relationshipStatus] : 'Add'} onPress={changeStatus} /> : null}
         {dating ? <AccountRow icon="quoteLine" title="Prompts" onPress={() => router.push('/prompts')} /> : null}
         <PlusSettingsRow dating={dating} />
-        {dating ? <AccountRow icon="shieldLine" title={data.verificationStatus === 'VERIFIED' ? 'ID verified' : 'Verify your ID'} onPress={() => router.push('/verify')} /> : null}
+        {dating && ID_CHECK ? <AccountRow icon="shieldLine" title={data.verificationStatus === 'VERIFIED' ? 'ID verified' : 'Verify your ID'} onPress={() => router.push('/verify')} /> : null}
         <AccountRow icon="helpLine" title="Help" detail={helpUnread ? `${helpUnread} new` : undefined} onPress={() => router.push('/help')} />
         <AccountRow icon="lockLine" title="Privacy and data" onPress={() => router.push('/privacy')} />
         {dating ? <AccountRow icon="lockShieldLine" title="Genotype (private)" onPress={() => router.push('/genotype')} /> : null}
@@ -344,7 +344,7 @@ function Strength({ view }: { view: ParticipantView }) {
     { done: !!view.intention, label: 'Looking for', step: 'intention' },
     { done: view.preferences.interests.length >= 3, label: '3+ interests', step: 'interests' },
     { done: !!view.state, label: 'Area', step: 'about' },
-    { done: view.verificationStatus === 'VERIFIED', label: 'ID check', step: 'verify' },
+    ...(ID_CHECK ? [{ done: view.verificationStatus === 'VERIFIED', label: 'ID check', step: 'verify' }] : []),
   ];
   const done = steps.filter((s) => s.done).length;
   const next = steps.find((s) => !s.done);

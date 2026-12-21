@@ -8,7 +8,7 @@ import { api, errorMessage } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 import { radius, rounded, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
-import { TOPIC_ICONS, TOPIC_SHORT, topicLabel } from '@/features/help-ui';
+import { TOPIC_ICONS, TOPIC_SHORT, topicLabel, OFFERED_TOPICS } from '@/features/help-ui';
 import { Icon } from '@/ui/icon';
 import { Mascot, mascotName } from '@/ui/mascot';
 import { Banner, Button, haptic, Text } from '@/ui/primitives';
@@ -68,7 +68,7 @@ export default function NewHelpRequest() {
             What’s it about?
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-            {HELP_TOPIC_KEYS.map((t) => {
+            {OFFERED_TOPICS(HELP_TOPIC_KEYS).map((t) => {
               const on = topic === t;
               return (
                 <Pressable

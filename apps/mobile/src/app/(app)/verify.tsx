@@ -1,4 +1,5 @@
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
+import { ID_CHECK } from '@/lib/config';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
@@ -14,7 +15,13 @@ import { ErrorState, haptic, Loading, Text } from '@/ui/primitives';
  * ID check (ADR 0046): NIN and a selfie on the provider's own page, so MyAlárinà never sees either.
  * A verified ID is needed to send messages in a match chat.
  */
-export default function VerifyScreen() {
+/** Hidden for now (ID_CHECK): a link to it goes back to the You tab. */
+export default function VerifyRoute() {
+  if (!ID_CHECK) return <Redirect href="/profile" />;
+  return <VerifyScreen />;
+}
+
+function VerifyScreen() {
   const c = useColors();
   const { data, setData, error: loadError, reload } = useLoad(() => api<VerificationView>('/verification/status'));
   const [consent, setConsent] = useState(false);

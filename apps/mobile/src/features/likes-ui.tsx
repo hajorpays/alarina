@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { ID_CHECK } from '@/lib/config';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
@@ -126,7 +127,7 @@ export function LikeCard({ like, index, onPress }: { like: IncomingInterest; ind
               {line ?? 'Interested in you'}
             </Text>
           </Glass>
-          {p.verified ? (
+          {ID_CHECK && p.verified ? (
             <Glass onPhoto style={{ borderRadius: radius.capsule, overflow: 'hidden', height: 30, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Icon name="checkCircle" size={12} color="#FFFFFF" />
               <Text variant="footnote" weight="700" style={{ color: '#FFFFFF' }}>

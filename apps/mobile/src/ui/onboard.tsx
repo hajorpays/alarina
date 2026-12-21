@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { ID_CHECK } from '@/lib/config';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -694,7 +695,7 @@ export function PhotoCollage({
   const { width } = useScreen();
   const t: [Tag, Tag, Tag] = tags ?? [
     { label: 'Introduced by a friend', icon: 'heart', color: c.tint },
-    { label: 'ID verified', icon: 'shield', color: c.green },
+    ID_CHECK ? { label: 'ID verified', icon: 'shield', color: c.green } : { label: 'Vouched for', icon: 'shield', color: c.green },
     { label: 'You both said yes', icon: 'checkCircle', color: c.indigo },
   ];
   const mainW = Math.min(width * 0.56, 240);

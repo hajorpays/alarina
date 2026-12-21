@@ -1,4 +1,5 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
+import { ID_CHECK , WEB_URL } from '@/lib/config';
 import * as WebBrowser from 'expo-web-browser';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
@@ -9,7 +10,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { PLUS_PLAN_LABELS, PLUS_PLANS, type PlusCheckoutResponse, type PlusPlan, type PlusStatus } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
-import { WEB_URL } from '@/lib/config';
 import { refreshPlus, usePlus } from '@/lib/plus';
 import { storeBuy, storeConfigured, storePlans, storeRestore, type StorePlan } from '@/lib/purchases';
 import { useScreen } from '@/lib/screen';
@@ -468,7 +468,7 @@ const FEATURES: { icon: IconName; title: string; line: string; photo: PhotoName 
   { icon: 'heartLine', title: 'See who likes you', line: 'Everyone, with photos. Answer in any order.', photo: 'womanSmile' },
   { icon: 'sparklesLine', title: 'Today’s Best Fit', line: 'One person each morning, with the reasons.', photo: 'coupleStudio' },
   { icon: 'privateEye', title: 'Private Mode', line: 'Seen only by your circles and people you like.', photo: 'womanLocs' },
-  { icon: 'shieldLine', title: 'Trust filters', line: 'Only verified IDs, or people others vouch for.', photo: 'friendsGreen' },
+  { icon: 'shieldLine', title: 'Trust filters', line: ID_CHECK ? 'Only verified IDs, or people others vouch for.' : 'Only people others vouch for.', photo: 'friendsGreen' },
   { icon: 'pinLine', title: 'Travel Mode', line: 'Meet singles in another city before you land.', photo: 'coupleDenim' },
 ];
 
