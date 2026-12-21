@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { shareMessage } from '@/lib/share';
 import type { FriendCodeView, OwnedCircleSummary } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
@@ -145,7 +145,8 @@ ${link}`).then((r) => r === 'copied' && toast.success('Link copied. Paste it to 
             busy={sharing}
             onPress={sendLink}
           />
-          {owned.length ? (
+          {/* Not on iPhone: App Store guideline 5.1.1(viii) (see circle/set-up.tsx). */}
+          {owned.length && Platform.OS !== 'ios' ? (
             <InviteOption
               icon="camera"
               title="Set up their profile"

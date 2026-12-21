@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
-import { Stack, router } from 'expo-router';
+import { Redirect, Stack, router } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, TextInput, View } from 'react-native';
 import Animated, {
@@ -36,7 +36,17 @@ const STATUS: Record<ProfileDraftStatus, { label: string; icon: IconName }> = {
  * Set up a friend's profile (ADR 0055): one face photo, their name and email. They get an email
  * from you and decide; nothing is shown before they say yes. You never see a "no".
  */
-export default function SetUpFriend() {
+/**
+ * Not on iPhone (owner, 2026-12-21): App Store guideline 5.1.1(viii) forbids collecting someone's
+ * details (here a friend's photo, name and email) that don't come from them. It stays on the web
+ * and Android; an iPhone opening it by a link goes back to Add a Friend.
+ */
+export default function SetUpFriendScreen() {
+  if (Platform.OS === 'ios') return <Redirect href="/friends/add" />;
+  return <SetUpFriend />;
+}
+
+function SetUpFriend() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();

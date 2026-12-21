@@ -19,6 +19,7 @@ Checked against Apple's App Review Guidelines and App Store Connect requirements
 | 4.5.3 Live Activities, no spam | A pass countdown and a count only (ADR 0042) |
 | 2.1 no offers that can't be bought | A phone build without RevenueCat keys shows no Plus at all, even with the paywall on (`lib/plus.ts`) |
 | 2.2 not a beta | No "pilot", "beta" or "coming soon" in the app or the legal pages (audit 2026-12-20) |
+| 5.1.1(viii) no data about people that doesn't come from them | "Set up their profile" (ADR 0055) is hidden on iPhone and its screen sends iPhones back to Add a Friend; it stays on the web and Android (owner, 2026-12-21) |
 | Support page | `https://myalarina.com/support` (`public/support.html`): Help, emails, report/block, deletion, cancelling Plus |
 | Built with the current SDK | EAS production builds use Xcode 26 / iOS 26 SDK (required since 28 April 2026) |
 

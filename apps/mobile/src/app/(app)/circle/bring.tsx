@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -193,7 +193,9 @@ export default function BringIn() {
               body={
                 data.length
                   ? 'Know someone else? Add them as a friend first, then bring them in here.'
-                  : 'Add a friend first: a code, a link, or set up their profile. Then bring them in here.'
+                  : Platform.OS === 'ios'
+                    ? 'Add a friend first with your QR code or a link. Then bring them in here.'
+                    : 'Add a friend first: your QR code, a link, or set up their profile. Then bring them in here.'
               }
               action={{ label: 'Add a Friend', onPress: addFriend }}
             />
