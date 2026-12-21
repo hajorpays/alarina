@@ -228,3 +228,17 @@ Places and things only, never people, so a cover never hints at who is in a circ
 | workspace.jpg | https://images.unsplash.com/photo-1758640920659-0bb864175983 | Logan Weaver |
 | music.jpg | https://images.unsplash.com/photo-1545132059-a90e55c5286c | Nick Karvounis |
 | campus.jpg | https://images.unsplash.com/photo-1658046006173-84fb8288ad4f | Charles Ayobami |
+
+## Word for the day backdrops (2026-12-21)
+
+Calm, quiet places, never people. Three per theme, rotating by day (`wordBackdrop` in `apps/mobile/src/features/word-of-the-day.tsx`); the same photo all day on the card and full screen. Each has its own dark wash (`dim`), measured so white text over the middle stays at 4.5:1 or better. Bundled in `apps/mobile/assets/images/words/` (1080×1920, metadata stripped); the three covers above (lagos-sunset, abuja, city-fog) are in the rotation too. All free under the Pexels License; no credit shown in the app.
+
+| File | Pexels photo | Used for |
+| --- | --- | --- |
+| warm-blur.jpg | https://www.pexels.com/photo/6753900/ | worthy, loved |
+| still-sunset.jpg | https://www.pexels.com/photo/11126226/ | worthy, loved |
+| sea-horizon.jpg | https://www.pexels.com/photo/41076221/ | hopeful, open |
+| hazy-hills.jpg | https://www.pexels.com/photo/12264570/ | hopeful, open, confident |
+| sea-dusk.jpg | https://www.pexels.com/photo/10810434/ | patient, at peace |
+| misty-mountains.jpg | https://www.pexels.com/photo/11089920/ | patient, at peace |
+| sea-night.jpg | https://www.pexels.com/photo/10300988/ | confident |

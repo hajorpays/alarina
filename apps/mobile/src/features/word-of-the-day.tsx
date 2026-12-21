@@ -65,21 +65,43 @@ export function WordOfTheDay() {
 }
 
 /**
- * The backdrop for each kind of word: our own photos (no AI images), calm and atmospheric. The warm
- * sunset carries the coral; the mist and the dusk are for the quieter words.
+ * The backdrops for each kind of word: our own calm photos (no AI images), several per theme so the
+ * card changes from day to day. `dim` is the dark wash over each one: measured so white text over
+ * the middle of the photo stays at 4.5:1 or better. `blur` softens a busy photo into atmosphere.
  */
-const BACKDROP: Record<WordTheme, number> = {
-  WORTHY: require('../../assets/images/covers/lagos-sunset.jpg'),
-  LOVED: require('../../assets/images/covers/lagos-sunset.jpg'),
-  CONFIDENT: require('../../assets/images/covers/lagos-sunset.jpg'),
-  PATIENT: require('../../assets/images/covers/city-fog.jpg'),
-  AT_PEACE: require('../../assets/images/covers/city-fog.jpg'),
-  OPEN: require('../../assets/images/covers/abuja.jpg'),
-  HOPEFUL: require('../../assets/images/covers/abuja.jpg'),
+interface Backdrop {
+  src: number;
+  dim: number;
+  blur?: number;
+}
+const WARM_BLUR: Backdrop = { src: require('../../assets/images/words/warm-blur.jpg'), dim: 0.4 };
+const STILL_SUNSET: Backdrop = { src: require('../../assets/images/words/still-sunset.jpg'), dim: 0.4 };
+const LAGOS_SUNSET: Backdrop = { src: require('../../assets/images/covers/lagos-sunset.jpg'), dim: 0.5 };
+const SEA_HORIZON: Backdrop = { src: require('../../assets/images/words/sea-horizon.jpg'), dim: 0.4 };
+const HAZY_HILLS: Backdrop = { src: require('../../assets/images/words/hazy-hills.jpg'), dim: 0.28 };
+const ABUJA: Backdrop = { src: require('../../assets/images/covers/abuja.jpg'), dim: 0.28 };
+const SEA_DUSK: Backdrop = { src: require('../../assets/images/words/sea-dusk.jpg'), dim: 0.28 };
+const MISTY_MOUNTAINS: Backdrop = { src: require('../../assets/images/words/misty-mountains.jpg'), dim: 0.28 };
+const CITY_FOG: Backdrop = { src: require('../../assets/images/covers/city-fog.jpg'), dim: 0.28, blur: 10 };
+const SEA_NIGHT: Backdrop = { src: require('../../assets/images/words/sea-night.jpg'), dim: 0.28 };
+
+const BACKDROPS: Record<WordTheme, Backdrop[]> = {
+  WORTHY: [WARM_BLUR, STILL_SUNSET, LAGOS_SUNSET],
+  LOVED: [STILL_SUNSET, WARM_BLUR, LAGOS_SUNSET],
+  HOPEFUL: [SEA_HORIZON, HAZY_HILLS, ABUJA],
+  OPEN: [HAZY_HILLS, SEA_HORIZON, ABUJA],
+  PATIENT: [SEA_DUSK, MISTY_MOUNTAINS, CITY_FOG],
+  AT_PEACE: [MISTY_MOUNTAINS, SEA_DUSK, CITY_FOG],
+  CONFIDENT: [SEA_NIGHT, HAZY_HILLS, LAGOS_SUNSET],
 };
-export const wordBackdrop = (theme: WordTheme) => BACKDROP[theme] ?? BACKDROP.LOVED;
-/** The misty city is busy up close: softened, it reads as atmosphere and the words stay crisp. */
-const softness = (theme: WordTheme) => (theme === 'PATIENT' || theme === 'AT_PEACE' ? 10 : 0);
+
+/** Today's backdrop for a theme: the same all day (card and full screen match), another tomorrow. */
+export function wordBackdrop(theme: WordTheme): Backdrop {
+  const list = BACKDROPS[theme] ?? BACKDROPS.LOVED;
+  const now = new Date();
+  const day = Math.floor((now.getTime() - now.getTimezoneOffset() * 60_000) / 86_400_000);
+  return list[day % list.length]!;
+}
 
 /**
  * The word for the day, full screen: a calm photo drifting slowly behind, the companion, the
@@ -95,6 +117,7 @@ export function WordSheet({ today, visible, onClose }: { today: CompanionToday; 
   const [thanked, setThanked] = useState(false);
   const name = mascotName(today.companion.name);
   const { word } = today;
+  const backdrop = wordBackdrop(word.theme);
   const text = `“${word.text}”\n— ${wordRef(word)}\n\nMyAlárinà · love finds you through your people`;
 
   // The photo drifts in slowly while the word is open, as if the camera breathes.
@@ -156,10 +179,10 @@ export function WordSheet({ today, visible, onClose }: { today: CompanionToday; 
         {/* What gets shared: the photo, the companion and the word. */}
         <View ref={card} collapsable={false} style={StyleSheet.absoluteFill}>
           <Animated.View style={[StyleSheet.absoluteFill, driftStyle]}>
-            <Image source={wordBackdrop(word.theme)} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={softness(word.theme)} transition={300} />
+            <Image source={backdrop.src} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={backdrop.blur ?? 0} transition={300} />
           </Animated.View>
           {/* Keeps white text crisp over any part of the photo. */}
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,14,0.28)' }]} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(10,10,14,${backdrop.dim})` }]} />
           <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.35)', 'transparent']} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 120 }} />
           <LinearGradient pointerEvents="none" colors={['transparent', 'rgba(0,0,0,0.72)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '48%' }} />
 
@@ -243,6 +266,7 @@ export function CompanionCard() {
   }, []);
   if (!today) return null;
   const name = mascotName(today.companion.name);
+  const backdrop = wordBackdrop(today.word.theme);
   return (
     <>
       <Pressable
@@ -254,8 +278,8 @@ export function CompanionCard() {
         accessibilityLabel={`Your word for today, from ${today.companion.name}: ${today.word.text}. Open to read and share.`}
         style={({ pressed }) => ({ borderRadius: 28, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: '#0B0B0D', transform: [{ scale: pressed ? 0.98 : 1 }] })}
       >
-        <Image source={wordBackdrop(today.word.theme)} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={softness(today.word.theme)} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,14,0.38)' }]} />
+        <Image source={backdrop.src} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={backdrop.blur ?? 0} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(10,10,14,${Math.max(0.38, backdrop.dim)})` }]} />
         <View style={{ padding: space.lg, gap: space.md, minHeight: 190, justifyContent: 'space-between' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <Mascot name={name} size={34} onInk still />
