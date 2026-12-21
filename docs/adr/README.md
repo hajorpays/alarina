@@ -72,5 +72,6 @@
 | [0068](0068-whatsapp-style-chat-list.md) | WhatsApp-style chat list: big title and search under a slim bar, filter chips, flat rows, swipe right for Unread/Pin and left for More/Archive, mark as unread, Read All, New chat with friends | Accepted |
 | [0069](0069-everyone-has-a-photo.md) | Everyone has a photo: a required first step for every account, anyone can upload, your main photo shows wherever your name does (friends, circles, chats), and people without one are never listed | Accepted |
 | [0070](0070-add-friends-by-qr.md) | Add friends by QR or link, not by typing codes: your QR with your photo in the middle, Scan with the camera, Share Link, Paste a Link; the code stays inside the link | Accepted |
+| [0071](0071-bring-a-friend-for-more-interested.md) | Bring a friend for more Interested: you both get 5 extra (banked) once they add a photo, at most 4 friends a week; offered first when Interested run out, after a match, by the companion a week in; one-tap share sheet with a message written for the moment and your friend link | Accepted |
 
 All numeric limits in these ADRs are **initial configurable defaults**, not hard-coded constants.

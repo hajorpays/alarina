@@ -9,13 +9,15 @@ import { PlusStatsService } from './plus-stats.service';
 import { PlusController } from './plus.controller';
 import { PlusService } from './plus.service';
 import { ReferralsService } from './referrals.service';
+import { InviteBonusService } from './invite-bonus.service';
+import { InviteController } from './invite.controller';
 
 /** MyAlárinà Plus (ADR 0065). Global: Discover, interests, passes and matching ask it. */
 @Global()
 @Module({
   imports: [CirclesModule],
-  controllers: [PlusController, PlusExtrasController, ...paymentControllers],
-  providers: [PlusService, ReferralsService, PlusSettingsService, AudienceService, PlusStatsService, DailyBestFitService, ...paymentProviders],
-  exports: [PlusService, ReferralsService, PlusSettingsService, AudienceService, PlusStatsService],
+  controllers: [PlusController, PlusExtrasController, InviteController, ...paymentControllers],
+  providers: [PlusService, ReferralsService, InviteBonusService, PlusSettingsService, AudienceService, PlusStatsService, DailyBestFitService, ...paymentProviders],
+  exports: [PlusService, ReferralsService, InviteBonusService, PlusSettingsService, AudienceService, PlusStatsService],
 })
 export class PlusModule {}

@@ -117,3 +117,14 @@ export interface WeekNumbers {
   from: string;
   to: string;
 }
+
+/** Bring a friend, both get extra Interested (ADR 0071). GET /invite. */
+export interface InviteView {
+  /** Extra Interested each side gets when a friend joins with your link and adds a photo; 0 when off. */
+  bonus: number;
+  /** Extra Interested you have banked, used after the day's own run out. */
+  bonusLeft: number;
+  /** Friends who earned you a bonus in the last 7 days, and the most that count. */
+  friendsThisWeek: number;
+  friendsPerWeek: number;
+}

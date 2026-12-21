@@ -6,6 +6,7 @@ import { MaintenanceService } from '../maintenance/maintenance.service';
 import { MatchingService } from '../matching/matching.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ReferralsService } from '../plus/referrals.service';
+import { InviteBonusService } from '../plus/invite-bonus.service';
 import {
   JobQueueService,
   QUEUE,
@@ -33,6 +34,7 @@ export class WorkersService implements OnModuleInit, OnModuleDestroy {
     private readonly matching: MatchingService,
     private readonly notifications: NotificationsService,
     private readonly referrals: ReferralsService,
+    private readonly inviteBonus: InviteBonusService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -55,6 +57,8 @@ export class WorkersService implements OnModuleInit, OnModuleDestroy {
     const maintenance = new Worker(QUEUE.maintenance, async () => {
       const result = await this.maintenance.run();
       await this.referrals.sweep();
+      // Extra Interested for bringing a friend (ADR 0071): each reward once, as soon as it's earned.
+      await this.inviteBonus.sweep();
       return result;
     }, {
       ...opts,

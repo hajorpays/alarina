@@ -3,7 +3,7 @@ import type { PlusSource } from '@prisma/client';
 import { ADMIN_ROLES, PLUS_PLANS, type PlusFeature, type PlusPlan, type PlusStatus } from '@alarina/shared';
 import { AppError } from '../common/app-error';
 import { APP_CONFIG, type AppConfig } from '../config/env';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService, type Db } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 
 const DAY = 86_400_000;
@@ -63,6 +63,18 @@ export class PlusService {
 
   async interestsPerDay(userId: string, now = new Date()): Promise<number> {
     return (await this.has(userId, now)) ? this.config.plus.interestsPerDay : this.config.circles.interestsPerDay;
+  }
+
+  /** Extra Interested earned by bringing friends (ADR 0071), spent after the day's own. */
+  async bonusLeft(userId: string, db: Db = this.prisma): Promise<number> {
+    const u = await db.user.findUnique({ where: { id: userId }, select: { bonusInterests: true } });
+    return u?.bonusInterests ?? 0;
+  }
+
+  /** Use one extra Interested, if any is left. Call inside the sender's locked transaction. */
+  async spendBonus(tx: Db, userId: string): Promise<boolean> {
+    const r = await tx.user.updateMany({ where: { id: userId, bonusInterests: { gt: 0 } }, data: { bonusInterests: { decrement: 1 } } });
+    return r.count === 1;
   }
 
   async status(userId: string, now = new Date()): Promise<PlusStatus> {

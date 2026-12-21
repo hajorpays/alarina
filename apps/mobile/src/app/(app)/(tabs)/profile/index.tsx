@@ -1,4 +1,5 @@
 import { OpenSwitch } from '@/features/open-switch';
+import { useInvite } from '@/lib/invite';
 import { ID_CHECK , WEB_URL } from '@/lib/config';
 import { WeekNumbersCard } from '@/features/week-numbers';
 import { TourTarget, useTour } from '@/features/tour';
@@ -44,6 +45,7 @@ export default function Profile() {
   const { me, signOut, refreshMe } = useSession();
   const { data, setData, error, setError, refresh, refreshing } = useLoad(() => api<ParticipantView>('/participants/me'));
   // Dating-only rows: for singles taking part in matchmaking (ADR 0048).
+  const invite = useInvite();
   const dating = !!data && !data.recommenderOnly && data.status !== 'NOT_STARTED' && data.status !== 'WITHDRAWN';
 
   /** Private, never shown to anyone. Saying you're not single leaves matchmaking, so it asks first. */
@@ -214,6 +216,7 @@ export default function Profile() {
         </Pressable>
         <PlusRow />
         <AccountRow icon="personAdd" title="Add a Friend" onPress={() => router.push('/friends/add')} />
+        <AccountRow icon="invite" title="Invite Friends" detail={invite?.bonus ? `+${invite.bonus} each` : undefined} onPress={() => router.push({ pathname: '/invite', params: { moment: dating ? 'general' : 'matchmaker' } })} />
         {data ? <AccountRow icon="heartLine" title="Relationship status" detail={data.relationshipStatus ? RELATIONSHIP_STATUSES[data.relationshipStatus] : 'Add'} onPress={changeStatus} /> : null}
         {dating ? <AccountRow icon="quoteLine" title="Prompts" onPress={() => router.push('/prompts')} /> : null}
         <PlusSettingsRow dating={dating} />

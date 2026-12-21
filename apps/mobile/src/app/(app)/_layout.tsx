@@ -113,6 +113,17 @@ function MemberLayout() {
         }}
       />
       <Stack.Screen
+        name="invite"
+        options={{
+          presentation: 'formSheet',
+          sheetAllowedDetents: [0.85],
+          sheetGrabberVisible: true,
+          sheetCornerRadius: 28,
+          headerShown: false,
+          contentStyle: { backgroundColor: c.background },
+        }}
+      />
+      <Stack.Screen
         name="edit-name"
         options={{
           presentation: 'formSheet',

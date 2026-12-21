@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { createHash, randomInt } from 'node:crypto';
 import { CIRCLE_OPENS_AT, companionFor, wordsFor, type CompanionCheckIn, type CompanionCheckInResponse, type CompanionNudge, type CompanionToday, type Gender } from '@alarina/shared';
+import { APP_CONFIG, type AppConfig } from '../config/env';
 import { CryptoService } from '../crypto/crypto.service';
 import { MatchingService } from '../matching/matching.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -34,6 +35,7 @@ export class CompanionService {
     private readonly crypto: CryptoService,
     private readonly matching: MatchingService,
     private readonly circles: CirclesService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   async today(userId: string, now = new Date()): Promise<CompanionToday> {
@@ -118,7 +120,33 @@ export class CompanionService {
       const n = await this.newInFriendsCircle(userId, friendIds, seeking, now);
       if (n) checkIn = fromNudge(n, `friend-circle:${n.target.screen === 'circle' ? n.target.circleId : ''}:${week}`);
     }
-    if (!checkIn && profile && !active) {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { relationshipStatus: true, relationshipStatusAt: true, reviewDemo: true, hostedAt: true } });
+    // Married, engaged or partnered people are recommenders only (ADR 0048): nothing to finish.
+    const recommenderOnly = !!u?.relationshipStatus && u.relationshipStatus !== 'SINGLE';
+    // Bring a friend (ADR 0071), when it's natural: a week after setup, once; and for recommenders,
+    // at most monthly, a matchmaker friend. Never the review world or a hosted profile.
+    if (!checkIn) {
+      const since = u?.relationshipStatusAt ? now.getTime() - u.relationshipStatusAt.getTime() : 0;
+      const bonus = this.config.plus.inviteBonus;
+      if (u && !u.reviewDemo && !u.hostedAt && since >= 7 * DAY) {
+        if (active && since < 14 * DAY) {
+          checkIn = {
+            key: 'invite:week',
+            kind: 'INVITE_MILESTONE',
+            text: bonus ? `A whole week in. Know a single friend who’d like it here? Bring them in and you both get ${bonus} extra Interested.` : 'A whole week in. Know a single friend who’d like it here? Bring them in.',
+            action: { label: 'Invite a friend', href: '/invite?moment=milestone' },
+          };
+        } else if (recommenderOnly) {
+          checkIn = {
+            key: `invite:matchmaker:${now.toISOString().slice(0, 7)}`,
+            kind: 'INVITE_MATCHMAKER',
+            text: 'Know someone who’s always matching their friends? Bring them in: they vouch for their singles, and yours get more people to meet.',
+            action: { label: 'Invite them', href: '/invite?moment=matchmaker' },
+          };
+        }
+      }
+    }
+    if (!checkIn && profile && !active && !recommenderOnly) {
       checkIn = { key: `setup:${now.toISOString().slice(0, 10)}`, kind: 'FINISH_SETUP', text: 'You’re nearly there. A few more answers and a photo, and your friends can bring you in.', action: { label: 'Finish setting up', href: '/journey' } };
     }
     if (!checkIn && active) {

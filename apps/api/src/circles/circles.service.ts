@@ -1851,7 +1851,8 @@ export class CirclesService {
    */
   async discover(userId: string, only?: string, now = new Date(), opts: { peek?: boolean } = {}): Promise<DiscoverView> {
     const circles = await this.browsable(this.prisma, userId, now);
-    const interestsLeft = Math.max(0, (await this.plus.interestsPerDay(userId, now)) - (await this.sentToday(this.prisma, userId, now)));
+    const interestsLeft =
+      Math.max(0, (await this.plus.interestsPerDay(userId, now)) - (await this.sentToday(this.prisma, userId, now))) + (await this.plus.bonusLeft(userId));
     const view = {
       passes: circles.map((c) => ({
         id: c.id,
@@ -2033,7 +2034,8 @@ export class CirclesService {
         });
         return { matched: false, proposalId: null, conversationId: null };
       }
-      if ((await this.sentToday(tx, userId, now)) >= (await this.plus.interestsPerDay(userId, now))) {
+      // The day's own first, then any extra earned by bringing a friend (ADR 0071).
+      if ((await this.sentToday(tx, userId, now)) >= (await this.plus.interestsPerDay(userId, now)) && !(await this.plus.spendBonus(tx, userId))) {
         throw conflict('DAILY_LIMIT', "That's all for today. Take your time — more tomorrow.");
       }
       if (!(await this.eligibleFor(tx, userId, [subjectId], now)).length) throw notFound();
@@ -2062,7 +2064,8 @@ export class CirclesService {
         await tx.interest.create({ data: { fromId: userId, toId: subjectId, circleId: null, source: 'OPEN', status: 'PASSED', expiresAt: now } });
         return none;
       }
-      if ((await this.sentToday(tx, userId, now)) >= (await this.plus.interestsPerDay(userId, now))) {
+      // The day's own first, then any extra earned by bringing a friend (ADR 0071).
+      if ((await this.sentToday(tx, userId, now)) >= (await this.plus.interestsPerDay(userId, now)) && !(await this.plus.spendBonus(tx, userId))) {
         throw conflict('DAILY_LIMIT', "That's all for today. Take your time — more tomorrow.");
       }
       if (!(await this.eligibleFor(tx, userId, [subjectId], now, { travel: true })).length) throw notFound();

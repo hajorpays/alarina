@@ -87,4 +87,27 @@ describe('Limits hold under parallel requests', () => {
     expect(results.filter((r) => r.status === 409).every((r) => r.body.code === 'DAILY_LIMIT')).toBe(true);
     expect(await ctx.prisma.interest.count({ where: { fromId: tola.id, status: { not: 'PASSED' } } })).toBe(2);
   });
+
+  it('extra Interested from bringing a friend (ADR 0071) is spent after the day\'s own, one each, never below zero', async () => {
+    const coordinator = await person(p(1, 'Ayo'));
+    await coordinator.a.put('/participants/me/relationship-status', { status: 'MARRIED' }).expect(200);
+    const tola = await single(p(2, 'Tolani'), 'WOMAN');
+    const men = [];
+    for (const [i, name] of ['John', 'Kunle', 'Musa', 'Tunde'].entries()) men.push(await single(p(3 + i, name), 'MAN'));
+    for (const f of [tola, ...men]) await befriend(coordinator, f);
+    const circle = (
+      await coordinator.a
+        .put('/circles/mine', { members: [tola, ...men].map((f) => ({ userId: f.id, vouch: 'KNOWN_PERSONALLY' })) })
+        .expect(200)
+    ).body.circle as { id: string };
+    for (const f of [tola, ...men]) await f.a.post(`/circles/${circle.id}/invite/accept`).expect(200);
+    await ctx.prisma.user.update({ where: { id: tola.id }, data: { bonusInterests: 1 } });
+    expect((await tola.a.get('/discover').expect(200)).body.interestsLeft).toBe(3);
+
+    const results = await Promise.all(
+      men.map((m) => tola.a.post(`/discover/${m.id}`, { circleId: circle.id, action: 'INTERESTED' })),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 200, 200, 409]);
+    expect((await ctx.prisma.user.findUniqueOrThrow({ where: { id: tola.id } })).bonusInterests).toBe(0);
+  });
 });

@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import type { PersonCard } from '@alarina/shared';
 import { radius, space } from '@/theme/tokens';
@@ -7,7 +7,9 @@ import { BottomSheet } from '@/ui/bottom-sheet';
 import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
-import { Button, Text } from '@/ui/primitives';
+import { Button, haptic, Text } from '@/ui/primitives';
+import { toast } from '@/ui/toast-store';
+import { shareInvite, useInvite } from '@/lib/invite';
 
 /** "It's a match": both said Interested, so a private chat is open. */
 export function MatchSheet({
@@ -20,6 +22,7 @@ export function MatchSheet({
   onClose: () => void;
 }) {
   const c = useColors();
+  const invite = useInvite();
   return (
     <BottomSheet visible={!!match} onClose={onClose}>
         {match ? (
@@ -55,6 +58,26 @@ export function MatchSheet({
               ) : null}
               <Button kind="plain" title="Keep Looking" onPress={onClose} />
             </View>
+            {/* The happiest moment to tell a friend (ADR 0071). The message never says who. */}
+            {invite?.bonus ? (
+              <Pressable
+                onPress={() => {
+                  haptic.tap();
+                  void shareInvite('match').then((r) => r === 'copied' && toast.success('Message copied. Paste it to a friend.'));
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Tell a friend. You both get ${invite.bonus} extra Interested`}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.lg, paddingVertical: space.sm, opacity: pressed ? 0.5 : 1 })}
+              >
+                <Icon name="invite" size={16} color={c.tint} />
+                <Text variant="subheadline" weight="700" style={{ color: c.tint }}>
+                  Tell a friend
+                </Text>
+                <Text variant="subheadline" color="secondaryLabel">
+                  {`· you both get ${invite.bonus} Interested`}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
     </BottomSheet>

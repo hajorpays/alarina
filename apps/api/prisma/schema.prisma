@@ -127,6 +127,9 @@ model User {
   /// Friends can see my photos and basics: name, age, area, bio, interests (ADR 0032). Never
   /// what I'm looking for. Off unless I turn it on.
   shareWithFriends     Boolean                   @default(false) @map("share_with_friends")
+  /// Extra Interested earned by bringing a friend (ADR 0071): spent only after the day's own run out.
+  bonusInterests       Int                       @default(0) @map("bonus_interests")
+  inviteBonuses        InviteBonus[]
   /// The person's own answer (ADR 0048). Anything but SINGLE makes the account recommender-only:
   /// never in matchmaking, circles or Discover. Never shown to anyone else.
   relationshipStatus   RelationshipStatus?       @map("relationship_status")
@@ -2314,6 +2317,23 @@ model Entitlement {
 
   @@index([userId, endsAt])
   @@map("entitlements")
+}
+
+/// Extra Interested for bringing a friend (ADR 0071): one row per reward, so each is given once.
+/// `ref` is "joined:<friend>" for the friend who came in, "invited:<referrer>:<friend>" for whoever
+/// brought them. `friendId` is the other person, kept only so a reward is never given twice.
+model InviteBonus {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  friendId  String   @map("friend_id") @db.Uuid
+  amount    Int
+  ref       String   @unique @db.VarChar(120)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("invite_bonuses")
 }
 
 /// A Plus member's own choices. Kept while Plus lapses, applied only while they have Plus.

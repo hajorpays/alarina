@@ -254,6 +254,10 @@ const EnvSchema = z
     REFERRALS_ENABLED: z.enum(['true', 'false']).default('false'),
     REFERRAL_REWARD_DAYS: z.coerce.number().int().min(1).max(30).default(2),
     REFERRAL_REWARDS_PER_YEAR: z.coerce.number().int().min(0).max(52).default(8),
+    /** ADR 0071: extra Interested each side gets when a friend joins with your link (0 turns it off). */
+    INVITE_BONUS_INTERESTS: z.coerce.number().int().min(0).max(50).default(5),
+    /** ADR 0071: friends a week who earn the person who brought them a bonus. */
+    INVITE_BONUS_FRIENDS_PER_WEEK: z.coerce.number().int().min(0).max(20).default(4),
     /** Plus's fair-use ceiling on Interested a day (free stays at INTERESTS_PER_DAY). */
     PLUS_INTERESTS_PER_DAY: z.coerce.number().int().min(1).max(1000).default(100),
     /** Plus: days before visiting the same circle again (free waits 30, ADR 0065 §2.7). */
@@ -563,6 +567,9 @@ export interface AppConfig {
     referrals: boolean;
     referralDays: number;
     referralsPerYear: number;
+    /** ADR 0071: extra Interested for each side when a friend joins (0 = off), and the weekly cap. */
+    inviteBonus: number;
+    inviteBonusPerWeek: number;
     interestsPerDay: number;
     /** Plus: days before visiting the same circle again. */
     visitAgainDays: number;
@@ -747,6 +754,8 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       referrals: e.REFERRALS_ENABLED === 'true',
       referralDays: e.REFERRAL_REWARD_DAYS,
       referralsPerYear: e.REFERRAL_REWARDS_PER_YEAR,
+      inviteBonus: e.INVITE_BONUS_INTERESTS,
+      inviteBonusPerWeek: e.INVITE_BONUS_FRIENDS_PER_WEEK,
       interestsPerDay: e.PLUS_INTERESTS_PER_DAY,
       visitAgainDays: e.PLUS_VISIT_AGAIN_DAYS,
       visitorPassDays: e.PLUS_VISITOR_PASS_DAYS,

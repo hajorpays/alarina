@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { shareMessage } from '@/lib/share';
+import { forgetInviteLink } from '@/lib/invite';
 import type { FriendCodeView, OwnedCircleSummary } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { WEB_URL } from '@/lib/config';
@@ -71,6 +72,7 @@ export default function AddFriends() {
     setBusy('reset');
     try {
       const fresh = await api<FriendCodeView>('/friends/code/reset', { method: 'POST' });
+      forgetInviteLink();
       setData((d) => (d ? { ...d, ...fresh } : d));
       haptic.success();
     } catch (e) {

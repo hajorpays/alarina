@@ -33,6 +33,7 @@ import { Mascot, mascotName } from '@/ui/mascot';
 import { syncPassActivity } from '@/lib/pass-activity';
 import { isPlusRequired, refreshPlus, usePlus, type PlusFeature } from '@/lib/plus';
 import { PlusSheet } from '@/features/plus-sheet';
+import { useInvite } from '@/lib/invite';
 
 /** Whether the last Discover load was for someone who helps friends (picks the loading shape). */
 let lastHelper = false;
@@ -74,6 +75,7 @@ export default function Discover() {
   const deckRef = useRef<SwipeHandle>(null);
   // MyAlárinà Plus (ADR 0065): undo a Not now and unlimited Interested open the one Plus sheet.
   const plus = usePlus();
+  const invite = useInvite();
   const [plusSheet, setPlusSheet] = useState<PlusFeature | null>(null);
 
   const [hint, setHint] = useState(false);
@@ -243,10 +245,13 @@ export default function Discover() {
     }
   }
 
+  // Out of Interested: offer "bring a friend, you both get more" first, not a payment (ADR 0071).
   const blocked = () => {
     haptic.warning();
     setNote('You’ve used today’s Interested. More tomorrow.');
-    if (!hasPlus) setPlusSheet('MORE_INTERESTED');
+    if (hasPlus) return;
+    if (invite?.bonus) router.push({ pathname: '/invite', params: { moment: 'limit' } });
+    else setPlusSheet('MORE_INTERESTED');
   };
   const openProfile = (p: PersonCard) => router.push({ pathname: '/person/[id]', params: { id: p.userId, from: 'discover' } });
 
@@ -453,9 +458,15 @@ export default function Discover() {
               </View>
               {/* How many Interested are left today, and Undo right after a Not now. */}
               <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space.sm, marginTop: 6, minHeight: 22 }}>
-                <Text variant="footnote" color="secondaryLabel" align="center" onPress={!canLike && !hasPlus ? () => setPlusSheet('MORE_INTERESTED') : undefined}>
-                  {note ?? (hasPlus && discover.interestsLeft > 10 ? 'Interested as often as you like' : canLike ? `${discover.interestsLeft} Interested left today` : 'You’ve used today’s Interested. More tomorrow.')}
-                </Text>
+                {!canLike && !hasPlus && invite?.bonus ? (
+                  <Text variant="footnote" weight="700" align="center" style={{ color: c.tint }} onPress={blocked} accessibilityRole="button">
+                    {`Out of Interested · Invite a friend for ${invite.bonus} more`}
+                  </Text>
+                ) : (
+                  <Text variant="footnote" color="secondaryLabel" align="center" onPress={!canLike && !hasPlus ? () => setPlusSheet('MORE_INTERESTED') : undefined}>
+                    {note ?? (hasPlus && discover.interestsLeft > 10 ? 'Interested as often as you like' : canLike ? `${discover.interestsLeft} Interested left today` : 'You’ve used today’s Interested. More tomorrow.')}
+                  </Text>
+                )}
                 {lastNotNow && canUndo ? (
                   <Pressable
                     onPress={() => void undo()}

@@ -75,7 +75,7 @@ export class ReferralsService {
   }
 
   /** Active, real (not the review world, not a hosted profile), named members who aren't staff. */
-  private realMember() {
+  realMember() {
     return {
       status: 'ACTIVE' as const,
       reviewDemo: false,
@@ -86,7 +86,7 @@ export class ReferralsService {
   }
 
   /** The earliest friend made within 48 hours of joining who had joined before them. */
-  private async referrerOf(userId: string, joinedAt: Date): Promise<string | null> {
+  async referrerOf(userId: string, joinedAt: Date): Promise<string | null> {
     const rows = await this.prisma.friendship.findMany({
       where: {
         status: 'ACCEPTED',

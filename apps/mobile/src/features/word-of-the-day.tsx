@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { clipboard } from '@/lib/native';
 import { shareMessage } from '@/lib/share';
+import { myInviteLink } from '@/lib/invite';
 import { prefs } from '@/lib/storage';
 import { rounded, serif, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
@@ -32,6 +33,12 @@ const QUIET = ['/journey', '/onboarding', '/i/', '/r/'];
  * companion drops a word of encouragement, and nothing else: suggestions come as check-ins
  * (ADR 0044). The word can be shared as an image.
  */
+/** Shared as text, the word carries your friend link (ADR 0071), so whoever likes it can join you. */
+async function withLink(text: string): Promise<string> {
+  const link = await myInviteLink().catch(() => null);
+  return link ? `${text}\n${link}` : text;
+}
+
 export function WordOfTheDay() {
   const { status } = useSession();
   const path = usePathname();
@@ -138,10 +145,10 @@ export function WordSheet({ today, visible, onClose }: { today: CompanionToday; 
         const uri = await captureRef(card.current as unknown as Parameters<typeof captureRef>[0], { format: 'png', quality: 1, result: 'tmpfile' });
         await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: wordRef(word), UTI: 'public.png' });
       } else {
-        await shareMessage(text);
+        await shareMessage(await withLink(text));
       }
     } catch {
-      await shareMessage(text).catch(() => undefined);
+      await shareMessage(await withLink(text)).catch(() => undefined);
     } finally {
       setSharing(false);
     }
