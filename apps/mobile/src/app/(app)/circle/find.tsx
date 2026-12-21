@@ -2,7 +2,7 @@ import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useScreen } from '@/lib/screen';
-import { NIGERIAN_STATES, type DirectoryEntry, type NigerianState } from '@alarina/shared';
+import { NIGERIAN_STATES, type DirectoryEntry, type NigerianState, type ParticipantView } from '@alarina/shared';
 import { api } from '@/lib/api';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { useLoad } from '@/lib/use-load';
@@ -24,17 +24,23 @@ const open = (id: string) => router.push({ pathname: '/circle/[id]', params: { i
 export default function FindCircle() {
   const c = useColors();
   const { width } = useScreen();
-  const [state, setState] = useState<NigerianState>();
+  // Your own state first ("Near you"), until you pick another place or Everywhere.
+  const [picked, setPicked] = useState<NigerianState | 'ALL'>();
   const [q, setQ] = useState('');
   const { data, error, refreshing, refresh } = useLoad(() => api<DirectoryEntry[]>('/circles/directory'));
+  const { data: home } = useLoad(() => api<ParticipantView>('/participants/me').then((v) => v.state, () => null));
   // Only singles join or visit; a recommender just looks (ADR 0048).
   const helper = useMatchmakerMode();
   const actions = (e: DirectoryEntry) => (!helper && !e.yours ? <JoinOrVisit circleId={e.circleId} circleName={e.name} owner={e.ownerName.split(' ')[0]!} onChanged={() => void refresh()} /> : undefined);
 
   const others = (data ?? []).filter((e) => e.yours !== 'OWNER');
-  const states = [...new Set(others.flatMap((e) => (e.state ? [e.state] : [])))].sort((a, b) => NIGERIAN_STATES[a].localeCompare(NIGERIAN_STATES[b]));
+  const states = [...new Set(others.flatMap((e) => (e.state ? [e.state] : [])))].sort((a, b) => (a === home ? -1 : b === home ? 1 : NIGERIAN_STATES[a].localeCompare(NIGERIAN_STATES[b])));
+  const nearby = !!home && states.includes(home);
+  const state = picked === 'ALL' ? undefined : (picked ?? (nearby ? home! : undefined));
+  const setState = (s: NigerianState | undefined) => setPicked(s ?? 'ALL');
+  const near = !!state && state === home;
   const term = q.trim().toLowerCase();
-  const filtering = !!term || !!state;
+  const filtering = !!term || (!!state && !near);
   const list = others.filter(
     (e) => (!state || e.state === state) && (!term || e.name.toLowerCase().includes(term) || e.ownerName.toLowerCase().includes(term) || (e.bio ?? '').toLowerCase().includes(term)),
   );
@@ -76,7 +82,7 @@ export default function FindCircle() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.md }}>
             <StateChip label="Everywhere" on={!state} onPress={() => setState(undefined)} />
             {states.map((s) => (
-              <StateChip key={s} label={NIGERIAN_STATES[s]} on={state === s} onPress={() => setState(state === s ? undefined : s)} />
+              <StateChip key={s} label={s === home ? `Near you · ${NIGERIAN_STATES[s]}` : NIGERIAN_STATES[s]} on={state === s} onPress={() => setState(state === s ? undefined : s)} />
             ))}
           </ScrollView>
         ) : null}
@@ -98,7 +104,7 @@ export default function FindCircle() {
 
         {data ? (
           <>
-            <SectionTitle title={filtering ? `${list.length} ${list.length === 1 ? 'result' : 'results'}` : 'All circles'} icon={filtering ? 'search' : 'people'} />
+            <SectionTitle title={filtering ? `${list.length} ${list.length === 1 ? 'result' : 'results'}` : near ? `Near you · ${NIGERIAN_STATES[home!]}` : 'All circles'} icon={filtering ? 'search' : near ? 'pin' : 'people'} />
             {list.length ? (
               <View style={{ gap: space.sm, paddingHorizontal: space.lg }}>
                 {list.map((e) => (

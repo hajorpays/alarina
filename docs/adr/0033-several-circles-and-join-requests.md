@@ -70,3 +70,5 @@ Product feedback on 0032:
 ## Consequences
 - Old `JOIN_THROUGH_MEMBER` answers are gone. Older app builds get a normal join response instead.
 - Circles that relied on members' friends to be found must switch to Public to keep that reach.
+
+> 2026-12-21 (owner): newcomers not yet in a circle see **Start here** on Discover, led by **Circles near you**: listed circles in their own state first (then anywhere), each with Visit and Ask to join, and "See all" to Find a Circle. Find a Circle opens on the member's state ("Near you · Lagos") when there are circles there; Everywhere is one tap away. Nothing new is shown about anyone: the same listed circles as before, only ordered by place. The section is left out when there is nothing to show.

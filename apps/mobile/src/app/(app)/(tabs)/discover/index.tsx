@@ -28,6 +28,7 @@ import { NextCard, SwipeCard, type SwipeDir, type SwipeHandle } from '@/features
 import { confirmBeOpen } from '@/features/open-switch';
 import { BestFitSheet, bestFitAsked, markBestFitAsked } from '@/features/best-fit';
 import { DailyBestFit } from '@/features/daily-best-fit';
+import { NearYouCircles } from '@/features/near-you';
 import { Mascot, mascotName } from '@/ui/mascot';
 import { syncPassActivity } from '@/lib/pass-activity';
 import { isPlusRequired, refreshPlus, usePlus, type PlusFeature } from '@/lib/plus';
@@ -356,7 +357,7 @@ export default function Discover() {
       ) : !me.photos.length ? (
         <PhotoGate />
       ) : !passes.length && !discover.open ? (
-        <GetStarted pool={me.pool} canBeOpen={me.canBeOpen} onOpened={() => void reload()} onRefresh={refresh} refreshing={refreshing} />
+        <GetStarted state={me.state} pool={me.pool} canBeOpen={me.canBeOpen} onOpened={() => void reload()} onRefresh={refresh} refreshing={refreshing} />
       ) : (
         <>
           {passes.length > 1 ? (
@@ -699,7 +700,7 @@ function Welcome({
  * Discover before you can see anyone: three clear ways in. Being open first, because it needs
  * nobody else (ADR 0034); then circles; then friends.
  */
-function GetStarted({ pool, canBeOpen, onOpened, onRefresh, refreshing }: { pool: ParticipantView['pool']; canBeOpen: boolean; onOpened: () => void; onRefresh: () => void; refreshing: boolean }) {
+function GetStarted({ state, pool, canBeOpen, onOpened, onRefresh, refreshing }: { state: ParticipantView['state']; pool: ParticipantView['pool']; canBeOpen: boolean; onOpened: () => void; onRefresh: () => void; refreshing: boolean }) {
   const c = useColors();
   const t = useSharedValue(0);
   useEffect(() => {
@@ -766,12 +767,15 @@ function GetStarted({ pool, canBeOpen, onOpened, onRefresh, refreshing }: { pool
       ) : null}
       <View style={{ gap: 4, alignItems: 'center', marginBottom: space.sm }}>
         <Text weight="800" align="center" style={{ fontSize: 30, lineHeight: 35, letterSpacing: -0.7 }}>
-          Ways to meet someone
+          Start here
         </Text>
         <Text variant="body" color="secondaryLabel" align="center">
-          Pick one, or all three.
+          New to MyAlárinà? These are the ways in.
         </Text>
       </View>
+
+      {/* Real circles to visit or ask to join, nearest first: something to do on day one. */}
+      <NearYouCircles state={state} />
 
       {/* Introductions: the one that needs nobody else. */}
       <Pressable
