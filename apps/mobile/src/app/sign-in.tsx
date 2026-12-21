@@ -6,7 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, TextInput, View, type TextInputProps } from 'react-native';
-import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   normalizeEmail,
@@ -777,7 +777,11 @@ function CodeBox({ char, active, gapAfter }: { char?: string; active: boolean; g
   const c = useColors();
   const blink = useSharedValue(1);
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      cancelAnimation(blink);
+      blink.set(1);
+      return;
+    }
     blink.set(withRepeat(withSequence(withTiming(0, { duration: 500 }), withTiming(1, { duration: 500 })), -1));
   }, [active, blink]);
   const caret = useAnimatedStyle(() => ({ opacity: blink.get() }));
@@ -801,13 +805,14 @@ function CodeBox({ char, active, gapAfter }: { char?: string; active: boolean; g
       }}
     >
       {char ? (
-        <Animated.View entering={FadeIn.duration(180)}>
+        // Separate keys: the caret's blinking opacity must never carry over to the digit's view.
+        <Animated.View key="digit" entering={FadeIn.duration(180)}>
           <Text style={{ fontFamily: rounded, fontSize: 28, lineHeight: 34 }} weight="800">
             {char}
           </Text>
         </Animated.View>
       ) : active ? (
-        <Animated.View style={[{ width: 2, height: 26, borderRadius: 1, backgroundColor: c.tint }, caret]} />
+        <Animated.View key="caret" style={[{ width: 2, height: 26, borderRadius: 1, backgroundColor: c.tint }, caret]} />
       ) : null}
     </View>
   );
