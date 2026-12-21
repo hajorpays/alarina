@@ -40,14 +40,18 @@ Checked against Apple's App Review Guidelines and App Store Connect requirements
 - **Age rating:** answer the questionnaire honestly. Dating and Relationships: yes; user-generated content and messaging: yes; mature or suggestive themes: no. Expect **18+**, which matches the app's own 18+ rule.
 - **Category:** Lifestyle (or Social Networking).
 - **Privacy policy URL:** `https://myalarina.com/legal/privacy`. **Support URL:** `https://myalarina.com/support`.
-- **App Privacy (the "nutrition label").** Tracking: **No**. Everything below is linked to the person and used for app functionality only, never advertising:
-  - Contact info: email address, name.
-  - User content: photos or videos, audio (voice notes), other user content (messages, prompts).
-  - Sensitive info: relationship status, faith if given.
-  - Health: genotype (asked with its own consent, never shown to anyone, ADR 0038).
-  - Identifiers: user ID.
-  - Other: ID verification result (the NIN check runs at Dojah; we keep the result only).
-  - Location: none (state and city are typed in, not taken from the phone).
+- **App Privacy (the "nutrition label").** Answered 2026-12-21. Collects data: **Yes**. Tracking: **No** for every type. Every type is linked to the person and used for **App Functionality** only (Product Interaction also **Analytics**), never advertising, marketing or personalisation:
+  - Contact Info: Name; Email Address.
+  - Health & Fitness: Health (genotype, optional, its own consent, never shown, ADR 0038).
+  - Location: Coarse Location (state and city typed in; no GPS).
+  - Sensitive Info: gender preference; faith if given.
+  - Contacts: the in-app friends list (a social graph; never the phone's address book).
+  - User Content: Emails or Text Messages (chats); Photos or Videos; Audio Data (voice notes); Customer Support (Help); Other User Content (bio, prompts, like notes, reports).
+  - Identifiers: User ID; Device ID (the push token).
+  - Usage Data: Product Interaction.
+  - Other Data: date of birth, gender, relationship status, intentions, lifestyle answers, ID-check result.
+  - Not collected: phone number, address, financial info, precise location, browsing/search history, advertising data, crash/performance/diagnostics (no SDK on the phone).
+  - When Plus is sold in the app: add Purchases → Purchase History (App Functionality, linked, not tracking).
 - **Screenshots:** 6.9" iPhone, from the real app with fictional people (never real members).
 
 ## Review account
