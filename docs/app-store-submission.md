@@ -36,7 +36,7 @@ Checked against Apple's App Review Guidelines and App Store Connect requirements
 
 ## App Store Connect
 
-- **Availability:** Nigeria only. ID verification uses Nigeria's NIN, so nobody elsewhere can finish setup.
+- **Availability:** Nigeria only (the launch market; circles, states and cities are Nigerian).
 - **Age rating:** answer the questionnaire honestly. Dating and Relationships: yes; user-generated content and messaging: yes; mature or suggestive themes: no. Expect **18+**, which matches the app's own 18+ rule.
 - **Category:** Lifestyle (or Social Networking).
 - **Privacy policy URL:** `https://myalarina.com/legal/privacy`. **Support URL:** `https://myalarina.com/support`.
@@ -64,8 +64,12 @@ Apple's reviewer signs in with `APP_REVIEW_EMAIL` and `APP_REVIEW_CODE` and land
 
 The review world and real members never see each other anywhere: Discover, open singles, circle
 listings, matching and suggestions. Friend codes and links don't cross between them, and the review
-world isn't counted in analytics. It has no NIN to check, so those accounts are exempt from ID
-verification and never show an "ID verified" chip.
+world isn't counted in analytics. The ID check is hidden in the app for now (`ID_CHECK`), and the
+review accounts are exempt from it anyway.
+
+The review address is never locked out: the code-request limits (resend wait, hourly and daily caps)
+don't apply to it, and a second reviewer asking for a code doesn't cancel the first one's. A wrong
+code still counts, and a code still expires after 5 minutes.
 
 On the Railway API service (shell into it), after setting the two variables:
 
@@ -75,15 +79,17 @@ node dist/cli/app-review.js setup     # safe to run again
 
 Put this in **App Review Information → Notes**:
 
-> Sign in with the email below and the six-digit code given; no email is sent to it.
-> MyAlárinà is a private, friend-powered matchmaking app for Nigeria. Members verify their identity
-> with Nigeria's National Identification Number (NIN) before they can be seen or send messages.
-> This review account is in a separate demo area with fictional people (stock photos), so you can
-> try Discover, a circle, Interested, matches and chats without a NIN. Real members never see it.
-> You don't need to verify an ID or wait for a friend: the review account is already vouched for.
-> What makes it different from other dating apps: nobody can browse strangers. You only meet singles
-> a friend vouches for, through friends' private circles; there are no public profiles or swiping,
-> and declines are never shown.
+> Sign in with the email below and the six-digit code given; no email is sent to it, and the
+> code works as many times as you need, on any number of devices.
+>
+> MyAlárinà is a private, friend-powered matchmaking app for Nigeria. Nobody can browse strangers:
+> a single is seen only after a recommender the team has approved vouches for them, by bringing them
+> into their private circle. There are no public profiles, no swiping, and declines are never shown.
+>
+> This review account is already vouched for and sits in a separate demo area with fictional people
+> (stock photos; their bios start "Demo profile"). Real members never see it. You can try Discover,
+> Bayo's Circle, Interested, matches and chats straight away.
+>
 > Report and Block are in the ••• menu of every chat and profile. Account deletion is in
 > You → Privacy and data → Delete my account. Support: https://myalarina.com/support
 

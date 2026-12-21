@@ -157,7 +157,7 @@ const EnvSchema = z
     OTP_MAX_PER_DAY: z.coerce.number().int().min(1).max(100).default(15),
     /**
      * App Store review only: this one address gets APP_REVIEW_CODE instead of an emailed code, so
-     * Apple's reviewers can sign in. Every other rule still applies (expiry, attempts, limits).
+     * Apple's reviewers can sign in. Expiry and wrong-code attempts still apply; the send limits don't, so reviewers are never locked out.
      * Set both, or neither; clear them once the app is approved.
      */
     APP_REVIEW_EMAIL: z.string().email().optional(),

@@ -52,26 +52,35 @@ export class OtpService {
         select: { createdAt: true },
       });
       const last = recent[0];
-      if (last && now - last.createdAt.getTime() < resendSeconds * 1000) {
+      // The review address is never locked out: Apple's reviewers may be several people on several
+      // devices, retrying. Its code is fixed and nothing is emailed, so the send limits (there to stop
+      // inbox flooding and code guessing by resends) protect nothing here. Expiry and attempts still hold.
+      if (review) {
+        // ...and a second reviewer asking for a code doesn't cancel the first one's.
+      } else if (last && now - last.createdAt.getTime() < resendSeconds * 1000) {
         const wait = Math.ceil((resendSeconds * 1000 - (now - last.createdAt.getTime())) / 1000);
         return { limited: true as const, retryAfterSeconds: wait };
       }
-      if (recent.length >= maxPerHour) {
+      if (!review && recent.length >= maxPerHour) {
         return { limited: true as const, retryAfterSeconds: 3600 };
       }
       // Across every purpose: one inbox can't be sent an endless stream of codes.
-      const today = await tx.otpChallenge.count({
-        where: { contactHash, createdAt: { gt: new Date(now - 86_400_000) } },
-      });
+      const today = review
+        ? 0
+        : await tx.otpChallenge.count({
+            where: { contactHash, createdAt: { gt: new Date(now - 86_400_000) } },
+          });
       if (today >= maxPerDay) {
         return { limited: true as const, retryAfterSeconds: 86_400 };
       }
 
-      // Only the newest challenge is ever valid.
-      await tx.otpChallenge.updateMany({
-        where: { contactHash, purpose, consumedAt: null, invalidatedAt: null },
-        data: { invalidatedAt: new Date() },
-      });
+      // Only the newest challenge is ever valid (except for the review address, see above).
+      if (!review) {
+        await tx.otpChallenge.updateMany({
+          where: { contactHash, purpose, consumedAt: null, invalidatedAt: null },
+          data: { invalidatedAt: new Date() },
+        });
+      }
 
       const code = review ? review.code : this.crypto.generateOtp();
       const challenge = await tx.otpChallenge.create({
