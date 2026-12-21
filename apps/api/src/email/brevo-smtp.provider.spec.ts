@@ -12,7 +12,7 @@ const config = (over: Partial<AppConfig['email']> = {}) =>
     email: {
       provider: 'brevo',
       smtp: { host: 'smtp-relay.brevo.com', port: 587, user: 'login@smtp-brevo.com', pass: 'not-a-real-key' },
-      fromAddress: 'alarina@aysynclabs.com',
+      fromAddress: 'myalarina@aysynclabs.com',
       fromName: 'MyAlárinà',
       ...over,
     },
@@ -33,7 +33,7 @@ describe('BrevoSmtpEmailProvider', () => {
       expect.objectContaining({ host: 'smtp-relay.brevo.com', port: 587, secure: false, requireTLS: true, auth: { user: 'login@smtp-brevo.com', pass: 'not-a-real-key' } }),
     );
     expect(sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({ from: { name: 'MyAlárinà', address: 'alarina@aysynclabs.com' }, to: 'tola@gmail.com', headers: { 'X-Mailin-Tag': 'sign-in' } }),
+      expect.objectContaining({ from: { name: 'MyAlárinà', address: 'myalarina@aysynclabs.com' }, to: 'tola@gmail.com', headers: { 'X-Mailin-Tag': 'sign-in' } }),
     );
   });
 

@@ -80,7 +80,7 @@ An email nomination has no phone number. So the product owner chose this accepta
   | `SMTP_PORT`          | Default `587` (STARTTLS); `465` uses TLS from the start |
   | `SMTP_USER`          | Brevo SMTP login (Brevo › SMTP & API › SMTP)            |
   | `SMTP_PASS`          | Brevo SMTP key (secret store only, never committed)     |
-  | `EMAIL_FROM_ADDRESS` | `alarina@aysynclabs.com`, verified in Brevo (SPF, DKIM, DMARC) |
+  | `EMAIL_FROM_ADDRESS` | `myalarina@aysynclabs.com`, verified in Brevo (SPF, DKIM, DMARC) |
   | `EMAIL_FROM_NAME`    | Display name, default `Alárinà`                         |
 
   `EMAIL_PROVIDER=brevo` without the SMTP login and sender address fails at start-up.

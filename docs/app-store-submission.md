@@ -31,7 +31,7 @@ Checked against Apple's App Review Guidelines and App Store Connect requirements
    - Build the review world (see "Review account").
 2. **The web app is live** at https://myalarina.com, with `/legal` (Terms and Privacy) and `/support`.
    The inboxes **support@myalarina.com** and **privacy@myalarina.com** must exist and be read (1.2: a way to reach you).
-3. **Sign in with Apple's email relay:** Apple Developer → Certificates, IDs & Profiles → Services → Sign in with Apple for Email Communication: register the sending domain and address (`alarina@aysynclabs.com`, with SPF/DKIM). Otherwise email to people who chose Hide My Email bounces.
+3. **Sign in with Apple's email relay:** Apple Developer → Certificates, IDs & Profiles → Services → Sign in with Apple for Email Communication: register the sending domain and address (`myalarina@aysynclabs.com`, with SPF/DKIM). Otherwise email to people who chose Hide My Email bounces.
 4. **Build and upload:** `eas build -p ios --profile production`, then `eas submit -p ios`.
 
 ## App Store Connect

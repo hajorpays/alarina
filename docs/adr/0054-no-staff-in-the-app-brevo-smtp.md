@@ -7,7 +7,7 @@
 
 The product owner plans a separate admin dashboard as a web app. Until then, admin tools should
 not exist in the phone app at all. They also asked for email to work the way AY Sync Labs' other
-apps send it (Brevo's SMTP relay through nodemailer), from `alarina@aysynclabs.com`.
+apps send it (Brevo's SMTP relay through nodemailer), from `myalarina@aysynclabs.com`.
 
 ## Decision
 
@@ -26,7 +26,7 @@ apps send it (Brevo's SMTP relay through nodemailer), from `alarina@aysynclabs.c
 - `BrevoSmtpEmailProvider` replaces the HTTP API provider: nodemailer to `smtp-relay.brevo.com:587`
   with STARTTLS required, pooled connections and timeouts.
 - `SMTP_USER`/`SMTP_PASS` (Brevo's SMTP login) replace `BREVO_API_KEY`. The sender is
-  `alarina@aysynclabs.com`.
+  `myalarina@aysynclabs.com`.
 - Addresses on reserved test domains (`example.com/.net/.org`, `.invalid`, `.test`, `.example`,
   `.localhost`) are refused as undeliverable without contacting Brevo. They could never receive
   mail and would only bounce.
@@ -53,3 +53,5 @@ stay on Hobby and send through Brevo's web API instead of upgrading.
 - The web API can't embed images by Content-ID, so the inline logo is left out (the wordmark
   stays and nothing loads from the web) unless `EMAIL_LOGO_URL` names a public https image, which
   the reader's mail app then loads.
+
+> 2026-12-21: the sender is now `myalarina@aysynclabs.com` (was `alarina@aysynclabs.com`); the domain's SPF includes `spf.brevo.com`, and it is registered with Apple's private email relay.

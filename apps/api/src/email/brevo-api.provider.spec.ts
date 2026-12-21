@@ -7,7 +7,7 @@ const config = (over: Partial<AppConfig['email']> = {}) =>
     email: {
       provider: 'brevo-api',
       smtp: { host: 'smtp-relay.brevo.com', port: 587, user: null, pass: null },
-      fromAddress: 'alarina@aysynclabs.com',
+      fromAddress: 'myalarina@aysynclabs.com',
       fromName: 'MyAlárinà',
       apiKey: 'xkeysib-not-a-real-key-000000',
       logoUrl: null,
@@ -38,7 +38,7 @@ describe('BrevoApiEmailProvider', () => {
     expect(init.method).toBe('POST');
     expect(init.headers['api-key']).toBe('xkeysib-not-a-real-key-000000');
     expect(body).toMatchObject({
-      sender: { name: 'MyAlárinà', email: 'alarina@aysynclabs.com' },
+      sender: { name: 'MyAlárinà', email: 'myalarina@aysynclabs.com' },
       to: [{ email: 'tola@gmail.com' }],
       subject: 'Your MyAlárinà code',
       textContent: 'Code',
