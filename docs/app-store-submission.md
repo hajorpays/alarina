@@ -27,7 +27,7 @@ Checked against Apple's App Review Guidelines and App Store Connect requirements
 
 1. **API on Railway (production):**
    - `APPLE_SIGN_IN=apple`, plus `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (Apple Developer → Keys → a key with Sign in with Apple enabled).
-   - `APP_REVIEW_EMAIL` and `APP_REVIEW_CODE` (six digits) for the reviewers' account. Clear both once approved.
+   - `APP_REVIEW_EMAIL` and `APP_REVIEW_CODE` (six digits) for the reviewers' account. Set on 2026-12-21: the address is `appreview@myalarina.com` (no inbox needed: nothing is emailed to it); the code is only in Railway (api → Variables). Clear both once approved.
    - Build the review world (see "Review account").
 2. **The web app is live** at https://myalarina.com, with `/legal` (Terms and Privacy) and `/support`.
    The inboxes **support@myalarina.com** and **privacy@myalarina.com** must exist and be read (1.2: a way to reach you).
