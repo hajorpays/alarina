@@ -1,8 +1,7 @@
 import { useEffect, useMemo } from 'react';
-import { AccessibilityInfo, Pressable, View } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
-  FadeIn,
   FadeInDown,
   useAnimatedProps,
   useAnimatedStyle,
@@ -16,16 +15,16 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
-import { rounded, space } from '@/theme/tokens';
+import { radius, rounded, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
-import { Icon } from '@/ui/icon';
+import { Icon, type IconName } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { Mascot, type MascotName } from '@/ui/mascot';
 import { haptic, Text } from '@/ui/primitives';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-const SIZE = 168;
+const SIZE = 184;
 const STROKE = 6;
 const R = (SIZE - STROKE) / 2;
 const LEN = 2 * Math.PI * R;
@@ -109,49 +108,80 @@ export function SetupWin({
     [c.tint, c.label],
   );
 
+  // "First step: …" arrives as one line; the card says "Your first step" itself.
+  const step = next.replace(/^First step:\s*/i, '');
+  const step0 = step.charAt(0).toUpperCase() + step.slice(1);
+  const ready: { icon: IconName; color: string; title: string; line: string }[] = [
+    { icon: 'checkCircle', color: c.green, title: 'Profile ready', line: 'Your photo and answers are saved.' },
+    goal
+      ? { icon: 'lock', color: c.tint, title: 'Private by default', line: 'Only people who fit you can see you. Nobody can search for you.' }
+      : { icon: 'lock', color: c.tint, title: 'Private by default', line: 'Nobody can search for you. You choose who joins your circles.' },
+  ];
+
   return (
     <View style={{ flex: 1, backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom + space.md }}>
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl, gap: space.xl }}>
-        <View style={{ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {reduce ? null : pieces.map((p, i) => <Piece key={i} p={p} t={burst} />)}
-          <Svg width={SIZE} height={SIZE} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
-            <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke={c.fill} strokeWidth={STROKE} fill="none" />
-            <AnimatedCircle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke={c.tint} strokeWidth={STROKE} strokeLinecap="round" fill="none" strokeDasharray={LEN} animatedProps={ringProps} />
-          </Svg>
-          <Animated.View style={[{ width: SIZE - STROKE * 2 - 12, height: SIZE - STROKE * 2 - 12, borderRadius: SIZE, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface }, photoStyle]}>
-            {photo ? <PersonPhoto own style={{ width: '100%', height: '100%' }} /> : <Mascot name={buddy} size={120} mood="cheer" />}
-          </Animated.View>
-          {/* A badge on a photo: one of the allowed exceptions to bare icons (docs/brand.md › Icons). */}
-          <Animated.View style={[{ position: 'absolute', right: 8, bottom: 8, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint, borderWidth: 4, borderColor: c.background }, sealStyle]}>
-            <Icon name="check" size={18} color="#FFFFFF" weight="bold" />
+      <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: space.lg, paddingVertical: space.xl, gap: space.xxl }} showsVerticalScrollIndicator={false} bounces={false}>
+        {/* The moment: your photo, the ring closing, the check. */}
+        <View style={{ alignItems: 'center', gap: space.lg }}>
+          <View style={{ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {reduce ? null : pieces.map((p, i) => <Piece key={i} p={p} t={burst} />)}
+            <Svg width={SIZE} height={SIZE} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
+              <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke={c.fill} strokeWidth={STROKE} fill="none" />
+              <AnimatedCircle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke={c.tint} strokeWidth={STROKE} strokeLinecap="round" fill="none" strokeDasharray={LEN} animatedProps={ringProps} />
+            </Svg>
+            <Animated.View style={[{ width: SIZE - STROKE * 2 - 12, height: SIZE - STROKE * 2 - 12, borderRadius: SIZE, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface }, photoStyle]}>
+              {photo ? <PersonPhoto own style={{ width: '100%', height: '100%' }} /> : <Mascot name={buddy} size={120} mood="cheer" />}
+            </Animated.View>
+            {/* A badge on a photo: one of the allowed exceptions to bare icons (docs/brand.md › Icons). */}
+            <Animated.View style={[{ position: 'absolute', right: 10, bottom: 10, width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint, borderWidth: 4, borderColor: c.background }, sealStyle]}>
+              <Icon name="check" size={18} color="#FFFFFF" weight="bold" />
+            </Animated.View>
+          </View>
+
+          <Animated.View entering={reduce ? undefined : FadeInDown.delay(RING_MS + 80).duration(420)} style={{ alignItems: 'center', gap: 6 }}>
+            <Text variant="largeTitle" weight="800" align="center" accessibilityRole="header" style={{ fontFamily: rounded, letterSpacing: -0.5 }}>
+              {title}
+            </Text>
+            {goal ? (
+              <Text variant="title3" weight="700" align="center" style={{ fontFamily: rounded, color: c.tint }}>
+                {`Meet ${goal}`}
+              </Text>
+            ) : null}
           </Animated.View>
         </View>
 
-        <Animated.View entering={reduce ? undefined : FadeInDown.delay(RING_MS + 80).duration(420)} style={{ alignItems: 'center', gap: space.sm }}>
-          <Text variant="largeTitle" weight="800" align="center" accessibilityRole="header" style={{ fontFamily: rounded }}>
-            {title}
-          </Text>
-          {goal ? (
-            <Text variant="title3" weight="700" align="center" style={{ fontFamily: rounded, color: c.tint }}>
-              {`Meet ${goal}`}
-            </Text>
-          ) : null}
-        </Animated.View>
-
-        <Animated.View entering={reduce ? undefined : FadeIn.delay(RING_MS + 360).duration(420)} style={{ alignSelf: 'stretch', gap: space.sm }}>
-          {['Your profile is ready', 'Private by default: only people who fit see you'].map((line) => (
-            <View key={line} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, justifyContent: 'center' }}>
-              <Icon name="checkCircle" size={15} color={c.green} />
-              <Text variant="subheadline" weight="600" color="secondaryLabel">
-                {line}
-              </Text>
+        {/* What's ready: two calm rows, each a bold label with a quiet line under it. */}
+        <Animated.View entering={reduce ? undefined : FadeInDown.delay(RING_MS + 300).duration(420)} style={{ borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface, paddingHorizontal: space.lg }}>
+          {ready.map((r, i) => (
+            <View key={r.title} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.md, paddingVertical: space.lg, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: c.separator }}>
+              <View style={{ paddingTop: 2 }}>
+                <Icon name={r.icon} size={20} color={r.color} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text variant="headline" weight="700">
+                  {r.title}
+                </Text>
+                <Text variant="subheadline" color="secondaryLabel">
+                  {r.line}
+                </Text>
+              </View>
             </View>
           ))}
-          <Text variant="body" align="center" color="secondaryLabel" style={{ marginTop: space.sm }}>
-            {next}
-          </Text>
         </Animated.View>
-      </View>
+
+        {/* The one thing to do next, said by your companion. */}
+        <Animated.View entering={reduce ? undefined : FadeInDown.delay(RING_MS + 460).duration(420)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.card, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.tint }}>
+          <Mascot name={buddy} size={52} mood="happy" still />
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text variant="caption1" weight="800" style={{ color: c.tint, letterSpacing: 0.8, textTransform: 'uppercase' }}>
+              Your first step
+            </Text>
+            <Text variant="body" weight="600">
+              {step0}
+            </Text>
+          </View>
+        </Animated.View>
+      </ScrollView>
 
       <Animated.View entering={reduce ? undefined : FadeInDown.delay(RING_MS + 560).duration(420)} style={{ paddingHorizontal: space.lg }}>
         <Pressable
