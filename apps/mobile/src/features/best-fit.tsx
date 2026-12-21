@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { Easing, FadeIn, FadeOut, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import { PROFILE_PROMPTS, type BestFit, type PersonCard } from '@alarina/shared';
 import { ImmersiveProfile } from '@/features/immersive-profile';
 import { api, errorMessage } from '@/lib/api';
@@ -14,7 +14,6 @@ import { PersonPhoto } from '@/ui/kit';
 import { Mascot, type MascotName } from '@/ui/mascot';
 import { haptic, Text } from '@/ui/primitives';
 import { scheduleOnRN } from 'react-native-worklets';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /**
@@ -736,137 +735,3 @@ function Nothing({ error, onClose }: { error: string | null; onClose: () => void
   );
 }
 
-const PICK_W = 292;
-const PICK_H = 92;
-const EDGE = 8;
-
-/**
- * The way into Best Fit from Browse: your companion (Obi or Phebe) peeking over the corner of the
- * deck with a crisp speech bubble, "Want my pick? I'll find who fits you best". Drag them anywhere
- * over the deck; let go and they snap to the nearer side (mirrored on the left, so the bubble
- * still points at them). Tap to start; ✕ closes it for this circle until the app is next opened.
- */
-export function CompanionPick({ name, circleName, width, height, onPress, onClose }: { name: MascotName; circleName: string; width: number; height: number; onPress: () => void; onClose: () => void }) {
-  const c = useColors();
-  const reduce = useReducedMotion();
-  const minX = EDGE;
-  const maxX = Math.max(EDGE, width - PICK_W - EDGE);
-  // From peeking over the top edge down to just above the round buttons.
-  const minY = -34;
-  const maxY = Math.max(minY, height - PICK_H - 64);
-  const x = useSharedValue(maxX);
-  const y = useSharedValue(minY);
-  const from = useSharedValue({ x: 0, y: 0 });
-  const lift = useSharedValue(0);
-  const [left, setLeft] = useState(false);
-
-  const pan = usePanGesture({
-    minDistance: 6,
-    onActivate: () => {
-      'worklet';
-      from.set({ x: x.get(), y: y.get() });
-      lift.set(withTiming(1, { duration: 120 }));
-    },
-    onUpdate: (e) => {
-      'worklet';
-      x.set(Math.min(maxX, Math.max(minX, from.get().x + e.translationX)));
-      y.set(Math.min(maxY, Math.max(minY, from.get().y + e.translationY)));
-    },
-    onDeactivate: () => {
-      'worklet';
-      const toLeft = x.get() < (minX + maxX) / 2;
-      x.set(withSpring(toLeft ? minX : maxX, { damping: 20, stiffness: 220 }));
-      lift.set(withTiming(0, { duration: 160 }));
-      scheduleOnRN(setLeft, toLeft);
-      scheduleOnRN(haptic.tap);
-    },
-  });
-  const place = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { translateY: y.get() }, { scale: 1 + lift.get() * 0.04 }] }));
-
-  return (
-    <GestureDetector gesture={pan}>
-      <Animated.View entering={reduce ? undefined : FadeIn.duration(320)} style={[{ position: 'absolute', left: 0, top: 0, width: PICK_W, height: PICK_H, zIndex: 10 }, place]}>
-        <Pressable
-          onPress={() => {
-            haptic.tap();
-            onPress();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={`${name}: want me to pick for you? Tap to find your best fit in ${circleName}.`}
-          accessibilityHint="Drag to move"
-          style={{ flex: 1, flexDirection: left ? 'row-reverse' : 'row', alignItems: 'flex-end', gap: 2 }}
-        >
-          {/* The bubble: crisp edge, soft shadow, a tail pointing at the companion. */}
-          <View style={{ flex: 1, marginBottom: 22 }}>
-            <View
-              style={{
-                paddingHorizontal: 14,
-                paddingVertical: 10,
-                borderRadius: 18,
-                borderCurve: 'continuous',
-                backgroundColor: c.surface,
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: c.separator,
-                boxShadow: '0 6px 18px rgba(0,0,0,0.16), 0 1px 2px rgba(0,0,0,0.08)',
-                gap: 1,
-              }}
-            >
-              <Text variant="subheadline" weight="800" numberOfLines={1}>
-                Want me to pick for you?
-              </Text>
-              {/* The action, said plainly and in coral, with an arrow: it's a button. */}
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Text variant="footnote" weight="800" numberOfLines={1} style={{ color: c.tint }}>
-                  Tap to find your best fit
-                </Text>
-                <Icon name="chevron" size={10} color={c.tint} />
-              </View>
-            </View>
-            <View
-              style={{
-                position: 'absolute',
-                bottom: -7,
-                [left ? 'left' : 'right']: 14,
-                width: 14,
-                height: 14,
-                backgroundColor: c.surface,
-                borderRightWidth: StyleSheet.hairlineWidth,
-                borderBottomWidth: StyleSheet.hairlineWidth,
-                borderColor: c.separator,
-                transform: [{ rotate: '45deg' }],
-              }}
-            />
-          </View>
-          <Mascot name={name} size={58} mood="happy" />
-        </Pressable>
-        {/* Close: a small round ✕ on the bubble's outer corner. */}
-        <Pressable
-          onPress={() => {
-            haptic.tap();
-            onClose();
-          }}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          style={({ pressed }) => ({
-            position: 'absolute',
-            top: -8,
-            [left ? 'right' : 'left']: left ? -8 : -8,
-            width: 22,
-            height: 22,
-            borderRadius: 11,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: c.surface,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: c.separator,
-            boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
-            opacity: pressed ? 0.6 : 1,
-          })}
-        >
-          <Icon name="close" size={9} color={c.secondaryLabel} />
-        </Pressable>
-      </Animated.View>
-    </GestureDetector>
-  );
-}

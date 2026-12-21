@@ -26,9 +26,9 @@ import { CircleCover } from '@/features/circle-ui';
 import { untilDate } from '@/features/circle-cards';
 import { NextCard, SwipeCard, type SwipeDir, type SwipeHandle } from '@/features/swipe-deck';
 import { confirmBeOpen } from '@/features/open-switch';
-import { BestFitSheet, CompanionPick, bestFitAsked, markBestFitAsked } from '@/features/best-fit';
+import { BestFitSheet, bestFitAsked, markBestFitAsked } from '@/features/best-fit';
 import { DailyBestFit } from '@/features/daily-best-fit';
-import { mascotName } from '@/ui/mascot';
+import { Mascot, mascotName } from '@/ui/mascot';
 import { syncPassActivity } from '@/lib/pass-activity';
 import { isPlusRequired, refreshPlus, usePlus, type PlusFeature } from '@/lib/plus';
 import { PlusSheet } from '@/features/plus-sheet';
@@ -39,7 +39,6 @@ let lastHelper = false;
 const discoverPath = (circle: string | null) => (circle ? `/discover?circle=${encodeURIComponent(circle)}` : '/discover');
 
 /** Circles where you closed the companion's "Want my pick?" card, while the app stays open. */
-const pickClosed = new Set<string>();
 
 /**
  * Discover (ADR 0031, 0034): people in the circles you can browse, then open singles who fit if
@@ -70,7 +69,6 @@ export default function Discover() {
   const [reviewing, setReviewing] = useState(false);
   const [lastNotNow, setLastNotNow] = useState<PersonCard | null>(null);
   // Closing the companion's card hides it for that circle until the app is next opened.
-  const [, setClosedTick] = useState(0);
   const [note, setNote] = useState<string>();
   const deckRef = useRef<SwipeHandle>(null);
   // MyAlárinà Plus (ADR 0065): undo a Not now and unlimited Interested open the one Plus sheet.
@@ -392,6 +390,27 @@ export default function Discover() {
                 </Text>
               ) : null}
             </View>
+            {/* Best fit (ADR 0042): your companion offers a pick, up here so it never covers a photo.
+                For the circle you're looking at, while there are at least two people to choose between. */}
+            {showFit && fitTarget ? (
+              <Pressable
+                onPress={() => {
+                  haptic.tap();
+                  setBest({ circle: { id: fitTarget.circleId, name: fitTarget.circleName }, ask: false });
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`${guide}: pick for me. Find your best fit in ${fitTarget.circleName}.`}
+                hitSlop={6}
+                style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+              >
+                <Glass style={{ borderRadius: radius.capsule, paddingLeft: 3, paddingRight: 12, height: 32, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Mascot name={guide} size={26} mood="happy" still />
+                  <Text variant="footnote" weight="800" style={{ color: c.tint }}>
+                    Pick for me
+                  </Text>
+                </Glass>
+              </Pressable>
+            ) : null}
           </View>
 
           {card ? (
@@ -418,21 +437,6 @@ export default function Discover() {
                   onOpen={() => openProfile(card)}
                   bottomInset={34}
                 />
-                {/* Best fit, offered by your companion peeking over the stack: for the circle you're
-                    looking at, while there are at least two people left to choose between. */}
-                {showFit && fitTarget && !pickClosed.has(fitTarget.circleId) ? (
-                  <CompanionPick
-                    name={guide}
-                    circleName={fitTarget.circleName}
-                    width={deckWidth}
-                    height={cardHeight}
-                    onPress={() => setBest({ circle: { id: fitTarget.circleId, name: fitTarget.circleName }, ask: false })}
-                    onClose={() => {
-                      pickClosed.add(fitTarget.circleId);
-                      setClosedTick((n) => n + 1);
-                    }}
-                  />
-                ) : null}
               </View>
               </TourTarget>
 
