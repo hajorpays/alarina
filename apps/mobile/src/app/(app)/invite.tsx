@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -6,6 +7,7 @@ import { usePlus } from '@/lib/plus';
 import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
+import { PersonPhoto } from '@/ui/kit';
 import { toast } from '@/ui/toast-store';
 import { Button, haptic, Text } from '@/ui/primitives';
 
@@ -49,35 +51,60 @@ export default function Invite() {
     }
   }
 
+  const showPerk = bonus > 0 && moment !== 'matchmaker';
+
+  async function copy() {
+    if (!link) return;
+    haptic.tap();
+    await Clipboard.setStringAsync(link).catch(() => undefined);
+    toast.success('Link copied');
+  }
+
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: space.xl, paddingTop: space.xxl, gap: space.xl }}>
-      <View style={{ alignItems: 'center', gap: space.md }}>
-        <Icon name="invite" size={40} color={c.tint} />
-        <Text variant="title2" weight="800" align="center" accessibilityRole="header">
-          {title}
-        </Text>
-        <Text variant="body" color="secondaryLabel" align="center">
-          {line}
-        </Text>
+    <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: space.xl, paddingTop: space.xxxl, gap: space.xxl }}>
+      {/* You, a dashed thread, and the empty place your friend fills. */}
+      <View style={{ alignItems: 'center', gap: space.lg }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <PersonPhoto own position={0} style={{ width: 84, height: 84, borderRadius: 42, borderWidth: 3, borderColor: c.background }} />
+          <View style={{ width: 54, borderTopWidth: 2, borderStyle: 'dashed', borderColor: c.tint, marginHorizontal: -2 }} />
+          <View style={{ width: 84, height: 84, borderRadius: 42, borderWidth: 2, borderStyle: 'dashed', borderColor: c.tint, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="plus" size={30} color={c.tint} weight="bold" />
+          </View>
+        </View>
+        {showPerk ? (
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.xs, paddingHorizontal: space.lg, paddingVertical: space.xs, borderRadius: radius.capsule, backgroundColor: c.tint }}>
+            <Text variant="headline" weight="800" style={{ color: c.onTint }}>{`+${bonus} Interested`}</Text>
+            <Text variant="subheadline" weight="600" style={{ color: c.onTint, opacity: 0.85 }}>each</Text>
+          </View>
+        ) : null}
+        <View style={{ gap: space.xs }}>
+          <Text variant="largeTitle" weight="800" align="center" accessibilityRole="header" style={{ letterSpacing: -0.6 }}>
+            {title}
+          </Text>
+          <Text variant="body" color="secondaryLabel" align="center">
+            {line}
+          </Text>
+        </View>
       </View>
 
-      {bonus > 0 && moment !== 'matchmaker' ? (
-        <View style={{ flexDirection: 'row', gap: space.md }}>
-          <Perk label="You get" value={`+${bonus}`} />
-          <Perk label="Your friend gets" value={`+${bonus}`} />
+      {showPerk ? (
+        <View style={{ flexDirection: 'row', borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface, paddingVertical: space.lg }}>
+          <Step n="1" label="Send your link" />
+          <Step n="2" label="They add a photo" />
+          <Step n="3" label={`You both get +${bonus}`} last />
         </View>
       ) : null}
 
-      {/* The message, so they see exactly what goes out. They can change it in WhatsApp or wherever. */}
+      {/* The message as it will look in their chat, so nothing is a surprise. */}
       {link ? (
         <View style={{ gap: space.sm }}>
           <Text variant="footnote" weight="700" color="secondaryLabel" style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>
-            We wrote it for you
+            Your message
           </Text>
-          <View style={{ padding: space.lg, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.surface }}>
-            <Text variant="subheadline">{inviteMessage(moment, link, bonus)}</Text>
+          <View style={{ alignSelf: 'flex-end', maxWidth: '92%', padding: space.lg, borderRadius: 22, borderBottomRightRadius: 6, borderCurve: 'continuous', backgroundColor: c.tint }}>
+            <Text variant="subheadline" style={{ color: c.onTint }}>{inviteMessage(moment, link, bonus)}</Text>
           </View>
-          <Text variant="footnote" color="tertiaryLabel">
+          <Text variant="footnote" color="tertiaryLabel" align="right">
             You can change it before you send it.
           </Text>
         </View>
@@ -85,6 +112,7 @@ export default function Invite() {
 
       <View style={{ gap: space.sm }}>
         <Button title="Send to a Friend" icon="share" busy={busy} disabled={!link} onPress={() => void send()} />
+        <Button kind="gray" title="Copy Link" icon="link" disabled={!link} onPress={() => void copy()} />
         {moment === 'limit' && plus?.paywall && !plus.plus ? <Button kind="plain" title="See Plus" onPress={() => router.replace('/plus')} /> : null}
         {moment === 'limit' ? <Button kind="plain" title="Wait Until Tomorrow" onPress={() => router.back()} /> : null}
       </View>
@@ -103,18 +131,16 @@ export default function Invite() {
   );
 }
 
-function Perk({ label, value }: { label: string; value: string }) {
+/** One step of three: a coral numeral (no disc behind it) and a short line. */
+function Step({ n, label, last }: { n: string; label: string; last?: boolean }) {
   const c = useColors();
   return (
-    <View style={{ flex: 1, alignItems: 'center', gap: 2, paddingVertical: space.lg, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.surface }}>
-      <Text variant="title1" weight="800" style={{ color: c.tint }}>
-        {value}
+    <View style={{ flex: 1, alignItems: 'center', gap: space.xxs, paddingHorizontal: space.xs, borderRightWidth: last ? 0 : 1, borderColor: c.separator }}>
+      <Text variant="title2" weight="800" style={{ color: c.tint }}>
+        {n}
       </Text>
-      <Text variant="footnote" color="secondaryLabel">
+      <Text variant="footnote" weight="600" align="center">
         {label}
-      </Text>
-      <Text variant="caption1" color="tertiaryLabel">
-        Interested
       </Text>
     </View>
   );
