@@ -6,13 +6,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WORD_THEMES, wordRef, type CompanionToday, type WordTheme } from '@alarina/shared';
+import { WORD_THEMES, wordRef, wordsFor, type CompanionToday, type WordTheme } from '@alarina/shared';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { clipboard } from '@/lib/native';
 import { shareMessage } from '@/lib/share';
 import { myInviteLink } from '@/lib/invite';
 import { markWordDay } from '@/lib/word-streak';
+import { writeWidgetWords } from '@/lib/widget';
 import { prefs } from '@/lib/storage';
 import { rounded, serif, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
@@ -40,6 +41,22 @@ async function withLink(text: string): Promise<string> {
   return link ? `${text}\n${link}` : text;
 }
 
+/**
+ * The Word for the day widget's words (ADR 0072), in a fixed shuffled order so neighbouring days
+ * differ in theme. Obi is a woman's companion (ADR 0039): her words; otherwise the words for all.
+ */
+function shareWordsWithWidget(t: CompanionToday | null): void {
+  if (!t) return writeWidgetWords([]);
+  const words = wordsFor(t.companion.name === 'Obi' ? 'WOMAN' : null).map((w) => w.text);
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  for (let i = words.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [words[i], words[j]] = [words[j]!, words[i]!];
+  }
+  writeWidgetWords(words);
+}
+
 export function WordOfTheDay() {
   const { status } = useSession();
   const path = usePathname();
@@ -50,6 +67,8 @@ export function WordOfTheDay() {
   useEffect(() => {
     if (status !== 'signedIn') {
       checked.current = false;
+      // Signed out: the widget goes back to a generic line.
+      if (status === 'signedOut') shareWordsWithWidget(null);
       return;
     }
     if (checked.current || QUIET.some((q) => path.startsWith(q))) return;
@@ -59,6 +78,7 @@ export function WordOfTheDay() {
       if (Date.now() - last < AGAIN_AFTER_MS) return;
       try {
         const t = await api<CompanionToday>('/companion');
+        shareWordsWithWidget(t);
         setToday(t);
         setOpen(true);
         await prefs.set(LAST_SHOWN, String(Date.now())).catch(() => undefined);

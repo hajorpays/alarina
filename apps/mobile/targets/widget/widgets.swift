@@ -325,6 +325,157 @@ struct AlarinaWidget: Widget {
     }
 }
 
+// MARK: - Word for the day (ADR 0072)
+//
+// A kind word on the Home or Lock Screen, a new one each day. The app shares the list of words
+// (src/lib/widget.ios.ts, "words"); the widget picks the day's word itself, so it changes every
+// morning without the app being opened. Only the word: never a name, a photo or the app's name.
+
+struct WordItem: Codable {
+    var text: String
+}
+
+struct WordEntry: TimelineEntry {
+    let date: Date
+    let text: String?
+}
+
+private let sampleWord = "I am loved by the people around me, and more love is on its way."
+
+private func loadWords() -> [WordItem] {
+    guard
+        let raw = UserDefaults(suiteName: appGroup)?.string(forKey: "words"),
+        let data = raw.data(using: .utf8),
+        let words = try? JSONDecoder().decode([WordItem].self, from: data)
+    else { return [] }
+    return words
+}
+
+private func word(for date: Date, in words: [WordItem]) -> String? {
+    guard !words.isEmpty else { return nil }
+    let day = Calendar.current.ordinality(of: .day, in: .era, for: date) ?? 0
+    return words[day % words.count].text
+}
+
+struct WordProvider: TimelineProvider {
+    func placeholder(in context: Context) -> WordEntry {
+        WordEntry(date: .now, text: sampleWord)
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (WordEntry) -> Void) {
+        completion(WordEntry(date: .now, text: context.isPreview ? sampleWord : word(for: .now, in: loadWords())))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<WordEntry>) -> Void) {
+        // A week of words, each starting at midnight; then ask again.
+        let words = loadWords()
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let entries = (0..<7).map { i -> WordEntry in
+            let date = i == 0 ? Date.now : (calendar.date(byAdding: .day, value: i, to: today) ?? .now)
+            return WordEntry(date: date, text: word(for: date, in: words))
+        }
+        completion(Timeline(entries: entries, policy: .atEnd))
+    }
+}
+
+private struct WordLabel: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "sun.max.fill").font(.system(size: 11, weight: .bold))
+            Text("Word for the day").font(.system(size: 11, weight: .bold, design: .rounded))
+        }
+        .opacity(0.9)
+    }
+}
+
+private struct WordSmallView: View {
+    let entry: WordEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            WordLabel()
+            Spacer(minLength: 0)
+            Text(entry.text ?? "Love finds you through your people.")
+                .font(.system(size: 16, weight: .medium, design: .serif))
+                .minimumScaleFactor(0.65)
+                .lineLimit(6)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .foregroundStyle(.white)
+        .widgetURL(discoverURL)
+    }
+}
+
+private struct WordMediumView: View {
+    let entry: WordEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                WordLabel()
+                Spacer()
+                BrandMark(size: 26)
+            }
+            Spacer(minLength: 0)
+            Text(entry.text ?? "Love finds you through your people.")
+                .font(.system(size: 21, weight: .medium, design: .serif))
+                .minimumScaleFactor(0.7)
+                .lineLimit(4)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .foregroundStyle(.white)
+        .widgetURL(discoverURL)
+    }
+}
+
+/// Lock screen: the word alone.
+private struct WordRectangularView: View {
+    let entry: WordEntry
+
+    var body: some View {
+        Text(entry.text ?? "Love finds you through your people.")
+            .font(.system(size: 13, weight: .medium, design: .serif))
+            .minimumScaleFactor(0.8)
+            .lineLimit(3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .widgetAccentable()
+            .widgetURL(discoverURL)
+    }
+}
+
+struct WordWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: WordEntry
+
+    var body: some View {
+        switch family {
+        case .accessoryRectangular:
+            WordRectangularView(entry: entry).containerBackground(for: .widget) { Color.clear }
+        case .systemMedium:
+            WordMediumView(entry: entry).containerBackground(for: .widget) { CoralBackground() }
+        default:
+            WordSmallView(entry: entry).containerBackground(for: .widget) { CoralBackground() }
+        }
+    }
+}
+
+struct WordWidget: Widget {
+    let kind = "word"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: WordProvider()) { entry in
+            WordWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Word for the day")
+        .description("A kind word, new every day. Never names or photos.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
+        .contentMarginsDisabled()
+    }
+}
+
 #Preview(as: .systemSmall) {
     AlarinaWidget()
 } timeline: {
