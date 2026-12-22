@@ -217,7 +217,7 @@ private struct TeaserPicture: View {
                         .scaledToFill()
                 }
                 .clipped()
-                .overlay(LinearGradient(colors: [.black.opacity(0), .black.opacity(0.5)], startPoint: .center, endPoint: .bottom))
+                .overlay(LinearGradient(colors: [.black.opacity(0.3), .black.opacity(0), .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
         } else {
             coral
         }
@@ -226,48 +226,91 @@ private struct TeaserPicture: View {
 
 private func likeLine(_ n: Int) -> String { n == 1 ? "person likes you" : "people like you" }
 
-/// Big white words over the picture: how many like you, and what a tap does.
-private struct TeaserCaption: View {
-    let snapshot: Snapshot
-    var big: CGFloat = 40
+/// A frosted-glass pill over the photo (the same glass as the word widget).
+private struct GlassPill<Content: View>: View {
+    @ViewBuilder let content: Content
     var body: some View {
-        let n = snapshot.waitingCount
-        VStack(alignment: .leading, spacing: 0) {
-            Text("\(n > 0 ? n : snapshot.fresh)")
-                .font(.system(size: big, weight: .bold, design: .rounded))
-                .contentTransition(.numericText())
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(n > 0 ? likeLine(n) : "new in Discover")
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Text(n > 0 ? "Tap to say hello" : "Fresh faces every day")
-                .font(.system(size: 11, weight: .medium))
-                .opacity(0.85)
-                .lineLimit(1)
-        }
-        .foregroundStyle(.white)
-        .shadow(color: .black.opacity(0.25), radius: 6, y: 1)
+        HStack(spacing: 5) { content }
+            .font(.system(size: 11, weight: .semibold, design: .rounded))
+            .padding(.horizontal, 9)
+            .frame(height: 24)
+            .background { GlassFill() }
     }
 }
 
-/// The picture card: the teaser, the caption, and a heart in the corner.
-private struct TeaserCard: View {
+/// The photo, edge to edge, with the headline: a big number and "people like you" in italic
+/// serif, glass pills on top and a glass "Say hello" button. Counts only, never who.
+private struct Hero: View {
     let snapshot: Snapshot
-    var big: CGFloat = 40
-    var radius: CGFloat = 20
+    let date: Date
+    var big: CGFloat = 52
+    /// Large only: greeting, streak and Open across the top, and the Say hello button.
+    var full = false
+    var pill: String? = nil
+
     var body: some View {
+        let n = snapshot.waitingCount
         ZStack(alignment: .bottomLeading) {
             TeaserPicture(snapshot: snapshot)
-            TeaserCaption(snapshot: snapshot, big: big).padding(14)
+            HStack(alignment: .bottom, spacing: 10) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("\(n > 0 ? n : snapshot.fresh)")
+                        .font(.system(size: big, weight: .bold, design: .rounded))
+                        .tracking(-1.5)
+                        .contentTransition(.numericText())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Text(n > 0 ? likeLine(n) : "new in Discover")
+                        .font(.system(size: big * 0.34, weight: .medium, design: .serif))
+                        .italic()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                if full {
+                    Spacer(minLength: 0)
+                    HStack(spacing: 6) {
+                        Text(n > 0 ? "Say hello" : "Take a look").font(.system(size: 13, weight: .semibold, design: .rounded))
+                        Glyph("arrow", size: 14)
+                    }
+                    .padding(.horizontal, 13)
+                    .frame(height: 34)
+                    .background { GlassFill() }
+                }
+            }
+            .padding(full ? 16 : 14)
         }
-        .overlay(alignment: .topTrailing) {
-            Glyph("heart", size: 18)
-                .foregroundStyle(.white)
-                .padding(12)
+        .overlay(alignment: .top) {
+            HStack(spacing: 6) {
+                if full {
+                    GlassPill {
+                        Glyph("heart", size: 12)
+                        Text(greeting(date))
+                    }
+                    Spacer(minLength: 0)
+                    if (snapshot.streak ?? 0) > 1 {
+                        GlassPill {
+                            Glyph("flame", size: 12)
+                            Text("\(snapshot.streak ?? 0)")
+                        }
+                    }
+                    if snapshot.open {
+                        GlassPill {
+                            Circle().fill(Color(red: 0.2, green: 0.78, blue: 0.35)).frame(width: 6, height: 6)
+                            Text("Open")
+                        }
+                    }
+                } else {
+                    GlassPill {
+                        Glyph("heart", size: 12)
+                        Text(pill ?? "For you")
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(full ? 14 : 12)
         }
-        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.25), radius: 6, y: 1)
     }
 }
 
@@ -384,7 +427,7 @@ private struct SmallView: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             } else {
-                TeaserCard(snapshot: s, big: 38, radius: 0)
+                Hero(snapshot: s, date: entry.date, big: 44, pill: "Likes")
             }
         }
         .widgetURL(s.signedIn ? discoverURL : signInURL)
@@ -395,16 +438,17 @@ private struct MediumView: View {
     let entry: AlarinaEntry
     var body: some View {
         let s = entry.snapshot
-        HStack(spacing: 14) {
+        HStack(spacing: 0) {
             if s.signedIn {
-                TeaserCard(snapshot: s, big: 34, radius: 18)
-                    .frame(width: 136)
+                Hero(snapshot: s, date: entry.date, big: 40, pill: "Likes")
+                    .frame(width: 150)
             }
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 6) {
-                    BrandMark(size: 24)
-                    Text(greeting(entry.date)).font(.system(size: 12, weight: .medium)).foregroundStyle(ink2).lineLimit(1)
-                }
+                Text(greeting(entry.date))
+                    .font(.system(size: 15, weight: .medium, design: .serif))
+                    .italic()
+                    .foregroundStyle(ink)
+                    .lineLimit(1)
                 Spacer(minLength: 4)
                 if s.signedIn {
                     VStack(spacing: 0) {
@@ -418,59 +462,61 @@ private struct MediumView: View {
                     SignedOut()
                 }
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(12)
         .widgetURL(s.signedIn ? discoverURL : signInURL)
     }
 }
 
-/// The large dashboard: the picture card, four live counts and two buttons. Counts only.
+/// The large dashboard: the photo edge to edge with the headline, then four live counts and two
+/// buttons on the plain background. Counts only.
 private struct LargeView: View {
     let entry: AlarinaEntry
     var body: some View {
         let s = entry.snapshot
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+        if !s.signedIn {
+            VStack(alignment: .leading, spacing: 12) {
                 BrandMark(size: 28)
-                Text(greeting(entry.date)).font(.system(size: 13, weight: .medium)).foregroundStyle(ink2)
-                Spacer(minLength: 0)
-                if (s.streak ?? 0) > 1 { Chip(text: "\(s.streak ?? 0)", icon: "flame") }
-                if s.open { Chip(text: "Open", dot: true) }
-            }
-            if !s.signedIn {
                 Spacer(minLength: 0)
                 SignedOut()
                 Spacer(minLength: 0)
                 WidgetButton(title: "Sign in", icon: "arrow", url: signInURL, filled: true)
-            } else {
+            }
+            .padding(16)
+            .widgetURL(signInURL)
+        } else {
+            VStack(spacing: 0) {
                 Link(destination: discoverURL) {
-                    TeaserCard(snapshot: s, big: 44, radius: 20)
+                    Hero(snapshot: s, date: entry.date, big: 56, full: true)
                 }
                 .frame(maxHeight: .infinity)
-                HStack(spacing: 12) {
-                    StatColumn(icon: "sparkles", label: "Discover", url: discoverURL, value: s.fresh)
-                    Hairline(vertical: true)
-                    StatColumn(icon: "groupadd", label: "New", url: discoverURL, value: s.newInCircles ?? 0)
-                    Hairline(vertical: true)
-                    StatColumn(icon: "chat", label: "Unread", url: chatsURL, value: s.unread)
-                    Hairline(vertical: true)
-                    if let end = s.passEnd {
-                        StatColumn(icon: "hourglass", label: "Pass ends", url: discoverURL, until: end)
-                    } else {
-                        StatColumn(icon: "heartline", label: "Interested", url: discoverURL, value: s.interestsLeft ?? 0)
+                VStack(spacing: 12) {
+                    HStack(spacing: 12) {
+                        StatColumn(icon: "sparkles", label: "Discover", url: discoverURL, value: s.fresh)
+                        Hairline(vertical: true)
+                        StatColumn(icon: "groupadd", label: "New", url: discoverURL, value: s.newInCircles ?? 0)
+                        Hairline(vertical: true)
+                        StatColumn(icon: "chat", label: "Unread", url: chatsURL, value: s.unread)
+                        Hairline(vertical: true)
+                        if let end = s.passEnd {
+                            StatColumn(icon: "hourglass", label: "Pass ends", url: discoverURL, until: end)
+                        } else {
+                            StatColumn(icon: "heartline", label: "Interested", url: discoverURL, value: s.interestsLeft ?? 0)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .frame(height: 58)
+                    HStack(spacing: 8) {
+                        WidgetButton(title: "Open Discover", icon: "arrow", url: discoverURL, filled: true)
+                        WidgetButton(title: "Today\u{2019}s word", icon: "sun", url: wordURL)
                     }
                 }
-                .padding(.horizontal, 4)
-                .frame(height: 58)
-                HStack(spacing: 8) {
-                    WidgetButton(title: "Open Discover", icon: "arrow", url: discoverURL, filled: true)
-                    WidgetButton(title: "Today\u{2019}s word", icon: "sun", url: wordURL)
-                }
+                .padding(16)
             }
+            .widgetURL(discoverURL)
         }
-        .padding(16)
-        .widgetURL(s.signedIn ? discoverURL : signInURL)
     }
 }
 
