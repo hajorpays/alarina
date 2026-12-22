@@ -23,6 +23,16 @@ module.exports = (config) => ({
     ink: { light: '#111114', dark: '#FFFFFF' },
     ink2: { light: '#6E6E73', dark: '#98989F' },
   },
+  // Our own icons (the app's Material Symbols, filled), not Apple's: owner, 2026-12-22.
+  images: {
+    'ic-heart': './icons/heart.png',
+    'ic-sparkles': './icons/sparkles.png',
+    'ic-people': './icons/people.png',
+    'ic-chat': './icons/chat.png',
+    'ic-flame': './icons/flame.png',
+    'ic-sun': './icons/sun.png',
+    'ic-arrow': './icons/arrow.png',
+  },
   entitlements: {
     'com.apple.security.application-groups': config.ios.entitlements['com.apple.security.application-groups'],
   },

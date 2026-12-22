@@ -99,13 +99,31 @@ private let ink = Color("ink")
 private let ink2 = Color("ink2")
 private let tileFill = Color("tile")
 
+/// One of our own icons (the app's Material Symbols, filled), tinted like text. The PNGs live in
+/// targets/widget/icons and are added to the widget's assets in expo-target.config.js.
+private struct Glyph: View {
+    let name: String
+    var size: CGFloat = 14
+    init(_ name: String, size: CGFloat = 14) {
+        self.name = name
+        self.size = size
+    }
+    var body: some View {
+        Image("ic-\(name)")
+            .renderingMode(.template)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: size, height: size)
+    }
+}
+
 /// The brand tile: a white heart on flat coral (used by the Word widget on coral too).
 private struct BrandMark: View {
     var size: CGFloat = 30
     var onCoral = false
     var body: some View {
-        Image(systemName: "heart.fill")
-            .font(.system(size: size * 0.46, weight: .bold))
+        Glyph("heart", size: size * 0.56)
             .foregroundStyle(onCoral ? coral : .white)
             .frame(width: size, height: size)
             .background(onCoral ? Color.white : coral, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
@@ -125,7 +143,7 @@ private struct Chip: View {
     var body: some View {
         HStack(spacing: 4) {
             if dot { Circle().fill(Color(red: 0.2, green: 0.78, blue: 0.35)).frame(width: 6, height: 6) }
-            if let icon { Image(systemName: icon).font(.system(size: 10, weight: .bold)).foregroundStyle(coral) }
+            if let icon { Glyph(icon, size: 12).foregroundStyle(coral) }
             Text(text).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(ink)
         }
         .padding(.horizontal, 8)
@@ -195,8 +213,7 @@ private struct TeaserCard: View {
             TeaserCaption(snapshot: snapshot, big: big).padding(14)
         }
         .overlay(alignment: .topTrailing) {
-            Image(systemName: "heart.fill")
-                .font(.system(size: 13, weight: .bold))
+            Glyph("heart", size: 18)
                 .foregroundStyle(.white)
                 .padding(12)
         }
@@ -246,7 +263,7 @@ private struct StatRow: View {
     var body: some View {
         Link(destination: url) {
             HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(coral).frame(width: 18)
+                Glyph(icon, size: 16).foregroundStyle(coral).frame(width: 18)
                 Text("\(value)").font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(ink).contentTransition(.numericText())
                 Text(label).font(.system(size: 12, weight: .medium)).foregroundStyle(ink2).lineLimit(1)
                 Spacer(minLength: 0)
@@ -264,7 +281,7 @@ private struct WidgetButton: View {
     var body: some View {
         Link(destination: url) {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 12, weight: .semibold))
+                Glyph(icon, size: 15)
                 Text(title).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1)
             }
             .foregroundStyle(filled ? Color.white : coral)
@@ -326,8 +343,8 @@ private struct MediumView: View {
                 if s.signedIn {
                     VStack(alignment: .leading, spacing: 9) {
                         StatRow(icon: "sparkles", value: s.fresh, label: "In Discover", url: discoverURL)
-                        StatRow(icon: "person.2.fill", value: s.newInCircles ?? 0, label: "New in circles", url: discoverURL)
-                        StatRow(icon: "bubble.left.fill", value: s.unread, label: "Unread chats", url: chatsURL)
+                        StatRow(icon: "people", value: s.newInCircles ?? 0, label: "New in circles", url: discoverURL)
+                        StatRow(icon: "chat", value: s.unread, label: "Unread chats", url: chatsURL)
                     }
                 } else {
                     SignedOut()
@@ -350,14 +367,14 @@ private struct LargeView: View {
                 BrandMark(size: 28)
                 Text(greeting(entry.date)).font(.system(size: 13, weight: .medium)).foregroundStyle(ink2)
                 Spacer(minLength: 0)
-                if (s.streak ?? 0) > 1 { Chip(text: "\(s.streak ?? 0)", icon: "flame.fill") }
+                if (s.streak ?? 0) > 1 { Chip(text: "\(s.streak ?? 0)", icon: "flame") }
                 if s.open { Chip(text: "Open", dot: true) }
             }
             if !s.signedIn {
                 Spacer(minLength: 0)
                 SignedOut()
                 Spacer(minLength: 0)
-                WidgetButton(title: "Sign in", icon: "arrow.right", url: signInURL, filled: true)
+                WidgetButton(title: "Sign in", icon: "arrow", url: signInURL, filled: true)
             } else {
                 Link(destination: discoverURL) {
                     TeaserCard(snapshot: s, big: 44, radius: 20)
@@ -375,8 +392,8 @@ private struct LargeView: View {
                 }
                 .frame(height: 56)
                 HStack(spacing: 8) {
-                    WidgetButton(title: "Open Discover", icon: "heart.fill", url: discoverURL, filled: true)
-                    WidgetButton(title: "Today\u{2019}s word", icon: "sun.max.fill", url: wordURL)
+                    WidgetButton(title: "Open Discover", icon: "heart", url: discoverURL, filled: true)
+                    WidgetButton(title: "Today\u{2019}s word", icon: "sun", url: wordURL)
                 }
             }
         }
@@ -393,7 +410,7 @@ private struct CircularView: View {
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: -1) {
-                Image(systemName: "heart.fill").font(.system(size: 12, weight: .bold))
+                Glyph("heart", size: 13)
                 Text(entry.snapshot.signedIn ? "\(entry.snapshot.total)" : "–")
                     .font(.system(size: 20, weight: .heavy, design: .rounded))
                     .minimumScaleFactor(0.6)
@@ -410,7 +427,7 @@ private struct RectangularView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Label("Updates", systemImage: "heart.fill")
+            Label { Text("Updates") } icon: { Glyph("heart", size: 14) }
                 .font(.system(size: 14, weight: .bold, design: .rounded))
                 .widgetAccentable()
             Text(entry.snapshot.total > 0 ? "\(entry.snapshot.total) new for you" : "All caught up")
@@ -429,7 +446,7 @@ private struct RectangularView: View {
 private struct InlineView: View {
     let entry: AlarinaEntry
     var body: some View {
-        Label(entry.snapshot.total > 0 ? "\(entry.snapshot.total) new" : "All caught up", systemImage: "heart.fill")
+        Label { Text(entry.snapshot.total > 0 ? "\(entry.snapshot.total) new" : "All caught up") } icon: { Glyph("heart", size: 12) }
     }
 }
 
@@ -526,7 +543,7 @@ struct WordProvider: TimelineProvider {
 private struct WordLabel: View {
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "sun.max.fill").font(.system(size: 11, weight: .bold))
+            Glyph("sun", size: 13)
             Text("Word for the day").font(.system(size: 11, weight: .bold, design: .rounded))
         }
         .opacity(0.9)
