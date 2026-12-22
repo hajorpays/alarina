@@ -32,6 +32,7 @@ import { Glass, PersonPhoto } from '@/ui/kit';
 import { Banner, Button, EmptyState, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { daysLeft } from '@/features/circle-ui';
 import { matches, NoResults, SearchField } from '@/ui/search-field';
+import { stagger } from '@/ui/motion';
 
 type Action = 'pass' | 'spotlight';
 
@@ -319,7 +320,7 @@ function Face({ m, index, on, note, disabled, colors, onPress }: { m: OwnerMembe
   const { width } = useScreen();
   const w = (width - space.md * 2) / 4;
   return (
-    <Animated.View entering={reduce ? undefined : FadeInDown.delay(Math.min(index, 12) * 35).duration(320)} style={{ width: w, alignItems: 'center' }}>
+    <Animated.View entering={reduce ? undefined : FadeInDown.delay(stagger(index)).duration(320)} style={{ width: w, alignItems: 'center' }}>
       <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ selected: on, disabled }} accessibilityLabel={`${m.name}${note ? `, ${note}` : ''}`} style={({ pressed }) => ({ alignItems: 'center', gap: 6, opacity: disabled ? 0.4 : 1, transform: [{ scale: pressed ? 0.93 : 1 }] })}>
         <View style={{ width: 70, height: 70, borderRadius: 35, padding: 3, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
           {on ? <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} /> : null}

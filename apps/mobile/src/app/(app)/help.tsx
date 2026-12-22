@@ -14,6 +14,7 @@ import { Mascot, mascotName } from '@/ui/mascot';
 import { Banner, haptic, Text } from '@/ui/primitives';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { NoResults, SearchField } from '@/ui/search-field';
+import { stagger } from '@/ui/motion';
 
 /**
  * Help (ADR 0053): quick answers, a way to reach the MyAlárinà team about anything (a complaint
@@ -123,7 +124,7 @@ export default function Help() {
           <Section title="Write to the team" />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             {OFFERED_TOPICS(HELP_TOPIC_KEYS).map((t, i) => (
-              <Animated.View key={t} entering={reduce ? undefined : FadeIn.delay(i * 30).duration(260)} style={{ width: '31.5%', flexGrow: 1 }}>
+              <Animated.View key={t} entering={reduce ? undefined : FadeIn.delay(stagger(i)).duration(260)} style={{ width: '31.5%', flexGrow: 1 }}>
                 <Pressable
                   onPress={() => write({ topic: t })}
                   accessibilityRole="button"

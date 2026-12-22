@@ -11,6 +11,7 @@ import { Icon } from '@/ui/icon';
 import { Glass, PersonPhoto } from '@/ui/kit';
 import { cardShadow, haptic, Text } from '@/ui/primitives';
 import { Display, PHOTOS } from '@/ui/vibe';
+import { stagger } from '@/ui/motion';
 
 /**
  * Likes received (ADR 0065 §1, §2.1). Free members see how many people are Interested and meet
@@ -108,7 +109,7 @@ export function LikeCard({ like, index, onPress }: { like: IncomingInterest; ind
   const line = likedLine(like);
   const facts = [p.location, p.intention].filter(Boolean).join(' · ');
   return (
-    <Animated.View entering={reduce ? undefined : FadeInDown.delay(Math.min(index, 6) * 70).duration(420)} style={cardShadow(c.shadow)}>
+    <Animated.View entering={reduce ? undefined : FadeInDown.delay(stagger(index)).duration(420)} style={cardShadow(c.shadow)}>
       <Pressable
         onPress={() => {
           haptic.tap();

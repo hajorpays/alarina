@@ -11,6 +11,7 @@ import { useSession, useStaff } from '@/lib/session';
 import { roleLabel } from '@/lib/format';
 import { IconButton } from '@/components/ui/controls';
 import dynamic from 'next/dynamic';
+import { inkWipe } from '@/motion/ink-wipe';
 
 // Search (cmdk) loads the first time it opens, not with every page.
 const CommandPalette = dynamic(() => import('./command-palette').then((m) => m.CommandPalette), { ssr: false });
@@ -59,7 +60,7 @@ export function TopBar() {
             {ENV}
           </span>
         )}
-        <IconButton label={`Theme: ${theme ?? 'system'} (switch to ${nextTheme})`} onClick={() => setTheme(nextTheme)}>
+        <IconButton label={`Theme: ${theme ?? 'system'} (switch to ${nextTheme})`} onClick={(e) => inkWipe(() => setTheme(nextTheme), { x: e.clientX, y: e.clientY })}>
           <ThemeIcon className="size-[18px]" />
         </IconButton>
         <DropdownMenu.Root>

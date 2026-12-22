@@ -1,6 +1,7 @@
 import { BlurView } from 'expo-blur';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, useReducedMotion, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn, useReducedMotion, ZoomIn } from 'react-native-reanimated';
+import { DUR, EASE_IN, STAGGER } from '@/ui/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MESSAGE_REACTIONS, type MessageView } from '@alarina/shared';
 import { space } from '@/theme/tokens';
@@ -52,8 +53,8 @@ export function MessageMenu({
       <View pointerEvents="box-none" style={{ flex: 1, justifyContent: 'center', paddingHorizontal: space.lg, paddingTop: insets.top, paddingBottom: insets.bottom, alignItems: m.mine ? 'flex-end' : 'flex-start', gap: space.sm }}>
         {onReact ? (
           <Animated.View
-            entering={reduce ? undefined : ZoomIn.duration(200)}
-            style={{ borderRadius: 30, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}
+            entering={reduce ? undefined : ZoomIn.delay(STAGGER).duration(DUR.base).easing(EASE_IN)}
+            style={{ transformOrigin: m.mine ? 'bottom right' : 'bottom left', borderRadius: 30, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}
           >
             <Glass style={{ flexDirection: 'row', gap: 2, padding: 6, borderRadius: 30 }}>
             {MESSAGE_REACTIONS.map((e) => {
@@ -80,8 +81,8 @@ export function MessageMenu({
 
         {/* The message being acted on. */}
         <Animated.View
-          entering={reduce ? undefined : ZoomIn.springify().damping(18).stiffness(260)}
-          style={{ maxWidth: '82%', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderBottomRightRadius: m.mine ? 6 : 18, borderBottomLeftRadius: m.mine ? 18 : 6, borderCurve: 'continuous', backgroundColor: m.mine ? c.bubbleMine : c.bubbleIn, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}
+          entering={reduce ? undefined : ZoomIn.duration(DUR.fast).easing(EASE_IN)}
+          style={{ transformOrigin: m.mine ? 'right' : 'left', maxWidth: '82%', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderBottomRightRadius: m.mine ? 6 : 18, borderBottomLeftRadius: m.mine ? 18 : 6, borderCurve: 'continuous', backgroundColor: m.mine ? c.bubbleMine : c.bubbleIn, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}
         >
           <Tail mine={m.mine} color={m.mine ? c.bubbleMine : c.bubbleIn} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -93,8 +94,8 @@ export function MessageMenu({
         </Animated.View>
 
         <Animated.View
-          entering={reduce ? undefined : FadeInDown.duration(220)}
-          style={{ width: 250, borderRadius: 24, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}
+          entering={reduce ? undefined : ZoomIn.delay(STAGGER * 2).duration(DUR.base).easing(EASE_IN)}
+          style={{ transformOrigin: m.mine ? 'top right' : 'top left', width: 250, borderRadius: 24, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}
         >
           <Glass style={{ borderRadius: 24, overflow: 'hidden', paddingVertical: 6 }}>
           {actions.map((a, i) => (

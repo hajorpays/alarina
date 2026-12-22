@@ -24,6 +24,7 @@ import { CheckInRequests } from '@/features/check-in';
 import { LikesMoment } from '@/features/likes-ui';
 import { PlusSheet } from '@/features/plus-sheet';
 import { isPlusRequired, usePlus } from '@/lib/plus';
+import { closeGap, foldAway, stagger } from '@/ui/motion';
 
 type Filter = 'all' | 'unread' | 'favourites' | 'friends';
 type Folder = 'main' | 'archived' | 'ended';
@@ -76,6 +77,8 @@ export default function Chats() {
   const [folder, setFolder] = useState<Folder>('main');
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const [typing, setTyping] = useState<Record<string, boolean>>({});
+  const reduce = useReducedMotion();
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   /** Only one row open at a time: opening another closes this one. */
   const openRowRef = useRef<SwipeableMethods | null>(null);
@@ -120,6 +123,7 @@ export default function Chats() {
   const term = q.trim().toLowerCase();
   const list = chats
     .filter((cv) => {
+      if (gone.has(cv.id)) return false;
       if (term && !(cv.name ?? '').toLowerCase().includes(term)) return false;
       if (filter === 'unread') return isUnread(cv);
       if (filter === 'favourites') return cv.favourite;
@@ -136,16 +140,19 @@ export default function Chats() {
   const archivedUnread = archived.filter(isUnread).length;
   const title = folder === 'archived' ? 'Archived' : folder === 'ended' ? 'Ended check-ins' : 'Chats';
 
-  async function act(fn: () => Promise<unknown>) {
+  // Rows archived or deleted fold away at once; the server catches up (Doherty threshold).
+  async function act(fn: () => Promise<unknown>, hide: string[] = []) {
+    if (hide.length) setGone((g) => new Set([...g, ...hide]));
     try {
       await fn();
       haptic.success();
     } catch (e) {
       setError(errorMessage(e));
     }
-    void reload();
+    await reload();
+    if (hide.length) setGone((g) => new Set([...g].filter((id) => !hide.includes(id))));
   }
-  const prefs = (ids: string[], body: Prefs) => act(() => Promise.all(ids.map((cid) => api(`/conversations/${cid}/prefs`, { method: 'PATCH', body }))));
+  const prefs = (ids: string[], body: Prefs) => act(() => Promise.all(ids.map((cid) => api(`/conversations/${cid}/prefs`, { method: 'PATCH', body }))), body.archived !== undefined ? ids : []);
   const clear = (ids: string[]) =>
     confirm(
       ids.length > 1 ? `Delete ${ids.length} chats?` : 'Delete this chat?',
@@ -155,7 +162,7 @@ export default function Chats() {
         void act(async () => {
           await api('/conversations/clear', { method: 'POST', body: { ids } });
           setSelected(null);
-        }),
+        }, ids),
     );
   function mute(cv: ConversationSummary) {
     if (cv.mutedUntil) return void prefs([cv.id], { mute: 'OFF' });
@@ -305,8 +312,8 @@ export default function Chats() {
 
         {list.length ? (
           list.map((cv, i) => (
+            <Animated.View key={cv.id} exiting={reduce ? undefined : foldAway} layout={reduce ? undefined : closeGap} style={{ overflow: 'hidden' }}>
             <SwipeRow
-              key={cv.id}
               cv={cv}
               enabled={!selected}
               openRowRef={openRowRef}
@@ -325,6 +332,7 @@ export default function Chats() {
                 onLongPress={() => rowMenu(cv)}
               />
             </SwipeRow>
+            </Animated.View>
           ))
         ) : filter === 'favourites' && chats.length ? (
           <EmptyState icon="pin" title="Pin your favourite chats" message="Swipe right on a chat and tap Pin to keep it here and at the top." />
@@ -538,7 +546,7 @@ function NewCard({ name, kind, index, onPress, children }: { name: string; kind:
   const reduce = useReducedMotion();
   const like = kind === 'like';
   return (
-    <Animated.View entering={reduce ? undefined : FadeInRight.delay(Math.min(index, 6) * 60).duration(400)}>
+    <Animated.View entering={reduce ? undefined : FadeInRight.delay(stagger(index)).duration(400)}>
       <Pressable
         onPress={() => {
           haptic.tap();

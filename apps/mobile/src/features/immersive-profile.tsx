@@ -25,6 +25,7 @@ import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
 import { GlassButton, PersonPhoto } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
+import { DUR, exitMs } from '@/ui/motion';
 
 const SPRING = { damping: 22, stiffness: 190, mass: 0.9 };
 /** Collapsed, the photo takes this share of the screen. */
@@ -383,7 +384,7 @@ function HeartBurst({ onDone }: { onDone: () => void }) {
   }, [onDone]);
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-      <Animated.View entering={ZoomIn.springify().damping(9).stiffness(220)} exiting={FadeOut.duration(220)} style={{ shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 18 }}>
+      <Animated.View entering={ZoomIn.springify().damping(9).stiffness(220)} exiting={FadeOut.duration(exitMs(DUR.base))} style={{ shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 18 }}>
         <Icon name="heart" size={110} color={c.tint} />
       </Animated.View>
     </View>

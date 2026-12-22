@@ -22,7 +22,9 @@ import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
-import { matches, NoResults, SearchField } from '@/ui/search-field';
+import { matches, NoResults, SearchExpand } from '@/ui/search-field';
+import { AvatarStack } from '@/ui/avatar-stack';
+import { rowIn } from '@/ui/motion';
 
 const VOUCHES: { key: CircleVouch; icon: IconName }[] = [
   { key: 'KNOWN_PERSONALLY', icon: 'hand' },
@@ -135,18 +137,18 @@ export default function BringIn() {
       {error ? <Banner message={error} /> : null}
 
       <Animated.View entering={reduce ? undefined : FadeIn.duration(200)} style={{ gap: space.md }}>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', marginHorizontal: space.xs }}>
-          <Text variant="title3" weight="800" style={{ flex: 1, fontFamily: rounded }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, marginHorizontal: space.xs }}>
+          <Text variant="title3" weight="800" style={{ fontFamily: rounded }}>
             Your friends
           </Text>
           {asked ? (
-            <Text variant="footnote" weight="700" style={{ color: c.green }}>
+            <Text variant="footnote" weight="700" style={{ color: c.green, marginRight: space.sm }}>
               {`${asked} invited`}
             </Text>
           ) : null}
+          {candidates.length > 5 ? <SearchExpand value={q} onChange={setQ} placeholder="Search friends" /> : null}
         </View>
 
-        {candidates.length > 5 ? <SearchField value={q} onChange={setQ} placeholder="Search friends" /> : null}
         {q.trim() && !shown.length ? <NoResults query={q} /> : null}
 
         {/* One grouped list: a new friend first, then everyone you can bring in. */}
@@ -202,7 +204,6 @@ export default function BringIn() {
 }
 
 function AlreadyIn({ people }: { people: BringInCandidate[] }) {
-  const c = useColors();
   return (
     <View
       style={{
@@ -213,21 +214,7 @@ function AlreadyIn({ people }: { people: BringInCandidate[] }) {
         marginTop: space.xs,
       }}
     >
-      <View style={{ flexDirection: 'row' }}>
-        {people.slice(0, 5).map((x, i) => (
-          <View
-            key={x.userId}
-            style={{
-              marginLeft: i ? -8 : 0,
-              borderRadius: 14,
-              borderWidth: 2,
-              borderColor: c.background,
-            }}
-          >
-            <PersonPhoto userId={x.userId} style={{ width: 24, height: 24, borderRadius: 12 }} />
-          </View>
-        ))}
-      </View>
+      <AvatarStack people={people} size={26} />
       <Text variant="footnote" color="secondaryLabel" numberOfLines={1} style={{ flex: 1 }}>
         Already in: {people.map((x) => x.name).join(', ')}
       </Text>
@@ -261,7 +248,7 @@ function FriendRow({
   const verb = coordinator ? 'Add' : 'Suggest';
   return (
     <Animated.View
-      entering={reduce ? undefined : FadeIn.delay(Math.min(index, 8) * 35).duration(240)}
+      entering={rowIn(index, reduce)}
       layout={reduce ? undefined : LinearTransition.duration(180)}
       style={{ backgroundColor: expanded ? c.fill : 'transparent' }}
     >

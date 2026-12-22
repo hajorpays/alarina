@@ -26,6 +26,7 @@ import { radius, space } from '@/theme/tokens';
 import { Icon, type IconName } from '@/ui/icon';
 import { Glass, PersonPhoto } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
+import { DUR, exitMs } from '@/ui/motion';
 
 /** right = Interested, left = Not now, up = Maybe later. */
 export type SwipeDir = 'right' | 'left' | 'up';
@@ -252,7 +253,7 @@ export function SwipeCard({
         <Stamp x={x} y={y} width={width} height={height} kind="left" />
         <Stamp x={x} y={y} width={width} height={height} kind="up" />
         {tip ? (
-          <Animated.View entering={FadeIn.delay(300).duration(300)} exiting={FadeOut.duration(250)} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: '42%', alignItems: 'center' }}>
+          <Animated.View entering={FadeIn.delay(300).duration(300)} exiting={FadeOut.duration(exitMs(DUR.base))} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: '42%', alignItems: 'center' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.55)' }}>
               <Icon name="hand" size={15} color="#FFFFFF" />
               <Text variant="subheadline" weight="700" style={{ color: '#FFFFFF' }}>

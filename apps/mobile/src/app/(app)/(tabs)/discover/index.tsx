@@ -1,6 +1,7 @@
 import { timeOfDay } from '@/lib/format';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Liquid } from '@/ui/motion';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useScreen } from '@/lib/screen';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -580,9 +581,13 @@ function RoundButton({
   onPress: () => void;
 }) {
   const c = useColors();
+  const [beat, setBeat] = useState(0);
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        if (icon === 'heart') setBeat((b) => b + 1);
+        onPress();
+      }}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -606,7 +611,9 @@ function RoundButton({
           elevation: glass ? 0 : 3,
         }}
       >
-        <Icon name={icon} size={size * 0.4} color={solid ? '#FFFFFF' : color} />
+        <Liquid beat={beat}>
+          <Icon name={icon} size={size * 0.4} color={solid ? '#FFFFFF' : color} />
+        </Liquid>
       </View>
       {badge !== undefined ? (
         <View style={{ position: 'absolute', top: -2, right: -2, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface, borderWidth: 2, borderColor: color }}>

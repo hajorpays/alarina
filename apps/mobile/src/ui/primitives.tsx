@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Image } from 'expo-image';
-import Animated, { Easing, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { Easing, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import {
   ActivityIndicator,
   Platform,
@@ -25,6 +25,7 @@ import { MODELS } from './models';
 import { toast } from './toast-store';
 import { Skeleton, type SkeletonKind } from './skeleton';
 import { RefreshScroll } from './refresh-scroll';
+import { DUR, EASE_IN } from './motion';
 
 /* ───────────────────────── Haptics ───────────────────────── */
 
@@ -406,13 +407,15 @@ export function Button({
           justifyContent: 'center',
           flexDirection: 'row',
           gap: space.sm - 2,
-          opacity: inactive ? 0.45 : pressed ? 0.72 : 1,
+          opacity: disabled && !busy ? 0.45 : pressed ? 0.72 : 1,
+          overflow: 'hidden',
           transform: [{ scale: pressed && kind !== 'plain' ? 0.97 : 1 }],
         },
         style,
       ]}
     >
-      {busy ? (
+      {kind === 'plain' ? null : <BusyFill busy={!!busy} color={kind === 'filled' ? 'rgba(255,255,255,0.26)' : `${c.tint}33`} />}
+      {busy && kind === 'plain' ? (
         <ActivityIndicator color={fg[kind]} />
       ) : (
         <>
@@ -429,6 +432,30 @@ export function Button({
       )}
     </Pressable>
   );
+}
+
+/**
+ * Button → progress (docs/motion.md): while busy, a fill sweeps across the button itself, easing
+ * towards 90% so it never looks finished early; when the work ends it completes and fades.
+ */
+function BusyFill({ busy, color }: { busy: boolean; color: string }) {
+  const reduce = useReducedMotion();
+  const w = useSharedValue(0);
+  const o = useSharedValue(0);
+  const was = useRef(false);
+  useEffect(() => {
+    if (busy) {
+      w.set(0);
+      o.set(1);
+      w.set(withTiming(0.9, { duration: reduce ? 0 : 2600, easing: Easing.out(Easing.quad) }));
+    } else if (was.current) {
+      w.set(withTiming(1, { duration: reduce ? 0 : DUR.fast, easing: EASE_IN }));
+      o.set(withSequence(withTiming(1, { duration: DUR.fast }), withTiming(0, { duration: DUR.fast })));
+    }
+    was.current = busy;
+  }, [busy, reduce, w, o]);
+  const a = useAnimatedStyle(() => ({ width: `${w.get() * 100}%`, opacity: o.get() }));
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: color }, a]} />;
 }
 
 /* ───────────────────────── Status ───────────────────────── */

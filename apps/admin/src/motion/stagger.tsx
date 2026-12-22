@@ -21,9 +21,10 @@ export function Stagger({ children, className, delay = 0.05 }: { children: React
       const items = marked.length ? marked : ref.current.children;
       gsap.from(items, {
         opacity: 0,
-        y: 18,
+        y: 12,
         scale: 0.98,
-        duration: 0.6,
+        // docs/motion.md: crisp (slow token, 320 ms) and 50 ms apart.
+        duration: 0.32,
         ease: 'power3.out',
         stagger: delay,
         clearProps: 'transform',

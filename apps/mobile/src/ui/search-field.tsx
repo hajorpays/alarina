@@ -1,4 +1,7 @@
+import { useRef, useState, type ComponentRef } from 'react';
 import { Pressable, TextInput, View, type ViewStyle } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { DUR, EASE_IN, exitMs } from '@/ui/motion';
 import { space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
@@ -38,6 +41,56 @@ export function SearchField({ value, onChange, placeholder = 'Search', style }: 
           <Icon name="close" size={8} color={c.background} />
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * Search expand (docs/motion.md): a bare magnifier until it's needed. Tap it and the field grows
+ * out from the icon and takes focus; clear it and leave, and it folds back into the icon.
+ * Sits at the end of a row (a section header); it takes the row's free width when open.
+ */
+export function SearchExpand({ value, onChange, placeholder = 'Search' }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+  const c = useColors();
+  const reduce = useReducedMotion();
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const [max, setMax] = useState(0);
+  const [open, setOpen] = useState(!!value);
+  const w = useSharedValue(value ? 1 : 0);
+  const show = (on: boolean) => {
+    setOpen(on);
+    w.set(withTiming(on ? 1 : 0, { duration: reduce ? 0 : on ? DUR.base : exitMs(DUR.base), easing: EASE_IN }));
+    if (on) setTimeout(() => input.current?.focus(), reduce ? 0 : 60);
+  };
+  const box = useAnimatedStyle(() => ({ width: 44 + (Math.max(max, 44) - 44) * w.get(), backgroundColor: w.get() > 0.05 ? c.fill : 'transparent' }));
+  const field = useAnimatedStyle(() => ({ opacity: w.get() }));
+  return (
+    <View onLayout={(e) => setMax(e.nativeEvent.layout.width)} style={{ flex: 1, alignItems: 'flex-end' }}>
+      <Animated.View style={[{ height: 42, borderRadius: 21, borderCurve: 'continuous', flexDirection: 'row', alignItems: 'center', overflow: 'hidden' }, box]}>
+        <Pressable onPress={() => show(!open)} hitSlop={6} accessibilityRole="button" accessibilityLabel={open ? 'Close search' : placeholder} style={{ width: 44, height: 42, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="search" size={open ? 15 : 19} color={open ? c.secondaryLabel : c.label} />
+        </Pressable>
+        <Animated.View style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', paddingRight: 12 }, field]} pointerEvents={open ? 'auto' : 'none'}>
+          <TextInput
+            ref={input}
+            value={value}
+            onChangeText={onChange}
+            onBlur={() => !value.trim() && show(false)}
+            placeholder={placeholder}
+            placeholderTextColor={c.placeholder}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            accessibilityLabel={placeholder}
+            style={{ flex: 1, height: 42, fontSize: 16, color: c.label }}
+          />
+          {value ? (
+            <Pressable onPress={() => onChange('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search" style={{ width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tertiaryLabel }}>
+              <Icon name="close" size={8} color={c.background} />
+            </Pressable>
+          ) : null}
+        </Animated.View>
+      </Animated.View>
     </View>
   );
 }

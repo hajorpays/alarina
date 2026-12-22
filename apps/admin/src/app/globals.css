@@ -279,3 +279,11 @@ body {
   }
 }
 
+
+/* Dark mode wipe (docs/motion.md): the new theme is revealed by a growing circle from the click
+   (motion/ink-wipe.ts); the old one stays still underneath instead of cross-fading. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}

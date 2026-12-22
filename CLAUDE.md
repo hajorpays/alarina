@@ -711,6 +711,8 @@ The product must feel private, premium, warm, trustworthy, modern, mature, discr
 
 Avoid conventional swipe-app patterns, public browsing, excessive hearts/roses, romantic gradients and stereotypical dating imagery. Use refined colours and typography. Communicate privacy and trust without making the experience feel like a compliance form.
 
+Motion follows [`docs/motion.md`](docs/motion.md) on mobile, web and admin: crisp tokens, 50 ms row stagger, shorter exits, response under 100 ms with progress past 400 ms, Fitts and Hick, and the shared patterns (hold to confirm for deletes, button to progress, toast stack, origin-aware menus, search expand, tab glide, ink wipe).
+
 Prioritise mobile-first layouts, short forms, clear consent language, friendly empty states, verification explanations, discreet notifications, accessible contrast, consistent spacing, loading/error states and responsive layouts.
 
 Important experiences:

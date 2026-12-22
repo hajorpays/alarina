@@ -12,6 +12,7 @@ import { haptic, Text } from '@/ui/primitives';
 import { CircleCover, paletteFor } from './circle-ui';
 import { FriendAvatar } from './friend-ui';
 import { matches, NoResults, SearchField } from '@/ui/search-field';
+import { stagger } from '@/ui/motion';
 
 /** People asking to be friends: a row of cards you answer with one tap. Declining is silent. */
 export function FriendRequests({ requests, busy, onRespond }: { requests: FriendRequestView[]; busy?: string; onRespond: (id: string, accept: boolean) => void }) {
@@ -31,7 +32,7 @@ export function FriendRequests({ requests, busy, onRespond }: { requests: Friend
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={156 + space.md} decelerationRate="fast" contentContainerStyle={{ gap: space.md, paddingHorizontal: space.lg }}>
         {requests.map((r, i) => (
-          <Animated.View key={r.id} entering={FadeInRight.delay(i * 60)} layout={LinearTransition}>
+          <Animated.View key={r.id} entering={FadeInRight.delay(stagger(i))} layout={LinearTransition}>
             <RequestCard r={r} busy={busy === r.id} onRespond={(accept) => onRespond(r.id, accept)} />
           </Animated.View>
         ))}
@@ -114,7 +115,7 @@ export function FriendGrid({ list, onAdd }: { list: FriendView[]; onAdd: () => v
       {!shown.length ? <NoResults query={q} /> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md, paddingHorizontal: space.lg }}>
         {shown.map((f, i) => (
-          <Animated.View key={f.userId} entering={FadeInDown.delay(Math.min(i, 8) * 40)}>
+          <Animated.View key={f.userId} entering={FadeInDown.delay(stagger(i))}>
             <FriendTile f={f} width={tile} />
           </Animated.View>
         ))}
@@ -207,7 +208,7 @@ export function FriendCircles({ list }: { list: FriendView[] }) {
           const s = standing(friend, circle);
           const first = friend.name.split(' ')[0];
           return (
-            <Animated.View key={circle.id} entering={FadeInRight.delay(Math.min(i, 6) * 50).duration(300)}>
+            <Animated.View key={circle.id} entering={FadeInRight.delay(stagger(i)).duration(300)}>
               <Pressable
                 onPress={() => {
                   haptic.tap();

@@ -13,6 +13,7 @@ import { RefreshScroll } from '@/ui/refresh-scroll';
 import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { untilDate } from '@/features/circle-cards';
 import { CircleCover, QuietButton } from '@/features/circle-ui';
+import { DUR, exitMs, stagger } from '@/ui/motion';
 
 type Filter = 'all' | 'invites' | 'passes' | 'spotlight';
 const AMBER = '#F08A24';
@@ -116,8 +117,8 @@ function Item({
   const reduce = useReducedMotion();
   return (
     <Animated.View
-      entering={reduce ? undefined : FadeInDown.delay(Math.min(index, 8) * 50).duration(340)}
-      exiting={reduce ? undefined : FadeOut.duration(200)}
+      entering={reduce ? undefined : FadeInDown.delay(stagger(index)).duration(340)}
+      exiting={reduce ? undefined : FadeOut.duration(exitMs(DUR.fast))}
       layout={reduce ? undefined : LinearTransition.duration(200)}
       style={{ marginHorizontal: space.lg, padding: space.md, gap: space.md, borderRadius: radius.card - 2, borderCurve: 'continuous', backgroundColor: c.surface }}
     >

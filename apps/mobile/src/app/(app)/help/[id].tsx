@@ -13,6 +13,7 @@ import { TOPIC_ICONS, TOPIC_SHORT } from '@/features/help-ui';
 import { confirm } from '@/ui/action-sheet';
 import { Icon } from '@/ui/icon';
 import { Banner, ErrorState, haptic, Loading, Text } from '@/ui/primitives';
+import { stagger } from '@/ui/motion';
 
 /** One conversation with the MyAlárinà team (ADR 0053). The team is never named; replies arrive here. */
 export default function HelpConversation() {
@@ -93,7 +94,7 @@ export default function HelpConversation() {
         </View>
 
         {t.messages.map((m, i) => (
-          <Bubble key={m.id} m={m} entering={reduce ? undefined : FadeInDown.delay(Math.min(i, 6) * 40).duration(300)} />
+          <Bubble key={m.id} m={m} entering={reduce ? undefined : FadeInDown.delay(stagger(i)).duration(300)} />
         ))}
 
         {sent && t.status === 'OPEN' && t.messages.length === 1 ? (

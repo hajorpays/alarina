@@ -12,6 +12,7 @@ import { Icon, type IconName } from '@/ui/icon';
 import { haptic, Text } from '@/ui/primitives';
 import { CircleCover } from './circle-ui';
 import { untilDate } from './circle-cards';
+import { stagger } from '@/ui/motion';
 
 const PASS_DAYS = 7;
 
@@ -46,7 +47,7 @@ export function JoinedCard({ m, index, onChanged }: { m: MembershipView; index: 
   const browse = () => router.navigate({ pathname: '/discover', params: { circle: m.circleId } });
 
   return (
-    <Animated.View entering={reduce ? undefined : FadeInDown.delay(Math.min(index, 5) * 60).duration(420)} style={{ marginHorizontal: space.lg }}>
+    <Animated.View entering={reduce ? undefined : FadeInDown.delay(stagger(index)).duration(420)} style={{ marginHorizontal: space.lg }}>
       {/* A plain card: the cover is the button to the circle's page; the other buttons sit beside it, never inside it (web forbids a button in a button). */}
       <View
         style={{

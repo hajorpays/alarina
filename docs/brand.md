@@ -150,6 +150,8 @@ Used for the welcome photo wall (`apps/mobile/assets/images/people/`) and the fi
 
 ## Motion
 
+**The motion standard for all three apps is [`motion.md`](motion.md)** (owner, 2026-12-22): durations, stagger, exits, the Doherty, Fitts and Hick laws, and the shared patterns (tab glide, hold to confirm, button to progress, toast stack, ink wipe and the rest). Follow it for every new screen and restyle.
+
 - **The ambient field** (`components/ambient-field.tsx`, three.js) is a slow field of points that link up as they drift near each other.
   - three.js loads only on the pages that use it.
   - The pixel ratio is capped at 1.5.

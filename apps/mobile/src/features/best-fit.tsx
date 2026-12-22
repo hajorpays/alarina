@@ -16,6 +16,7 @@ import { Mascot, type MascotName } from '@/ui/mascot';
 import { haptic, Text } from '@/ui/primitives';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DUR, exitMs } from '@/ui/motion';
 
 /**
  * "Who fits me best here?" (one choice instead of a whole deck). When you get a pass, Discover
@@ -502,7 +503,7 @@ function PickBanner({ guide, name, onPress }: { guide: MascotName; name: string;
   return (
     <Animated.View
       entering={reduce ? undefined : FadeIn.delay(300).duration(320)}
-      exiting={reduce ? undefined : FadeOut.duration(200)}
+      exiting={reduce ? undefined : FadeOut.duration(exitMs(DUR.fast))}
       style={{ position: 'absolute', top: insets.top + 56, left: space.lg, right: space.lg }}
     >
       <Pressable

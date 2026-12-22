@@ -13,6 +13,7 @@ import { CoachTip, tipSeen } from '@/ui/coach-tip';
 import { Icon, type IconName } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
+import { stagger } from '@/ui/motion';
 
 /** The one-time tip for the full-screen view, shared with the coordinator's Members screen. */
 export const FULL_SCREEN_TIP = 'full-screen-people';
@@ -207,7 +208,7 @@ function FreshRow({
         return (
           <Animated.View
             key={p.userId}
-            entering={reduce ? undefined : FadeInDown.delay(i * 50).duration(360)}
+            entering={reduce ? undefined : FadeInDown.delay(stagger(i)).duration(360)}
           >
             <Pressable
               onPress={() => onOpen(e)}

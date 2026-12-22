@@ -25,6 +25,7 @@ import { Icon } from '@/ui/icon';
 import { Mascot, mascotName } from '@/ui/mascot';
 import { haptic, Text } from '@/ui/primitives';
 import { setActiveCircle } from '@/features/active-circle';
+import { DUR, exitMs } from '@/ui/motion';
 
 /**
  * The companion checking in (ADR 0044). At most once a day, and only when there's something real to
@@ -214,7 +215,7 @@ function Bubble({ card, name, bottom, onClose }: { card: Card; name: 'Obi' | 'Ph
   return (
     <Animated.View
       entering={reduce ? FadeIn.duration(150) : SlideInDown.duration(320).easing(Easing.out(Easing.cubic))}
-      exiting={reduce ? FadeOut.duration(120) : SlideOutDown.duration(220)}
+      exiting={reduce ? FadeOut.duration(120) : SlideOutDown.duration(exitMs(DUR.base))}
       style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, marginHorizontal: space.md, marginBottom: bottom }}
     >
       <Animated.View style={[{ transformOrigin: 'bottom' }, wave]}>

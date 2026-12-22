@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { JOIN_RELATION_LABELS, type CircleCoverKey, type JoinRequestView, type PersonCard, REQUIREMENT_LABELS } from '@alarina/shared';
 import { router } from 'expo-router';
@@ -9,6 +9,8 @@ import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
 import { Glass, PersonPhoto } from '@/ui/kit';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { DUR, EASE_IN, useFamiliar } from '@/ui/motion';
 import { haptic, Text } from '@/ui/primitives';
 
 /** Mark colours, from the app's own palette (coral and neutrals). Picked from the id. */
@@ -177,15 +179,38 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
 }) {
   const c = useColors();
+  const reduce = useReducedMotion();
+  const { scale, used } = useFamiliar('segmented');
   const [width, setWidth] = useState(0);
   const index = Math.max(0, options.findIndex((o) => o.key === value));
   const seg = width ? width / options.length : 0;
+  // Front edge first, back edge catches up (docs/motion.md › Tab pill glide). No spring.
+  const lead = useSharedValue(0);
+  const tail = useSharedValue(0);
+  const last = useRef(-1);
+  useEffect(() => {
+    if (!seg) return;
+    const a = index * seg;
+    const b = a + seg;
+    if (last.current < 0 || reduce) {
+      lead.set(a);
+      tail.set(b);
+    } else {
+      const right = index > last.current;
+      const front = { duration: DUR.fast * scale, easing: EASE_IN };
+      const back = { duration: DUR.base * 1.15 * scale, easing: EASE_IN };
+      lead.set(withTiming(a, right ? back : front));
+      tail.set(withTiming(b, right ? front : back));
+    }
+    last.current = index;
+  }, [index, seg, reduce, scale, lead, tail]);
+  const pill = useAnimatedStyle(() => ({ left: lead.get(), width: Math.max(0, tail.get() - lead.get()) }));
   return (
     <Glass style={{ marginHorizontal: space.lg, borderRadius: radius.capsule, padding: 3 }}>
       <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: 'row' }}>
         {seg ? (
-          <View
-            style={{ position: 'absolute', top: 0, bottom: 0, left: index * seg, width: seg, borderRadius: radius.capsule, backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 5, shadowOffset: { width: 0, height: 1 }, elevation: 2 }}
+          <Animated.View
+            style={[{ position: 'absolute', top: 0, bottom: 0, borderRadius: radius.capsule, backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 5, shadowOffset: { width: 0, height: 1 }, elevation: 2 }, pill]}
           />
         ) : null}
         {options.map((o) => {
@@ -194,7 +219,10 @@ export function Segmented<T extends string>({
             <Pressable
               key={o.key}
               onPress={() => {
-                if (!on) haptic.tap();
+                if (!on) {
+                  haptic.tap();
+                  used();
+                }
                 onChange(o.key);
               }}
               accessibilityRole="tab"

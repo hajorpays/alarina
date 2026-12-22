@@ -4,7 +4,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { DUR, EASE_IN, exitMs } from './motion';
 import { useScreen } from '@/lib/screen';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { radius, rounded, space } from '@/theme/tokens';
@@ -584,7 +585,17 @@ export function RangeSlider({
   label: string;
 }) {
   const c = useColors();
+  const reduce = useReducedMotion();
   const [width, setWidth] = useState(0);
+  // Velocity tilt (docs/motion.md): while dragging, a floating number leans with your speed.
+  const [dragging, setDragging] = useState<'low' | 'high' | null>(null);
+  const tilt = useSharedValue(0);
+  const lift = useSharedValue(0);
+  const bubble = useAnimatedStyle(() => ({ opacity: lift.get(), transform: [{ translateY: (1 - lift.get()) * 6 }, { rotate: `${tilt.get()}deg` }] }));
+  const motion = useRef({ tilt, lift, reduce, setDragging });
+  useLayoutEffect(() => {
+    motion.current.reduce = reduce;
+  }, [reduce]);
   // Touch state lives outside React's render data: a plain object the handlers read and write.
   const dragRef = useRef({ low, high, width, onChange, active: 'low' as 'low' | 'high', startX: 0 });
   useLayoutEffect(() => {
@@ -611,9 +622,20 @@ export function RangeSlider({
         drag.active = Math.abs(x - lx) <= Math.abs(x - hx) ? 'low' : 'high';
         if (drag.low === drag.high) drag.active = x >= hx ? 'high' : 'low';
         drag.startX = drag.active === 'low' ? lx : hx;
+        const m = motion.current;
+        m.setDragging(drag.active);
+        m.lift.set(withTiming(1, { duration: m.reduce ? 0 : DUR.fast, easing: EASE_IN }));
+      },
+      onPanResponderRelease: () => {
+        const m = motion.current;
+        m.tilt.set(withTiming(0, { duration: DUR.base, easing: EASE_IN }));
+        m.lift.set(withTiming(0, { duration: m.reduce ? 0 : exitMs(DUR.fast) }));
+        setTimeout(() => m.setDragging(null), exitMs(DUR.fast));
       },
       onPanResponderMove: (_, g) => {
         const drag = dragRef.current;
+        const m = motion.current;
+        if (!m.reduce) m.tilt.set(withTiming(Math.max(-12, Math.min(12, g.vx * 10)), { duration: 90 }));
         const v = toValue(drag.startX + g.dx, drag.width);
         if (drag.active === 'low') {
           const next = Math.min(v, drag.high);
@@ -666,6 +688,16 @@ export function RangeSlider({
               ]}
             />
           ))}
+          {dragging ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[{ position: 'absolute', bottom: THUMB + 14, left: toX(dragging === 'low' ? low : high) + THUMB / 2 - 24, width: 48, height: 34, borderRadius: 12, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint, transformOrigin: 'bottom' }, bubble]}
+            >
+              <Text variant="headline" weight="800" style={{ color: c.onTint }}>
+                {String(dragging === 'low' ? low : high)}
+              </Text>
+            </Animated.View>
+          ) : null}
         </>
       ) : null}
     </View>

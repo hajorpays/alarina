@@ -30,6 +30,7 @@ import { ask, confirm } from '@/ui/action-sheet';
 import { Icon, type IconName } from '@/ui/icon';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
+import { HoldButton } from '@/ui/hold-button';
 import { Toggle } from '@/ui/toggle';
 
 interface ConsentRow {
@@ -314,26 +315,19 @@ export default function Privacy() {
           autoCorrect={false}
           style={[typeRamp.body, { height: 50, paddingHorizontal: space.lg, borderRadius: 25, backgroundColor: c.background, color: c.label, letterSpacing: 1 }]}
         />
-        <Pressable
+        <HoldButton
+          title="Hold to delete my account"
+          holdTitle="Keep holding to delete…"
           disabled={!canDelete}
-          onPress={() =>
-            confirm('Delete your account?', 'This cannot be undone.', 'Delete', () =>
-              void run('delete', async () => {
-                await api('/privacy/delete-account', { method: 'POST', body: { confirmation: confirmText } });
-                await tokenStore.clear();
-                await Notifications.setBadgeCountAsync(0).catch(() => undefined);
-                await signOut();
-              }),
-            )
+          onConfirm={() =>
+            void run('delete', async () => {
+              await api('/privacy/delete-account', { method: 'POST', body: { confirmation: confirmText } });
+              await tokenStore.clear();
+              await Notifications.setBadgeCountAsync(0).catch(() => undefined);
+              await signOut();
+            })
           }
-          accessibilityRole="button"
-          style={({ pressed }) => ({ height: 50, borderRadius: 25, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: canDelete ? c.red : `${c.red}14`, transform: [{ scale: pressed ? 0.97 : 1 }] })}
-        >
-          <Icon name="trash" size={15} color={canDelete ? '#FFFFFF' : c.red} />
-          <Text variant="headline" weight="700" style={{ color: canDelete ? '#FFFFFF' : c.red }}>
-            Delete my account
-          </Text>
-        </Pressable>
+        />
         <Text variant="caption1" color="secondaryLabel" align="center">
           Only need a break? Turn off “Be open” or leave a circle instead.
         </Text>
