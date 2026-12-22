@@ -9,7 +9,7 @@ const TEASER_WIDTH = 60;
  * Shrinks a photo to a few pixels (area average) and enlarges it again smoothly: colour and
  * light survive, a face does not. Exported for tests.
  */
-export function blurredTeaser(source: Buffer): Buffer {
+export function blurredTeaser(source: Buffer, sourceWidth = TEASER_SOURCE_WIDTH, outWidth = TEASER_WIDTH): Buffer {
   let img: { width: number; height: number; data: Uint8Array };
   try {
     img = jpeg.decode(source, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 256 });
@@ -17,7 +17,7 @@ export function blurredTeaser(source: Buffer): Buffer {
     // A photo this decoder can't read: a soft neutral tone instead, never the photo itself.
     img = { width: 4, height: 5, data: new Uint8Array(4 * 5 * 4).fill(150) };
   }
-  const sw = TEASER_SOURCE_WIDTH;
+  const sw = sourceWidth;
   const sh = Math.max(1, Math.round((img.height / img.width) * sw));
   const small = new Float32Array(sw * sh * 3);
   for (let y = 0; y < sh; y++) {
@@ -46,7 +46,7 @@ export function blurredTeaser(source: Buffer): Buffer {
       small[o + 2] = b / n;
     }
   }
-  const w = TEASER_WIDTH;
+  const w = outWidth;
   const h = Math.max(1, Math.round((sh / sw) * w));
   const out = Buffer.alloc(w * h * 4);
   for (let y = 0; y < h; y++) {

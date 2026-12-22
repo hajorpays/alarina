@@ -14,9 +14,10 @@ looks at the phone before any match, and would give free members the Likes list 
 ## Decision
 
 1. **One picture, never recognisable.** The widget may show the newest person waiting on you as a
-   strongly blurred picture: `GET /interests/teaser` shrinks their main photo to 10 pixels wide and
-   enlarges it again (the same `blurredTeaser` as Today's Best Fit), so colour and light survive
-   and a face does not. The sharp photo never leaves the server for this. Plus doesn't sharpen it.
+   strongly blurred picture: `GET /interests/teaser` shrinks their main photo to 16 pixels wide and
+   enlarges it again (`blurredTeaser`; Today's Best Fit uses 10), so you can tell it's a real person,
+   their colours and shape, but not who (owner, 2026-12-22: "too blurry"; 22 and 30 pixels showed
+   enough of a face to be recognised). The sharp photo never leaves the server for this. Plus doesn't sharpen it.
    No name, age or circle appears; the words are "3 people like you · Tap to say hello".
    404 when nobody is waiting; then the card is flat coral with what's new in Discover.
 2. **The dashboard.** Small: the picture card full-bleed. Medium: the picture card beside In

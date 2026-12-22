@@ -2165,7 +2165,7 @@ export class CirclesService {
 
   /**
    * The home-screen widget's picture (ADR 0073): the newest person waiting on you, shrunk to a
-   * few pixels and enlarged again so colour and light survive and a face does not. Never sharp,
+   * 16 pixels across and enlarged again: you can tell it's a person, never who. Never sharp,
    * for anyone (a home screen is seen by others), and never a name. 404 when nobody is waiting.
    */
   async likeTeaser(userId: string, now = new Date()): Promise<Buffer> {
@@ -2180,7 +2180,8 @@ export class CirclesService {
     const key = `${newest.fromId}:${photo.position}:${photo.updatedAt.getTime()}`;
     const cached = this.likeTeasers.get(key);
     if (cached) return cached;
-    const out = blurredTeaser(Buffer.from(this.crypto.decrypt(photo.dataEncrypted), 'base64'));
+    // 16 pixels across (Best Fit uses 10): a person, their colours and shape, never who.
+    const out = blurredTeaser(Buffer.from(this.crypto.decrypt(photo.dataEncrypted), 'base64'), 16, 96);
     if (this.likeTeasers.size >= 200) this.likeTeasers.delete(this.likeTeasers.keys().next().value!);
     this.likeTeasers.set(key, out);
     return out;

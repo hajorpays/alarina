@@ -134,16 +134,21 @@ private struct Chip: View {
     }
 }
 
-/// The newest liker's picture, already blurred on our server so no face survives (ADR 0073),
-/// softened a little more here. Without one: flat coral.
+/// The newest liker's picture, already made unrecognisable on our server (ADR 0073), smoothly
+/// enlarged. Without one: flat coral.
 private struct TeaserPicture: View {
     let snapshot: Snapshot
     var body: some View {
         if let raw = snapshot.teaser, let data = Data(base64Encoded: raw), let image = UIImage(data: data) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .blur(radius: 6, opaque: true)
+            // Anchored to the top, where a face usually is, so wide cards don't cut the person off.
+            Color.clear
+                .overlay(alignment: .top) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                }
+                .clipped()
                 .overlay(LinearGradient(colors: [.black.opacity(0), .black.opacity(0.5)], startPoint: .center, endPoint: .bottom))
         } else {
             coral

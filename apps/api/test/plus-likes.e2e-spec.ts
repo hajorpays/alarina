@@ -108,11 +108,11 @@ describe('Plus: likes, undo and second looks', () => {
     expect(res.headers['content-type']).toContain('image/jpeg');
     expect(res.headers['cache-control']).toContain('no-store');
     const img = jpeg.decode(res.body as Buffer);
-    expect(img.width).toBeLessThanOrEqual(60);
-    expect(img.height).toBeLessThanOrEqual(80);
+    expect(img.width).toBeLessThanOrEqual(96);
+    expect(img.height).toBeLessThanOrEqual(128);
     // Plus doesn't sharpen it: a home screen is seen by others.
     await grantPlus(w);
-    expect(jpeg.decode((await teaser(w).expect(200)).body as Buffer).width).toBeLessThanOrEqual(60);
+    expect(jpeg.decode((await teaser(w).expect(200)).body as Buffer).width).toBeLessThanOrEqual(96);
     // The liker has nobody waiting on them.
     await teaser(m).expect(404);
   });
