@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { Pressable, View } from 'react-native';
-import type { IdentityBadgeKey, IdentityLevel, IdentityLevelKey, IdentityProgress, IdentityView } from '@alarina/shared';
+import type { IdentityBadgeKey, IdentityLevelKey, IdentityProgress, IdentityView } from '@alarina/shared';
 import { api } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 import { wordStreak } from '@/lib/word-streak';
@@ -50,88 +51,129 @@ export default function Badges() {
     { key: 'WORD_STREAK', icon: BADGE_ICON.WORD_STREAK, title: `${STREAK_GOAL}-day kind word streak`, line: 'Opened your word for the day, every day', earned: streak >= STREAK_GOAL, progress: { have: Math.min(streak, STREAK_GOAL), need: STREAK_GOAL } },
   ];
 
+  const steps = mm.levels.filter((l) => l.earned).length;
+
   return (
     <>
       <RefreshScroll onRefresh={refresh} refreshing={refreshing} contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: space.lg, paddingBottom: 80, gap: space.xxl }}>
         {mm.show ? (
-          <View style={{ gap: space.md }}>
-            {/* Your level: the one you've reached, and what the next one takes. */}
+          <View style={{ gap: space.lg }}>
+            {/* Your level, on flat coral: where you are, four steps, and your own numbers. */}
             <Pressable
               disabled={!mm.level}
               onPress={() => mm.level && open({ icon: LEVEL_ICON[mm.level.key], title: mm.level.title, line: mm.level.line })}
               accessibilityRole={mm.level ? 'button' : undefined}
               accessibilityLabel={mm.level ? `${mm.level.title}. Share it` : undefined}
-              style={({ pressed }) => ({ padding: space.xl, gap: space.lg, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface, opacity: pressed ? 0.85 : 1 })}
+              style={({ pressed }) => ({ padding: space.xl, gap: space.xl, borderRadius: radius.hero, borderCurve: 'continuous', backgroundColor: c.tint, transform: [{ scale: pressed ? 0.985 : 1 }] })}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.lg }}>
-                <Icon name={mm.level ? LEVEL_ICON[mm.level.key] : 'vouched'} size={44} color={mm.level ? c.tint : c.tertiaryLabel} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text variant="footnote" weight="700" color="secondaryLabel" style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>
-                    Your matchmaker level
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+                <View style={{ flex: 1, gap: space.xs }}>
+                  <Text variant="footnote" weight="700" style={{ color: c.onTint, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 1 }}>
+                    {`Level ${steps} of ${mm.levels.length}`}
                   </Text>
-                  <Text variant="title2" weight="800">
-                    {mm.level?.title ?? 'Your first vouch is waiting'}
+                  <Text variant="largeTitle" weight="800" style={{ color: c.onTint, letterSpacing: -0.8 }}>
+                    {mm.level?.title ?? 'Your first vouch'}
                   </Text>
                 </View>
-                {mm.level ? <Icon name="share" size={18} color={c.tint} /> : null}
+                <Icon name={mm.level ? LEVEL_ICON[mm.level.key] : 'vouched'} size={44} color={c.onTint} />
               </View>
-              {next ? <NextLevel level={next} /> : (
-                <Text variant="subheadline" color="secondaryLabel">
-                  Every level reached. Your friends are lucky to have you.
-                </Text>
-              )}
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                {mm.levels.map((l) => (
+                  <View key={l.key} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: c.onTint, opacity: l.earned ? 1 : 0.28 }} />
+                ))}
+              </View>
+              <View style={{ flexDirection: 'row' }}>
+                <Stat value={mm.vouched} label="Vouched for" />
+                <Stat value={mm.introduced} label="Pairs introduced" />
+                <Stat value={mm.largestCircle} label="In your circle" />
+              </View>
+              {mm.level ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                  <Icon name="share" size={15} color={c.onTint} />
+                  <Text variant="footnote" weight="700" style={{ color: c.onTint }}>
+                    Share your level
+                  </Text>
+                </View>
+              ) : null}
             </Pressable>
-            <View style={{ borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface, paddingHorizontal: space.lg }}>
-              {mm.levels.map((l, i) => (
-                <View key={l.key} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}>
-                  <Icon name={LEVEL_ICON[l.key]} size={22} color={l.earned ? c.tint : c.tertiaryLabel} />
-                  <View style={{ flex: 1 }}>
-                    <Text variant="headline" weight="700" color={l.earned ? 'label' : 'secondaryLabel'}>
-                      {l.title}
-                    </Text>
-                    <Text variant="footnote" color="secondaryLabel">
-                      {l.line}
+
+            {/* The four levels as a path: a full ring when reached, an arc for the next, dashed after. */}
+            <View style={{ borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface, padding: space.lg, gap: space.lg }}>
+              {mm.levels.map((l) => {
+                const isNext = next?.key === l.key;
+                const p = l.progress[0];
+                const pct = l.earned ? 1 : isNext && p?.need ? p.have / p.need : 0;
+                return (
+                  <View key={l.key} style={{ flexDirection: 'row', alignItems: 'center', gap: space.lg }}>
+                    <Ring size={52} pct={pct} dashed={!l.earned && !isNext}>
+                      <Icon name={LEVEL_ICON[l.key]} size={22} color={l.earned || isNext ? c.tint : c.tertiaryLabel} />
+                    </Ring>
+                    <View style={{ flex: 1, gap: 1 }}>
+                      <Text variant="headline" weight="700" color={l.earned || isNext ? 'label' : 'secondaryLabel'}>
+                        {l.title}
+                      </Text>
+                      <Text variant="footnote" color="secondaryLabel">
+                        {l.line}
+                      </Text>
+                    </View>
+                    <Text variant="footnote" weight="700" style={{ color: l.earned ? c.tint : c.secondaryLabel }}>
+                      {l.earned ? 'Reached' : isNext ? l.progress.map((q) => `${q.have}/${q.need}`).join(' · ') : ''}
                     </Text>
                   </View>
-                  {l.earned ? <Icon name="checkCircle" size={20} color={c.green} /> : null}
-                </View>
-              ))}
+                );
+              })}
             </View>
           </View>
         ) : null}
 
         <View style={{ gap: space.md }}>
-          <Text variant="title3" weight="800">
+          <Text variant="title2" weight="800" style={{ letterSpacing: -0.4 }}>
             Badges
           </Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md }}>
-            {tiles.map((t) => (
-              <Pressable
-                key={t.key}
-                disabled={!t.earned}
-                onPress={() => open({ icon: t.icon, title: t.title, line: t.line })}
-                accessibilityRole={t.earned ? 'button' : undefined}
-                accessibilityLabel={t.earned ? `${t.title}. Share it` : `${t.title}. ${t.progress ? `${t.progress.have} of ${t.progress.need}` : ''}`}
-                style={({ pressed }) => ({ width: '47.5%', padding: space.lg, gap: space.sm, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.surface, borderWidth: t.earned ? 1.5 : 0, borderColor: c.tint, opacity: pressed ? 0.85 : 1 })}
-              >
-                <Icon name={t.icon} size={30} color={t.earned ? c.tint : c.tertiaryLabel} />
-                <Text variant="headline" weight="700" color={t.earned ? 'label' : 'secondaryLabel'}>
-                  {t.title}
-                </Text>
-                <Text variant="footnote" color="secondaryLabel">
-                  {t.line}
-                </Text>
-                {t.earned ? (
-                  <Text variant="footnote" weight="700" style={{ color: c.tint }}>
-                    Share
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: space.md }}>
+            {tiles.map((t) => {
+              const pct = t.progress?.need ? t.progress.have / t.progress.need : 0;
+              return (
+                <Pressable
+                  key={t.key}
+                  disabled={!t.earned}
+                  onPress={() => open({ icon: t.icon, title: t.title, line: t.line })}
+                  accessibilityRole={t.earned ? 'button' : undefined}
+                  accessibilityLabel={t.earned ? `${t.title}. Share it` : `${t.title}. ${t.progress ? `${t.progress.have} of ${t.progress.need}` : ''}`}
+                  style={({ pressed }) => ({ width: '48.5%', alignItems: 'center', paddingVertical: space.xl, paddingHorizontal: space.md, gap: space.sm, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface, transform: [{ scale: pressed ? 0.97 : 1 }] })}
+                >
+                  {t.earned ? (
+                    <Seal size={84}>
+                      <Icon name={t.icon} size={32} color={c.tint} />
+                    </Seal>
+                  ) : (
+                    <Ring size={84} pct={pct} dashed={pct === 0}>
+                      <Icon name={t.icon} size={30} color={c.tertiaryLabel} />
+                    </Ring>
+                  )}
+                  <Text variant="headline" weight="700" align="center" color={t.earned ? 'label' : 'secondaryLabel'} style={{ marginTop: space.xs }}>
+                    {t.title}
                   </Text>
-                ) : t.progress ? (
-                  <Bar progress={t.progress} />
-                ) : null}
-              </Pressable>
-            ))}
+                  <Text variant="caption1" color="secondaryLabel" align="center">
+                    {t.line}
+                  </Text>
+                  {t.earned ? (
+                    <View style={{ marginTop: space.xs, paddingHorizontal: space.md, paddingVertical: 5, borderRadius: radius.capsule, borderWidth: 1.5, borderColor: c.tint, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Icon name="share" size={13} color={c.tint} />
+                      <Text variant="caption1" weight="700" style={{ color: c.tint }}>
+                        Share
+                      </Text>
+                    </View>
+                  ) : t.progress ? (
+                    <Text variant="caption1" weight="700" color="secondaryLabel" style={{ marginTop: space.xs }}>
+                      {`${t.progress.have} of ${t.progress.need}`}
+                    </Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
           </View>
-          <Text variant="footnote" color="tertiaryLabel">
+          <Text variant="footnote" color="tertiaryLabel" align="center">
             Only you see these. They come from what you do, never from anyone else’s choices.
           </Text>
         </View>
@@ -141,33 +183,62 @@ export default function Badges() {
   );
 }
 
-function NextLevel({ level }: { level: IdentityLevel }) {
+function Stat({ value, label }: { value: number; label: string }) {
+  const c = useColors();
   return (
-    <View style={{ gap: space.sm }}>
-      <Text variant="subheadline" weight="700">
-        {`Next: ${level.title}`}
+    <View style={{ flex: 1, gap: 1 }}>
+      <Text variant="title1" weight="800" style={{ color: c.onTint, letterSpacing: -0.5 }}>
+        {String(value)}
       </Text>
-      <Text variant="footnote" color="secondaryLabel">
-        {level.line}
+      <Text variant="caption1" weight="600" style={{ color: c.onTint, opacity: 0.85 }}>
+        {label}
       </Text>
-      {level.progress.map((p, i) => (
-        <Bar key={i} progress={p} />
-      ))}
     </View>
   );
 }
 
-function Bar({ progress }: { progress: IdentityProgress }) {
+/** A thin ring: a track, and a coral arc for how far along (dashed when not started). Outline only. */
+function Ring({ size, pct, dashed, children }: { size: number; pct: number; dashed?: boolean; children: ReactNode }) {
   const c = useColors();
-  const pct = progress.need ? Math.round((progress.have / progress.need) * 100) : 0;
+  const w = size >= 70 ? 3.5 : 3;
+  const r = (size - w) / 2;
+  const circ = 2 * Math.PI * r;
+  const p = Math.max(0, Math.min(1, pct));
   return (
-    <View style={{ gap: 4 }}>
-      <View style={{ height: 6, borderRadius: 3, backgroundColor: c.fill, overflow: 'hidden' }}>
-        <View style={{ width: `${pct}%`, height: 6, borderRadius: 3, backgroundColor: c.tint }} />
-      </View>
-      <Text variant="caption1" color="secondaryLabel">
-        {`${progress.have} of ${progress.need}`}
-      </Text>
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size} style={{ position: 'absolute' }}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.fillStrong} strokeWidth={w} fill="none" strokeDasharray={dashed ? '3 6' : undefined} strokeLinecap="round" />
+        {p > 0 ? (
+          <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.tint} strokeWidth={w} fill="none" strokeDasharray={`${circ} ${circ}`} strokeDashoffset={circ * (1 - p)} strokeLinecap="round" transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+        ) : null}
+      </Svg>
+      {children}
     </View>
   );
+}
+
+/** An earned badge: a scalloped stamp drawn in a crisp coral line, with a fine inner ring. */
+function Seal({ size, children }: { size: number; children: ReactNode }) {
+  const c = useColors();
+  const d = useMemo(() => sealPath(size / 2, size / 2 - 3, 12, size * 0.035), [size]);
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size} style={{ position: 'absolute' }}>
+        <Path d={d} stroke={c.tint} strokeWidth={2.5} fill="none" strokeLinejoin="round" />
+        <Circle cx={size / 2} cy={size / 2} r={size * 0.33} stroke={c.tint} strokeWidth={1.25} fill="none" opacity={0.5} />
+      </Svg>
+      {children}
+    </View>
+  );
+}
+
+function sealPath(center: number, outer: number, bumps: number, depth: number): string {
+  const n = 144;
+  let d = '';
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const r = outer - depth + depth * Math.cos(a * bumps);
+    d += `${i ? 'L' : 'M'}${(center + r * Math.cos(a)).toFixed(2)} ${(center + r * Math.sin(a)).toFixed(2)}`;
+  }
+  return `${d}Z`;
 }

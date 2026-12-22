@@ -95,6 +95,8 @@ export const WEB_GLYPHS: Record<string, number> = {
   tune: 0xe429,
   undo: 0xe166,
   verified_user: 0xe8e8,
+  how_to_reg: 0xe174,
+  volunteer_activism: 0xea70,
   visibility: 0xe8f4,
   visibility_off: 0xe8f5,
   waving_hand: 0xe766,
