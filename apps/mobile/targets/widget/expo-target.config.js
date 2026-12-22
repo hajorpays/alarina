@@ -17,6 +17,11 @@ module.exports = (config) => ({
     coralLight: '#FF8A6B',
     coralDeep: '#F2454B',
     coralNight: { light: '#E0353C', dark: '#B8262E' },
+    // The flat, crisp look (ADR 0073): white or near-black, like Apple's own widgets.
+    surface: { light: '#FFFFFF', dark: '#1C1C1E' },
+    tile: { light: '#F2F2F7', dark: '#2C2C2E' },
+    ink: { light: '#111114', dark: '#FFFFFF' },
+    ink2: { light: '#6E6E73', dark: '#98989F' },
   },
   entitlements: {
     'com.apple.security.application-groups': config.ios.entitlements['com.apple.security.application-groups'],

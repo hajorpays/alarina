@@ -74,5 +74,6 @@
 | [0070](0070-add-friends-by-qr.md) | Add friends by QR or link, not by typing codes: your QR with your photo in the middle, Scan with the camera, Share Link, Paste a Link; the code stays inside the link | Accepted |
 | [0071](0071-bring-a-friend-for-more-interested.md) | Bring a friend for more Interested: you both get 5 extra (banked) once they add a photo, at most 4 friends a week; offered first when Interested run out, after a match, by the companion a week in; one-tap share sheet with a message written for the moment and your friend link | Accepted |
 | [0072](0072-identity-love-profile-word-widget.md) | Something to be proud of: matchmaker levels and badges from your own actions only (never others' outcomes, never ranked), story-card sharing; an optional five-question Love profile with your love type; a Word for the day widget that changes daily on its own | Accepted |
+| [0073](0073-widget-dashboard-blurred-liker.md) | The widget pulls you back in: a Large dashboard (live counts, pass countdown, Open Discover / Today's word buttons) and a strongly blurred, never recognisable picture of the newest person who likes you, made on the server; flat white/near-black look with coral; Lock Screen stays counts only | Accepted |
 
 All numeric limits in these ADRs are **initial configurable defaults**, not hard-coded constants.

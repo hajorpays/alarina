@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WidgetKit
 
 // The MyAlárinà widget (ADR 0035). Discreet by design: it shows counts, never a member's name,
@@ -26,6 +27,8 @@ struct Snapshot: Codable {
     var streak: Int?
     /// When your soonest pass ends (ISO 8601), for a live countdown.
     var passEndsAt: String?
+    /// The newest liker's picture, blurred on our server (base64 JPEG). Never a face or a name.
+    var teaser: String?
 
     var total: Int { fresh + unread }
     var waitingCount: Int { waiting ?? 0 }
@@ -39,7 +42,7 @@ struct Snapshot: Codable {
     }
 
     static let signedOut = Snapshot(signedIn: false, fresh: 0, unread: 0, open: false)
-    static let preview = Snapshot(signedIn: true, fresh: 4, unread: 2, open: true, waiting: 3, newInCircles: 2, interestsLeft: 7, streak: 5, passEndsAt: nil)
+    static let preview = Snapshot(signedIn: true, fresh: 4, unread: 2, open: true, waiting: 3, newInCircles: 2, interestsLeft: 7, streak: 5, passEndsAt: nil, teaser: nil)
 
     static func load() -> Snapshot {
         guard
@@ -88,124 +91,161 @@ private func greeting(_ date: Date) -> String {
     }
 }
 
-/// The brand tile: a white heart on frosted white.
+// MARK: - Look: flat and crisp. White (or near-black in dark mode) with coral accents, the way
+// Apple's own widgets look; no gradients or glows. The one picture is the blurred teaser.
+
+private let coral = Color("coralDeep")
+private let ink = Color("ink")
+private let ink2 = Color("ink2")
+private let tileFill = Color("tile")
+
+/// The brand tile: a white heart on flat coral (used by the Word widget on coral too).
 private struct BrandMark: View {
     var size: CGFloat = 30
+    var onCoral = false
     var body: some View {
         Image(systemName: "heart.fill")
             .font(.system(size: size * 0.46, weight: .bold))
-            .foregroundStyle(.white)
+            .foregroundStyle(onCoral ? coral : .white)
             .frame(width: size, height: size)
-            .background(.white.opacity(0.22), in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                    .strokeBorder(.white.opacity(0.35), lineWidth: 0.8)
-            )
+            .background(onCoral ? Color.white : coral, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
     }
 }
 
-/// A small "Open" pill with a live green dot.
-private struct OpenPill: View {
+/// The Word widget's background: flat coral.
+private struct CoralBackground: View {
+    var body: some View { coral }
+}
+
+/// A small pill: the green "Open" dot or the streak flame.
+private struct Chip: View {
+    let text: String
+    var icon: String? = nil
+    var dot = false
     var body: some View {
         HStack(spacing: 4) {
-            Circle().fill(Color(red: 0.19, green: 0.82, blue: 0.35)).frame(width: 6, height: 6)
-            Text("Open").font(.system(size: 11, weight: .bold, design: .rounded))
+            if dot { Circle().fill(Color(red: 0.2, green: 0.78, blue: 0.35)).frame(width: 6, height: 6) }
+            if let icon { Image(systemName: icon).font(.system(size: 10, weight: .bold)).foregroundStyle(coral) }
+            Text(text).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(ink)
         }
         .padding(.horizontal, 8)
-        .frame(height: 20)
-        .background(.white.opacity(0.2), in: Capsule())
+        .frame(height: 22)
+        .background(tileFill, in: Capsule())
     }
 }
 
-/// The coral background with two soft glows, like the app's Aurora.
-private struct CoralBackground: View {
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: [Color("coralLight"), Color("coralDeep"), Color("coralNight")], startPoint: .topLeading, endPoint: .bottomTrailing)
-            Circle()
-                .fill(.white.opacity(0.28))
-                .frame(width: 150, height: 150)
-                .blur(radius: 40)
-                .offset(x: 70, y: -70)
-            Circle()
-                .fill(Color("coralNight").opacity(0.6))
-                .frame(width: 160, height: 160)
-                .blur(radius: 50)
-                .offset(x: -70, y: 80)
-        }
-    }
-}
-
-/// Big count and its label, or a calm caught-up line.
-private struct Headline: View {
+/// The newest liker's picture, already blurred on our server so no face survives (ADR 0073),
+/// softened a little more here. Without one: flat coral.
+private struct TeaserPicture: View {
     let snapshot: Snapshot
-    var big: CGFloat = 46
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if !snapshot.signedIn {
-                Text("Love finds you")
-                    .font(.system(size: 19, weight: .heavy, design: .rounded))
-                Text("Sign in to begin")
-                    .font(.system(size: 12, weight: .semibold))
-                    .opacity(0.85)
-            } else if snapshot.total > 0 {
-                Text("\(snapshot.total)")
-                    .font(.system(size: big, weight: .heavy, design: .rounded))
-                    .contentTransition(.numericText())
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-                Text("new for you")
-                    .font(.system(size: 13, weight: .semibold))
-                    .opacity(0.9)
-            } else {
-                Text("All caught up")
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
-                    .minimumScaleFactor(0.8)
-                    .lineLimit(1)
-                Text("Check back later")
-                    .font(.system(size: 12, weight: .semibold))
-                    .opacity(0.85)
-            }
+        if let raw = snapshot.teaser, let data = Data(base64Encoded: raw), let image = UIImage(data: data) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .blur(radius: 6, opaque: true)
+                .overlay(LinearGradient(colors: [.black.opacity(0), .black.opacity(0.5)], startPoint: .center, endPoint: .bottom))
+        } else {
+            coral
         }
     }
 }
 
-/// One tappable count in the medium widget.
-private struct CountTile: View {
+private func likeLine(_ n: Int) -> String { n == 1 ? "person likes you" : "people like you" }
+
+/// Big white words over the picture: how many like you, and what a tap does.
+private struct TeaserCaption: View {
+    let snapshot: Snapshot
+    var big: CGFloat = 40
+    var body: some View {
+        let n = snapshot.waitingCount
+        VStack(alignment: .leading, spacing: 0) {
+            Text("\(n > 0 ? n : snapshot.fresh)")
+                .font(.system(size: big, weight: .bold, design: .rounded))
+                .contentTransition(.numericText())
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(n > 0 ? likeLine(n) : "new in Discover")
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(n > 0 ? "Tap to say hello" : "Fresh faces every day")
+                .font(.system(size: 11, weight: .medium))
+                .opacity(0.85)
+                .lineLimit(1)
+        }
+        .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.25), radius: 6, y: 1)
+    }
+}
+
+/// The picture card: the teaser, the caption, and a heart in the corner.
+private struct TeaserCard: View {
+    let snapshot: Snapshot
+    var big: CGFloat = 40
+    var radius: CGFloat = 20
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            TeaserPicture(snapshot: snapshot)
+            TeaserCaption(snapshot: snapshot, big: big).padding(14)
+        }
+        .overlay(alignment: .topTrailing) {
+            Image(systemName: "heart.fill")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(12)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}
+
+/// One count: number on top, its name below, on a light grey tile.
+private struct StatTile: View {
+    let label: String
+    let url: URL
+    var value: Int? = nil
+    var until: Date? = nil
+    var body: some View {
+        Link(destination: url) {
+            VStack(alignment: .leading, spacing: 1) {
+                Group {
+                    if let until {
+                        Text(timerInterval: Date.now...until, countsDown: true).monospacedDigit()
+                    } else {
+                        Text("\(value ?? 0)").contentTransition(.numericText())
+                    }
+                }
+                .font(.system(size: 19, weight: .bold, design: .rounded))
+                .foregroundStyle(until != nil ? coral : ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
+                Text(label)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(ink2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(tileFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+}
+
+/// A row in the medium widget: a coral symbol, the number and its name.
+private struct StatRow: View {
     let icon: String
     let value: Int
     let label: String
     let url: URL
-
     var body: some View {
         Link(destination: url) {
-            HStack(spacing: 10) {
-                Image(systemName: icon)
-                    .font(.system(size: 14, weight: .bold))
-                    .frame(width: 32, height: 32)
-                    .background(.white.opacity(0.22), in: Circle())
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("\(value)")
-                        .font(.system(size: 22, weight: .heavy, design: .rounded))
-                        .contentTransition(.numericText())
-                    Text(label)
-                        .font(.system(size: 11, weight: .semibold))
-                        .opacity(0.85)
-                        .lineLimit(1)
-                }
+            HStack(spacing: 8) {
+                Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(coral).frame(width: 18)
+                Text("\(value)").font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(ink).contentTransition(.numericText())
+                Text(label).font(.system(size: 12, weight: .medium)).foregroundStyle(ink2).lineLimit(1)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
-                    .opacity(0.6)
             }
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(.white.opacity(0.22), lineWidth: 0.8)
-            )
         }
     }
 }
@@ -216,138 +256,27 @@ private struct WidgetButton: View {
     let icon: String
     let url: URL
     var filled = false
-
     var body: some View {
         Link(destination: url) {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 12, weight: .bold))
-                Text(title).font(.system(size: 13, weight: .bold, design: .rounded)).lineLimit(1)
+                Image(systemName: icon).font(.system(size: 12, weight: .semibold))
+                Text(title).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1)
             }
-            .foregroundStyle(filled ? Color("coralDeep") : Color.white)
+            .foregroundStyle(filled ? Color.white : coral)
             .frame(maxWidth: .infinity)
             .frame(height: 36)
-            .background(filled ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.white.opacity(0.2)), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(filled ? 0 : 0.3), lineWidth: 0.8))
+            .background(filled ? coral : tileFill, in: Capsule())
         }
     }
 }
 
-/// The kind-word streak: a small flame and the number of days.
-private struct StreakChip: View {
-    let days: Int
+/// Signed out: the brand line and one way in.
+private struct SignedOut: View {
     var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "flame.fill").font(.system(size: 11, weight: .bold))
-            Text("\(days)").font(.system(size: 12, weight: .heavy, design: .rounded))
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Love finds you").font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(ink)
+            Text("through your people").font(.system(size: 12, weight: .medium)).foregroundStyle(ink2)
         }
-        .padding(.horizontal, 8)
-        .frame(height: 20)
-        .background(.white.opacity(0.2), in: Capsule())
-    }
-}
-
-/// One square on the dashboard: a value (or a live countdown) and what it is.
-private struct DashTile: View {
-    let icon: String
-    let label: String
-    let url: URL
-    var value: Int? = nil
-    var until: Date? = nil
-
-    var body: some View {
-        Link(destination: url) {
-            VStack(alignment: .leading, spacing: 2) {
-                Image(systemName: icon)
-                    .font(.system(size: 13, weight: .bold))
-                    .opacity(0.9)
-                Spacer(minLength: 0)
-                if let until {
-                    Text(timerInterval: Date.now...until, countsDown: true)
-                        .font(.system(size: 20, weight: .heavy, design: .rounded))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                } else {
-                    Text("\(value ?? 0)")
-                        .font(.system(size: 24, weight: .heavy, design: .rounded))
-                        .contentTransition(.numericText())
-                }
-                Text(label)
-                    .font(.system(size: 11, weight: .semibold))
-                    .opacity(0.85)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.22), lineWidth: 0.8))
-        }
-    }
-}
-
-/// The large dashboard: what's waiting, four live tiles, and two buttons. Counts only.
-private struct LargeView: View {
-    let entry: AlarinaEntry
-
-    var body: some View {
-        let s = entry.snapshot
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                BrandMark(size: 30)
-                Text(greeting(entry.date))
-                    .font(.system(size: 13, weight: .semibold))
-                    .opacity(0.9)
-                Spacer(minLength: 0)
-                if (s.streak ?? 0) > 1 { StreakChip(days: s.streak ?? 0) }
-                if s.open { OpenPill() }
-            }
-            if !s.signedIn {
-                Spacer(minLength: 0)
-                Headline(snapshot: s, big: 52)
-                Spacer(minLength: 0)
-                WidgetButton(title: "Sign in", icon: "arrow.right", url: signInURL, filled: true)
-            } else {
-                Link(destination: discoverURL) {
-                    HStack(alignment: .lastTextBaseline, spacing: 8) {
-                        Text("\(s.waitingCount > 0 ? s.waitingCount : s.total)")
-                            .font(.system(size: 46, weight: .heavy, design: .rounded))
-                            .contentTransition(.numericText())
-                            .minimumScaleFactor(0.6)
-                            .lineLimit(1)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(s.waitingCount > 0 ? "waiting for you" : (s.total > 0 ? "new for you" : "all caught up"))
-                                .font(.system(size: 16, weight: .heavy, design: .rounded))
-                            Text(s.waitingCount > 0 ? "Say hello in Discover" : "Fresh faces arrive daily")
-                                .font(.system(size: 12, weight: .semibold))
-                                .opacity(0.85)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                }
-                Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-                    GridRow {
-                        DashTile(icon: "sparkles", label: "In Discover", url: discoverURL, value: s.fresh)
-                        DashTile(icon: "person.2.fill", label: "New in circles", url: discoverURL, value: s.newInCircles ?? 0)
-                    }
-                    GridRow {
-                        DashTile(icon: "bubble.left.and.bubble.right.fill", label: "Unread chats", url: chatsURL, value: s.unread)
-                        if let end = s.passEnd {
-                            DashTile(icon: "hourglass", label: "Pass ends in", url: discoverURL, until: end)
-                        } else {
-                            DashTile(icon: "heart.fill", label: "Interested left", url: discoverURL, value: s.interestsLeft ?? 0)
-                        }
-                    }
-                }
-                HStack(spacing: 8) {
-                    WidgetButton(title: "Open Discover", icon: "heart.fill", url: discoverURL, filled: true)
-                    WidgetButton(title: "Today\u{2019}s word", icon: "sun.max.fill", url: wordURL)
-                }
-            }
-        }
-        .padding(16)
-        .foregroundStyle(.white)
-        .widgetURL(s.signedIn ? discoverURL : signInURL)
     }
 }
 
@@ -355,52 +284,99 @@ private struct LargeView: View {
 
 private struct SmallView: View {
     let entry: AlarinaEntry
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center) {
-                BrandMark()
-                Spacer()
-                if entry.snapshot.open { OpenPill() }
+        let s = entry.snapshot
+        Group {
+            if !s.signedIn {
+                VStack(alignment: .leading) {
+                    BrandMark(size: 28)
+                    Spacer(minLength: 0)
+                    SignedOut()
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            } else {
+                TeaserCard(snapshot: s, big: 38, radius: 0)
             }
-            Spacer(minLength: 4)
-            Headline(snapshot: entry.snapshot)
         }
-        .padding(16)
-        .foregroundStyle(.white)
-        .widgetURL(entry.snapshot.signedIn ? discoverURL : signInURL)
+        .widgetURL(s.signedIn ? discoverURL : signInURL)
     }
 }
 
 private struct MediumView: View {
     let entry: AlarinaEntry
-
     var body: some View {
+        let s = entry.snapshot
         HStack(spacing: 14) {
+            if s.signedIn {
+                TeaserCard(snapshot: s, big: 34, radius: 18)
+                    .frame(width: 136)
+            }
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 8) {
-                    BrandMark(size: 28)
-                    if entry.snapshot.open { OpenPill() }
+                HStack(spacing: 6) {
+                    BrandMark(size: 24)
+                    Text(greeting(entry.date)).font(.system(size: 12, weight: .medium)).foregroundStyle(ink2).lineLimit(1)
                 }
-                Spacer(minLength: 4)
-                Text(greeting(entry.date))
-                    .font(.system(size: 12, weight: .semibold))
-                    .opacity(0.85)
-                Headline(snapshot: entry.snapshot, big: 40)
+                Spacer(minLength: 6)
+                if s.signedIn {
+                    VStack(alignment: .leading, spacing: 9) {
+                        StatRow(icon: "sparkles", value: s.fresh, label: "In Discover", url: discoverURL)
+                        StatRow(icon: "person.2.fill", value: s.newInCircles ?? 0, label: "New in circles", url: discoverURL)
+                        StatRow(icon: "bubble.left.fill", value: s.unread, label: "Unread chats", url: chatsURL)
+                    }
+                } else {
+                    SignedOut()
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .widgetURL(s.signedIn ? discoverURL : signInURL)
+    }
+}
 
-            if entry.snapshot.signedIn {
-                VStack(spacing: 8) {
-                    CountTile(icon: "sparkles", value: entry.snapshot.fresh, label: "In Discover", url: discoverURL)
-                    CountTile(icon: "bubble.left.and.bubble.right.fill", value: entry.snapshot.unread, label: "Unread chats", url: chatsURL)
+/// The large dashboard: the picture card, four live counts and two buttons. Counts only.
+private struct LargeView: View {
+    let entry: AlarinaEntry
+    var body: some View {
+        let s = entry.snapshot
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                BrandMark(size: 28)
+                Text(greeting(entry.date)).font(.system(size: 13, weight: .medium)).foregroundStyle(ink2)
+                Spacer(minLength: 0)
+                if (s.streak ?? 0) > 1 { Chip(text: "\(s.streak ?? 0)", icon: "flame.fill") }
+                if s.open { Chip(text: "Open", dot: true) }
+            }
+            if !s.signedIn {
+                Spacer(minLength: 0)
+                SignedOut()
+                Spacer(minLength: 0)
+                WidgetButton(title: "Sign in", icon: "arrow.right", url: signInURL, filled: true)
+            } else {
+                Link(destination: discoverURL) {
+                    TeaserCard(snapshot: s, big: 44, radius: 20)
                 }
-                .frame(width: 150)
+                .frame(maxHeight: .infinity)
+                HStack(spacing: 6) {
+                    StatTile(label: "Discover", url: discoverURL, value: s.fresh)
+                    StatTile(label: "New", url: discoverURL, value: s.newInCircles ?? 0)
+                    StatTile(label: "Unread", url: chatsURL, value: s.unread)
+                    if let end = s.passEnd {
+                        StatTile(label: "Pass ends", url: discoverURL, until: end)
+                    } else {
+                        StatTile(label: "Interested", url: discoverURL, value: s.interestsLeft ?? 0)
+                    }
+                }
+                .frame(height: 56)
+                HStack(spacing: 8) {
+                    WidgetButton(title: "Open Discover", icon: "heart.fill", url: discoverURL, filled: true)
+                    WidgetButton(title: "Today\u{2019}s word", icon: "sun.max.fill", url: wordURL)
+                }
             }
         }
         .padding(16)
-        .foregroundStyle(.white)
-        .widgetURL(entry.snapshot.signedIn ? discoverURL : signInURL)
+        .widgetURL(s.signedIn ? discoverURL : signInURL)
     }
 }
 
@@ -465,11 +441,11 @@ struct AlarinaWidgetView: View {
         case .accessoryInline:
             InlineView(entry: entry).containerBackground(for: .widget) { Color.clear }
         case .systemMedium:
-            MediumView(entry: entry).containerBackground(for: .widget) { CoralBackground() }
+            MediumView(entry: entry).containerBackground(for: .widget) { Color("surface") }
         case .systemLarge:
-            LargeView(entry: entry).containerBackground(for: .widget) { CoralBackground() }
+            LargeView(entry: entry).containerBackground(for: .widget) { Color("surface") }
         default:
-            SmallView(entry: entry).containerBackground(for: .widget) { CoralBackground() }
+            SmallView(entry: entry).containerBackground(for: .widget) { Color("surface") }
         }
     }
 }
@@ -579,7 +555,7 @@ private struct WordMediumView: View {
             HStack {
                 WordLabel()
                 Spacer()
-                BrandMark(size: 26)
+                BrandMark(size: 26, onCoral: true)
             }
             Spacer(minLength: 0)
             Text(entry.text ?? "Love finds you through your people.")

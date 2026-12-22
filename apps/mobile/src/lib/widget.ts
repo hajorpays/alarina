@@ -14,6 +14,11 @@ export interface WidgetSnapshot {
   streak?: number;
   /** When your soonest visitor pass ends (ISO), for a live countdown; null without one. */
   passEndsAt?: string | null;
+  /**
+   * A strongly blurred, tiny JPEG (base64) of the newest person waiting on you (ADR 0073): colour
+   * and light, never a face, never a name. Null when nobody is waiting.
+   */
+  teaser?: string | null;
 }
 
 export function writeWidget(_snapshot: WidgetSnapshot): void {}

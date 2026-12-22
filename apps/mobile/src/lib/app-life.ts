@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 import type { ConversationSummary, DiscoverView, LikesSummary } from '@alarina/shared';
-import { api } from './api';
+import { api, apiImageBase64 } from './api';
 import { scheduleComeback } from './comeback';
 import { syncPassActivity } from './pass-activity';
 import { writeWidget } from './widget';
@@ -48,6 +48,7 @@ async function refreshWidget() {
       api<LikesSummary>('/interests/summary').catch(() => null),
       wordStreak().catch(() => 0),
     ]);
+    const teaser = likes && likes.count > 0 ? await apiImageBase64('/interests/teaser') : null;
     // The soonest-ending pass (your own circles have no end), for the widget's live countdown.
     const ends = (discover?.passes ?? []).map((p) => p.expiresAt).filter((e): e is string => !!e && Date.parse(e) > Date.now()).sort();
     writeWidget({
@@ -60,6 +61,7 @@ async function refreshWidget() {
       interestsLeft: discover?.interestsLeft ?? 0,
       streak,
       passEndsAt: ends[0] ?? null,
+      teaser,
     });
     if (discover) syncPassActivity(discover.passes);
   } catch {

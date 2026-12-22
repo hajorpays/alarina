@@ -122,3 +122,31 @@ export async function uploadJpeg<T>(path: string, fileUri: string): Promise<T> {
   }
   return data as T;
 }
+
+/**
+ * A small image from the API as base64 (no data: prefix), or null when there is none. Used for
+ * the widget's blurred teaser, which the widget can only read as text from the shared App Group.
+ */
+export async function apiImageBase64(path: string): Promise<string | null> {
+  const token = await tokenStore.get();
+  try {
+    const res = await fetch(`${API_URL}/api/v1${path}`, {
+      headers: { [CLIENT_HEADER]: CLIENT, Accept: 'image/jpeg', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      credentials: IS_WEB ? 'include' : undefined,
+    });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const url = typeof reader.result === 'string' ? reader.result : '';
+        const i = url.indexOf(',');
+        resolve(i >= 0 ? url.slice(i + 1) : null);
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}

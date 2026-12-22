@@ -62,6 +62,7 @@ import { RecommendersService } from '../recommenders/recommenders.service';
 import { AudienceService } from '../plus/audience.service';
 import { PlusStatsService } from '../plus/plus-stats.service';
 import { PlusService } from '../plus/plus.service';
+import { blurredTeaser } from '../plus/teaser-image';
 import { MatchingService } from '../matching/matching.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService, type Db } from '../prisma/prisma.service';
@@ -2161,6 +2162,31 @@ export class CirclesService {
     const [rows, unlocked] = await Promise.all([this.waitingOn(userId, now), this.plus.has(userId, now)]);
     return { count: rows.length, unlocked };
   }
+
+  /**
+   * The home-screen widget's picture (ADR 0073): the newest person waiting on you, shrunk to a
+   * few pixels and enlarged again so colour and light survive and a face does not. Never sharp,
+   * for anyone (a home screen is seen by others), and never a name. 404 when nobody is waiting.
+   */
+  async likeTeaser(userId: string, now = new Date()): Promise<Buffer> {
+    const [newest] = await this.waitingOn(userId, now);
+    if (!newest) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', "We couldn't find that.");
+    const photo = await this.prisma.profilePhoto.findFirst({
+      where: { userId: newest.fromId },
+      orderBy: { position: 'asc' },
+      select: { position: true, dataEncrypted: true, updatedAt: true },
+    });
+    if (!photo) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', "We couldn't find that.");
+    const key = `${newest.fromId}:${photo.position}:${photo.updatedAt.getTime()}`;
+    const cached = this.likeTeasers.get(key);
+    if (cached) return cached;
+    const out = blurredTeaser(Buffer.from(this.crypto.decrypt(photo.dataEncrypted), 'base64'));
+    if (this.likeTeasers.size >= 200) this.likeTeasers.delete(this.likeTeasers.keys().next().value!);
+    this.likeTeasers.set(key, out);
+    return out;
+  }
+
+  private readonly likeTeasers = new Map<string, Buffer>();
 
   /** The Likes list is Plus (ADR 0065 §2.1); answering a like stays free. */
   async likes(userId: string, now = new Date()): Promise<IncomingInterest[]> {

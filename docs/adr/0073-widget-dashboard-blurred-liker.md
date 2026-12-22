@@ -1,0 +1,34 @@
+# 0073 — A widget that pulls you back in: the dashboard and a blurred picture of who likes you
+
+Status: Accepted (product owner, 2026-12-22: "use an image of an actual person that swiped over
+you… make it look modern, crispy and intuitive"; they chose the interactive dashboard).
+
+## Context
+
+The owner wants the home-screen widget to make people open the app, ideally with the photo of the
+person who said Interested. ADR 0035 kept the widget to counts only, because a Home or Lock Screen
+is seen by others (§6.12). Showing a liker's face there would reveal their interest to whoever
+looks at the phone before any match, and would give free members the Likes list that is Plus
+(ADR 0065 §2.1).
+
+## Decision
+
+1. **One picture, never recognisable.** The widget may show the newest person waiting on you as a
+   strongly blurred picture: `GET /interests/teaser` shrinks their main photo to 10 pixels wide and
+   enlarges it again (the same `blurredTeaser` as Today's Best Fit), so colour and light survive
+   and a face does not. The sharp photo never leaves the server for this. Plus doesn't sharpen it.
+   No name, age or circle appears; the words are "3 people like you · Tap to say hello".
+   404 when nobody is waiting; then the card is flat coral with what's new in Discover.
+2. **The dashboard.** Small: the picture card full-bleed. Medium: the picture card beside In
+   Discover, New in circles and Unread chats. Large (new): greeting, kind-word streak and "Open",
+   the picture card, four live tiles (Discover, New, Unread, and a pass countdown or Interested
+   left) and two buttons, Open Discover and Today's word (`alarina://word`).
+3. **The look.** Flat and crisp like Apple's own widgets: white in light mode, near-black in dark,
+   light grey tiles, coral accents; no gradients or glows. The Word widget is flat coral.
+4. Lock Screen widgets stay counts only (no picture), as in ADR 0035.
+
+## Consequences
+
+- Refines ADR 0035's "counts only" for the Home Screen widget: counts plus one blurred picture.
+- The app refreshes the picture whenever it opens (at most once a minute), with the counts.
+- Covered by `test/plus-likes.e2e-spec.ts` (tiny and blurred for free and Plus, 404 when nobody is waiting).

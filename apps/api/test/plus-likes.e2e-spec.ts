@@ -1,3 +1,4 @@
+import jpeg from 'jpeg-js';
 import { fakeJpeg } from './jpeg-fixtures';
 import { api, createTestApp, H, onboard, resetDb, signInNamed, type TestContext } from './helpers';
 
@@ -94,6 +95,26 @@ describe('Plus: likes, undo and second looks', () => {
     // Answering from the list stays free (it works for anyone; here with Plus).
     const yes = (await w.a.post(`/interests/${list[0].id}/respond`, { accept: true }).expect(200)).body;
     expect(yes.matched).toBe(true);
+  });
+
+  it('the widget teaser: a tiny blurred picture of the newest liker, for free and Plus alike; 404 with nobody waiting', async () => {
+    const w = await single(ctx, W, 'WOMAN');
+    const m = await single(ctx, M, 'MAN');
+    const teaser = (who: Who) => ctx.http().get('/api/v1/interests/teaser').set(H).set('Cookie', who.cookie).buffer(true);
+    await teaser(w).expect(404);
+    expect((await ids(m)).includes(w.id)).toBe(true);
+    await like(m, w);
+    const res = await teaser(w).expect(200);
+    expect(res.headers['content-type']).toContain('image/jpeg');
+    expect(res.headers['cache-control']).toContain('no-store');
+    const img = jpeg.decode(res.body as Buffer);
+    expect(img.width).toBeLessThanOrEqual(60);
+    expect(img.height).toBeLessThanOrEqual(80);
+    // Plus doesn't sharpen it: a home screen is seen by others.
+    await grantPlus(w);
+    expect(jpeg.decode((await teaser(w).expect(200)).body as Buffer).width).toBeLessThanOrEqual(60);
+    // The liker has nobody waiting on them.
+    await teaser(m).expect(404);
   });
 
   it('a liker comes first in a free member’s Discover, unmarked, and Interested makes the match', async () => {

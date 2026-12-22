@@ -574,6 +574,14 @@ export class DiscoverController {
     return this.circles.likesSummary(auth.userId);
   }
 
+  @Get('interests/teaser')
+  @Header('Cache-Control', 'private, no-store')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'For the home-screen widget: a strongly blurred, tiny picture of the newest person waiting on you (nobody can be recognised).' })
+  async likeTeaser(@CurrentAuth() auth: AuthContext): Promise<StreamableFile> {
+    return new StreamableFile(await this.circles.likeTeaser(auth.userId), { type: 'image/jpeg' });
+  }
+
   @Get('interests')
   @ApiOperation({ summary: 'Plus: people who said "Interested" in you and are waiting. Free members meet them in Discover.' })
   incoming(@CurrentAuth() auth: AuthContext): Promise<IncomingInterest[]> {
