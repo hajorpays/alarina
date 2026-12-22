@@ -263,13 +263,13 @@ private struct DashTile: View {
                 Spacer(minLength: 0)
                 if let until {
                     Text(timerInterval: Date.now...until, countsDown: true)
-                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 } else {
                     Text("\(value ?? 0)")
-                        .font(.system(size: 26, weight: .heavy, design: .rounded))
+                        .font(.system(size: 24, weight: .heavy, design: .rounded))
                         .contentTransition(.numericText())
                 }
                 Text(label)
@@ -277,7 +277,8 @@ private struct DashTile: View {
                     .opacity(0.85)
                     .lineLimit(1)
             }
-            .padding(12)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.22), lineWidth: 0.8))
@@ -291,7 +292,7 @@ private struct LargeView: View {
 
     var body: some View {
         let s = entry.snapshot
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 BrandMark(size: 30)
                 Text(greeting(entry.date))
@@ -310,7 +311,7 @@ private struct LargeView: View {
                 Link(destination: discoverURL) {
                     HStack(alignment: .lastTextBaseline, spacing: 8) {
                         Text("\(s.waitingCount > 0 ? s.waitingCount : s.total)")
-                            .font(.system(size: 54, weight: .heavy, design: .rounded))
+                            .font(.system(size: 46, weight: .heavy, design: .rounded))
                             .contentTransition(.numericText())
                             .minimumScaleFactor(0.6)
                             .lineLimit(1)
