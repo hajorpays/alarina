@@ -74,11 +74,13 @@ export function WordOfTheDay() {
     if (checked.current || QUIET.some((q) => path.startsWith(q))) return;
     checked.current = true;
     void (async () => {
-      const last = Number((await prefs.get(LAST_SHOWN).catch(() => null)) ?? 0);
-      if (Date.now() - last < AGAIN_AFTER_MS) return;
       try {
+        // Every time the app opens, the widget gets its words (even when the word isn't shown
+        // again yet), so a freshly added widget fills in without waiting for the next word.
         const t = await api<CompanionToday>('/companion');
         shareWordsWithWidget(t);
+        const last = Number((await prefs.get(LAST_SHOWN).catch(() => null)) ?? 0);
+        if (Date.now() - last < AGAIN_AFTER_MS) return;
         setToday(t);
         setOpen(true);
         await prefs.set(LAST_SHOWN, String(Date.now())).catch(() => undefined);
