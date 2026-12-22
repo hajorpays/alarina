@@ -216,6 +216,7 @@ export default function Profile() {
         </Pressable>
         <PlusRow />
         <AccountRow icon="personAdd" title="Add a Friend" onPress={() => router.push('/friends/add')} />
+        <AccountRow icon="star" title="Your Badges" onPress={() => router.push('/badges')} />
         <AccountRow icon="invite" title="Invite Friends" detail={invite?.bonus ? `+${invite.bonus} each` : undefined} onPress={() => router.push({ pathname: '/invite', params: { moment: dating ? 'general' : 'matchmaker' } })} />
         {data ? <AccountRow icon="heartLine" title="Relationship status" detail={data.relationshipStatus ? RELATIONSHIP_STATUSES[data.relationshipStatus] : 'Add'} onPress={changeStatus} /> : null}
         {dating ? <AccountRow icon="quoteLine" title="Prompts" onPress={() => router.push('/prompts')} /> : null}

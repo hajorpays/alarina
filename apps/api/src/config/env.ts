@@ -250,6 +250,8 @@ const EnvSchema = z
     PLUS_TRIAL_DAYS: z.coerce.number().int().min(0).max(60).default(7),
     /** Days of free Plus for pilot members when the paywall is first switched on. */
     FOUNDING_PLUS_DAYS: z.coerce.number().int().min(0).max(365).default(90),
+    /** ADR 0072: everyone who joined before this date (UTC) has the Founding member badge. */
+    FOUNDING_MEMBER_UNTIL: z.coerce.date().default(new Date('2027-07-01T00:00:00Z')),
     /** ADR 0066: bring a friend, both get REFERRAL_REWARD_DAYS of Plus. Off by default. */
     REFERRALS_ENABLED: z.enum(['true', 'false']).default('false'),
     REFERRAL_REWARD_DAYS: z.coerce.number().int().min(1).max(30).default(2),
@@ -569,6 +571,8 @@ export interface AppConfig {
     referralsPerYear: number;
     /** ADR 0071: extra Interested for each side when a friend joins (0 = off), and the weekly cap. */
     inviteBonus: number;
+    /** ADR 0072: joined before this, a Founding member. */
+    foundingMemberUntil: Date;
     inviteBonusPerWeek: number;
     interestsPerDay: number;
     /** Plus: days before visiting the same circle again. */
@@ -755,6 +759,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       referralDays: e.REFERRAL_REWARD_DAYS,
       referralsPerYear: e.REFERRAL_REWARDS_PER_YEAR,
       inviteBonus: e.INVITE_BONUS_INTERESTS,
+      foundingMemberUntil: e.FOUNDING_MEMBER_UNTIL,
       inviteBonusPerWeek: e.INVITE_BONUS_FRIENDS_PER_WEEK,
       interestsPerDay: e.PLUS_INTERESTS_PER_DAY,
       visitAgainDays: e.PLUS_VISIT_AGAIN_DAYS,

@@ -21,3 +21,4 @@ export * from './help';
 export * from './admin';
 export * from './recommenders';
 export * from './plus';
+export * from './identity';

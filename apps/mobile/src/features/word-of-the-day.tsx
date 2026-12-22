@@ -12,6 +12,7 @@ import { useSession } from '@/lib/session';
 import { clipboard } from '@/lib/native';
 import { shareMessage } from '@/lib/share';
 import { myInviteLink } from '@/lib/invite';
+import { markWordDay } from '@/lib/word-streak';
 import { prefs } from '@/lib/storage';
 import { rounded, serif, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
@@ -61,6 +62,7 @@ export function WordOfTheDay() {
         setToday(t);
         setOpen(true);
         await prefs.set(LAST_SHOWN, String(Date.now())).catch(() => undefined);
+        await markWordDay();
       } catch {
         // Not worth interrupting anyone over; it tries again next time the app opens.
       }
