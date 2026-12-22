@@ -619,10 +619,11 @@ struct WordProvider: TimelineProvider {
 }
 
 private struct WordLabel: View {
+    var title = "Word for the day"
     var body: some View {
         HStack(spacing: 6) {
             Glyph("sun", size: 13)
-            Text("Word for the day").font(.system(size: 11, weight: .bold, design: .rounded))
+            Text(title).font(.system(size: 11, weight: .bold, design: .rounded)).lineLimit(1)
         }
         .opacity(0.9)
     }
@@ -634,7 +635,7 @@ private struct WordSmallView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                WordLabel()
+                WordLabel(title: "Today")
                 Spacer(minLength: 0)
                 Glyph("share", size: 15)
             }
