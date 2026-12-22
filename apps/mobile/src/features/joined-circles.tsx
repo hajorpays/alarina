@@ -47,14 +47,9 @@ export function JoinedCard({ m, index, onChanged }: { m: MembershipView; index: 
 
   return (
     <Animated.View entering={reduce ? undefined : FadeInDown.delay(Math.min(index, 5) * 60).duration(420)} style={{ marginHorizontal: space.lg }}>
-      <Pressable
-        onPress={() => {
-          haptic.tap();
-          router.push({ pathname: '/circle/[id]', params: { id: m.circleId } });
-        }}
-        accessibilityRole="button"
-        accessibilityLabel={`${m.circleName}, ${meta}`}
-        style={({ pressed }) => ({
+      {/* A plain card: the cover is the button to the circle's page; the other buttons sit beside it, never inside it (web forbids a button in a button). */}
+      <View
+        style={{
           borderRadius: radius.card + 2,
           borderCurve: 'continuous',
           backgroundColor: c.surface,
@@ -63,32 +58,23 @@ export function JoinedCard({ m, index, onChanged }: { m: MembershipView; index: 
           shadowRadius: 18,
           shadowOffset: { width: 0, height: 8 },
           elevation: 3,
-          transform: [{ scale: pressed ? 0.985 : 1 }],
-        })}
+        }}
       >
+        <Pressable
+          onPress={() => {
+            haptic.tap();
+            router.push({ pathname: '/circle/[id]', params: { id: m.circleId } });
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`${m.circleName}, ${meta}`}
+          style={({ pressed }) => ({ opacity: pressed ? 0.92 : 1 })}
+        >
         <View style={{ height: 190, borderTopLeftRadius: radius.card + 2, borderTopRightRadius: radius.card + 2, overflow: 'hidden' }}>
           <CircleCover id={m.circleId} cover={m.cover} ringScale={1.1} style={StyleSheet.absoluteFill} />
           <LinearGradient colors={['rgba(0,0,0,0.25)', 'transparent', 'rgba(0,0,0,0.72)']} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} />
 
           <View style={{ position: 'absolute', top: space.md, left: space.md, right: space.md, flexDirection: 'row', justifyContent: 'space-between' }}>
             <GlassChip icon={m.showInCircle ? 'eye' : 'eyeSlash'} label={m.showInCircle ? 'You’re shown' : 'You’re hidden'} />
-            {m.browse ? (
-              <Pressable
-                onPress={() => {
-                  haptic.tap();
-                  router.push({ pathname: '/circle/bring', params: { circleId: m.circleId } });
-                }}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={`Bring a friend into ${m.circleName}`}
-                style={({ pressed }) => [styles.glass, { paddingHorizontal: 10, opacity: pressed ? 0.7 : 1 }]}
-              >
-                <Icon name="personAdd" size={12} color="#FFFFFF" />
-                <Text variant="footnote" weight="700" style={{ color: '#FFFFFF' }}>
-                  Bring a friend
-                </Text>
-              </Pressable>
-            ) : null}
           </View>
 
           <View style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: space.md, gap: 2 }}>
@@ -100,6 +86,25 @@ export function JoinedCard({ m, index, onChanged }: { m: MembershipView; index: 
             </Text>
           </View>
         </View>
+
+        </Pressable>
+        {m.browse ? (
+          <Pressable
+            onPress={() => {
+              haptic.tap();
+              router.push({ pathname: '/circle/bring', params: { circleId: m.circleId } });
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`Bring a friend into ${m.circleName}`}
+            style={({ pressed }) => [styles.glass, { position: 'absolute', top: space.md, right: space.md, paddingHorizontal: 10, opacity: pressed ? 0.7 : 1 }]}
+          >
+            <Icon name="personAdd" size={12} color="#FFFFFF" />
+            <Text variant="footnote" weight="700" style={{ color: '#FFFFFF' }}>
+              Bring a friend
+            </Text>
+          </Pressable>
+        ) : null}
 
         <View style={{ padding: space.md, paddingLeft: space.lg }}>
           {!m.open ? (
@@ -118,7 +123,7 @@ export function JoinedCard({ m, index, onChanged }: { m: MembershipView; index: 
             <AskBar circleId={m.circleId} owner={first} askedAt={m.passAskedAt} onAsked={onChanged} />
           )}
         </View>
-      </Pressable>
+      </View>
     </Animated.View>
   );
 }
