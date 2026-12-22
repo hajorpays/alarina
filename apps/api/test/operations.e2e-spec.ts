@@ -103,11 +103,18 @@ describe('Pilot operations (ADR 0020)', () => {
       const o = await staff(O, 'OPERATIONS_ADMIN');
       const view = (await o.a.get('/admin/overview').expect(200)).body;
       expect(Object.keys(view).sort()).toEqual(['activity', 'checkedAt', 'pauses', 'people', 'queues']);
-      expect(view.people.members).toBeGreaterThanOrEqual(3);
+      expect(view.people.members).toBeGreaterThanOrEqual(1);
+      // Staff and the App Store review world are counted apart, never as members.
+      await ctx.prisma.user.update({ where: { id: m.id }, data: { reviewDemo: true } });
+      const after = (await o.a.get('/admin/overview').expect(200)).body;
+      expect(after.people.members).toBe(view.people.members - 1);
+      expect(after.people.reviewDemo).toBe(view.people.reviewDemo + 1);
+      expect(view.people.staff).toBeGreaterThanOrEqual(2);
+      await ctx.prisma.user.update({ where: { id: m.id }, data: { reviewDemo: false } });
       // Numbers only: no names or ids anywhere.
       const flat = JSON.stringify({ ...view, pauses: [] });
       expect(flat).not.toMatch(/Ngozi|Femi|[0-9a-f]{8}-[0-9a-f]{4}-/i);
-      expect(await ctx.prisma.auditLog.count({ where: { actorUserId: o.id, action: 'admin.overview_viewed' } })).toBe(1);
+      expect(await ctx.prisma.auditLog.count({ where: { actorUserId: o.id, action: 'admin.overview_viewed' } })).toBe(2);
     });
 
     it('pausing nominations refuses new ones with 503 until resumed, and is audited', async () => {

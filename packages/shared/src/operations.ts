@@ -29,7 +29,18 @@ export interface PauseView {
  */
 export interface OpsOverview {
   checkedAt: string;
-  people: { members: number; newThisWeek: number; activeProfiles: number; openSingles: number; suspended: number };
+  people: {
+    /** Real people only: no staff, no App Store review world. */
+    members: number;
+    newThisWeek: number;
+    activeProfiles: number;
+    openSingles: number;
+    suspended: number;
+    /** Staff accounts, counted apart from members. */
+    staff: number;
+    /** Fictional App Store review accounts (ADR 0060), counted apart from members. */
+    reviewDemo: number;
+  };
   activity: { signedInToday: number; messagesToday: number; circles: number; introductionsWaiting: number; matchesThisWeek: number };
   queues: { reportsOpen: number; verificationsToReview: number };
   pauses: PauseView[];

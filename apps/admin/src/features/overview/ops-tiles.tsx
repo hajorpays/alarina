@@ -39,6 +39,10 @@ export function PeopleTile({ data, canOpenMembers }: { data: OpsOverview; canOpe
               <Stat label="Open singles" value={people.openSingles} />
               <Stat label="Suspended" value={people.suspended} />
             </div>
+            <div className="mt-4 grid grid-cols-2 gap-4 border-t border-edge pt-4">
+              <Stat label="Staff" value={people.staff} />
+              <Stat label="App Store review" value={people.reviewDemo} />
+            </div>
           </Tile>
           <Tile className="!p-4">
             <h4 className="mb-3 text-[13px] font-semibold text-fg-soft">Activity</h4>
@@ -66,6 +70,9 @@ export function PeopleTile({ data, canOpenMembers }: { data: OpsOverview; canOpe
       </div>
       <CountUp value={people.members} className="mt-4 block font-display text-[56px] font-bold leading-none tracking-[-0.03em]" />
       <div className="mt-1 text-[13px] text-fg-soft">members</div>
+      <div className="mt-1 text-[12px] text-fg-faint">
+        Not counted: {people.staff.toLocaleString('en-NG')} staff · {people.reviewDemo.toLocaleString('en-NG')} App Store review
+      </div>
       <div className="mt-5 grid gap-3">
         <Meter label="Active profiles" value={people.activeProfiles} of={people.members} color="var(--hue-mint)" />
         <Meter label="Open singles" value={people.openSingles} of={people.members} color="var(--hue-sky)" />
