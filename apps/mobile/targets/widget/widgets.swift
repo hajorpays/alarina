@@ -16,11 +16,30 @@ struct Snapshot: Codable {
     var unread: Int
     /// "Be open" is on (ADR 0034).
     var open: Bool
+    /// People waiting on your answer (a count, never who).
+    var waiting: Int?
+    /// Newcomers among the people in your Discover.
+    var newInCircles: Int?
+    /// Interested left today.
+    var interestsLeft: Int?
+    /// Days in a row you opened the word for the day.
+    var streak: Int?
+    /// When your soonest pass ends (ISO 8601), for a live countdown.
+    var passEndsAt: String?
 
     var total: Int { fresh + unread }
+    var waitingCount: Int { waiting ?? 0 }
+    var passEnd: Date? {
+        guard let raw = passEndsAt else { return nil }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let d = f.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
+        guard let end = d, end > .now else { return nil }
+        return end
+    }
 
     static let signedOut = Snapshot(signedIn: false, fresh: 0, unread: 0, open: false)
-    static let preview = Snapshot(signedIn: true, fresh: 4, unread: 2, open: true)
+    static let preview = Snapshot(signedIn: true, fresh: 4, unread: 2, open: true, waiting: 3, newInCircles: 2, interestsLeft: 7, streak: 5, passEndsAt: nil)
 
     static func load() -> Snapshot {
         guard
@@ -59,6 +78,7 @@ struct AlarinaProvider: TimelineProvider {
 private let discoverURL = URL(string: "alarina://discover")!
 private let chatsURL = URL(string: "alarina://chats")!
 private let signInURL = URL(string: "alarina://sign-in")!
+private let wordURL = URL(string: "alarina://word")!
 
 private func greeting(_ date: Date) -> String {
     switch Calendar.current.component(.hour, from: date) {
@@ -190,6 +210,146 @@ private struct CountTile: View {
     }
 }
 
+/// A button on the widget (a Link: the whole capsule opens the app there).
+private struct WidgetButton: View {
+    let title: String
+    let icon: String
+    let url: URL
+    var filled = false
+
+    var body: some View {
+        Link(destination: url) {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 12, weight: .bold))
+                Text(title).font(.system(size: 13, weight: .bold, design: .rounded)).lineLimit(1)
+            }
+            .foregroundStyle(filled ? Color("coralDeep") : Color.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 36)
+            .background(filled ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.white.opacity(0.2)), in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(filled ? 0 : 0.3), lineWidth: 0.8))
+        }
+    }
+}
+
+/// The kind-word streak: a small flame and the number of days.
+private struct StreakChip: View {
+    let days: Int
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "flame.fill").font(.system(size: 11, weight: .bold))
+            Text("\(days)").font(.system(size: 12, weight: .heavy, design: .rounded))
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 20)
+        .background(.white.opacity(0.2), in: Capsule())
+    }
+}
+
+/// One square on the dashboard: a value (or a live countdown) and what it is.
+private struct DashTile: View {
+    let icon: String
+    let label: String
+    let url: URL
+    var value: Int? = nil
+    var until: Date? = nil
+
+    var body: some View {
+        Link(destination: url) {
+            VStack(alignment: .leading, spacing: 2) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .bold))
+                    .opacity(0.9)
+                Spacer(minLength: 0)
+                if let until {
+                    Text(timerInterval: Date.now...until, countsDown: true)
+                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                } else {
+                    Text("\(value ?? 0)")
+                        .font(.system(size: 26, weight: .heavy, design: .rounded))
+                        .contentTransition(.numericText())
+                }
+                Text(label)
+                    .font(.system(size: 11, weight: .semibold))
+                    .opacity(0.85)
+                    .lineLimit(1)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.22), lineWidth: 0.8))
+        }
+    }
+}
+
+/// The large dashboard: what's waiting, four live tiles, and two buttons. Counts only.
+private struct LargeView: View {
+    let entry: AlarinaEntry
+
+    var body: some View {
+        let s = entry.snapshot
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                BrandMark(size: 30)
+                Text(greeting(entry.date))
+                    .font(.system(size: 13, weight: .semibold))
+                    .opacity(0.9)
+                Spacer(minLength: 0)
+                if (s.streak ?? 0) > 1 { StreakChip(days: s.streak ?? 0) }
+                if s.open { OpenPill() }
+            }
+            if !s.signedIn {
+                Spacer(minLength: 0)
+                Headline(snapshot: s, big: 52)
+                Spacer(minLength: 0)
+                WidgetButton(title: "Sign in", icon: "arrow.right", url: signInURL, filled: true)
+            } else {
+                Link(destination: discoverURL) {
+                    HStack(alignment: .lastTextBaseline, spacing: 8) {
+                        Text("\(s.waitingCount > 0 ? s.waitingCount : s.total)")
+                            .font(.system(size: 54, weight: .heavy, design: .rounded))
+                            .contentTransition(.numericText())
+                            .minimumScaleFactor(0.6)
+                            .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(s.waitingCount > 0 ? "waiting for you" : (s.total > 0 ? "new for you" : "all caught up"))
+                                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                            Text(s.waitingCount > 0 ? "Say hello in Discover" : "Fresh faces arrive daily")
+                                .font(.system(size: 12, weight: .semibold))
+                                .opacity(0.85)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+                Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                    GridRow {
+                        DashTile(icon: "sparkles", label: "In Discover", url: discoverURL, value: s.fresh)
+                        DashTile(icon: "person.2.fill", label: "New in circles", url: discoverURL, value: s.newInCircles ?? 0)
+                    }
+                    GridRow {
+                        DashTile(icon: "bubble.left.and.bubble.right.fill", label: "Unread chats", url: chatsURL, value: s.unread)
+                        if let end = s.passEnd {
+                            DashTile(icon: "hourglass", label: "Pass ends in", url: discoverURL, until: end)
+                        } else {
+                            DashTile(icon: "heart.fill", label: "Interested left", url: discoverURL, value: s.interestsLeft ?? 0)
+                        }
+                    }
+                }
+                HStack(spacing: 8) {
+                    WidgetButton(title: "Open Discover", icon: "heart.fill", url: discoverURL, filled: true)
+                    WidgetButton(title: "Today\u{2019}s word", icon: "sun.max.fill", url: wordURL)
+                }
+            }
+        }
+        .padding(16)
+        .foregroundStyle(.white)
+        .widgetURL(s.signedIn ? discoverURL : signInURL)
+    }
+}
+
 // MARK: - Families
 
 private struct SmallView: View {
@@ -233,6 +393,7 @@ private struct MediumView: View {
                 VStack(spacing: 8) {
                     CountTile(icon: "sparkles", value: entry.snapshot.fresh, label: "In Discover", url: discoverURL)
                     CountTile(icon: "bubble.left.and.bubble.right.fill", value: entry.snapshot.unread, label: "Unread chats", url: chatsURL)
+                    WidgetButton(title: "Today\u{2019}s word", icon: "sun.max.fill", url: wordURL)
                 }
                 .frame(width: 150)
             }
@@ -305,6 +466,8 @@ struct AlarinaWidgetView: View {
             InlineView(entry: entry).containerBackground(for: .widget) { Color.clear }
         case .systemMedium:
             MediumView(entry: entry).containerBackground(for: .widget) { CoralBackground() }
+        case .systemLarge:
+            LargeView(entry: entry).containerBackground(for: .widget) { CoralBackground() }
         default:
             SmallView(entry: entry).containerBackground(for: .widget) { CoralBackground() }
         }
@@ -319,8 +482,8 @@ struct AlarinaWidget: Widget {
             AlarinaWidgetView(entry: entry)
         }
         .configurationDisplayName("MyAlárinà")
-        .description("What’s new for you, at a glance. Never names or photos.")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        .description("What’s waiting for you, live, with one tap into the app. Never names or photos.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
         .contentMarginsDisabled()
     }
 }

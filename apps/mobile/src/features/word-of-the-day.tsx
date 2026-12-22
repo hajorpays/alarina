@@ -1,5 +1,5 @@
 import * as Sharing from 'expo-sharing';
-import { usePathname } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -69,6 +69,19 @@ export function WordOfTheDay() {
       checked.current = false;
       // Signed out: the widget goes back to a generic line.
       if (status === 'signedOut') shareWordsWithWidget(null);
+      return;
+    }
+    // The widget's "Today's word" button (alarina://word): show it now, whenever it was last seen.
+    if (path === '/word') {
+      void api<CompanionToday>('/companion')
+        .then((t) => {
+          shareWordsWithWidget(t);
+          setToday(t);
+          setOpen(true);
+          void markWordDay();
+          router.replace('/discover');
+        })
+        .catch(() => router.replace('/discover'));
       return;
     }
     if (checked.current || QUIET.some((q) => path.startsWith(q))) return;

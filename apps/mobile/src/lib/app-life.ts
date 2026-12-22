@@ -2,11 +2,12 @@ import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
-import type { ConversationSummary, DiscoverView } from '@alarina/shared';
+import type { ConversationSummary, DiscoverView, LikesSummary } from '@alarina/shared';
 import { api } from './api';
 import { scheduleComeback } from './comeback';
 import { syncPassActivity } from './pass-activity';
 import { writeWidget } from './widget';
+import { wordStreak } from './word-streak';
 
 const EVERY_MS = 60_000;
 
@@ -41,15 +42,24 @@ export function useAppLife() {
 
 async function refreshWidget() {
   try {
-    const [discover, chats] = await Promise.all([
+    const [discover, chats, likes, streak] = await Promise.all([
       api<DiscoverView>('/discover').catch(() => null),
       api<ConversationSummary[]>('/conversations').catch(() => []),
+      api<LikesSummary>('/interests/summary').catch(() => null),
+      wordStreak().catch(() => 0),
     ]);
+    // The soonest-ending pass (your own circles have no end), for the widget's live countdown.
+    const ends = (discover?.passes ?? []).map((p) => p.expiresAt).filter((e): e is string => !!e && Date.parse(e) > Date.now()).sort();
     writeWidget({
       signedIn: true,
       fresh: discover?.cards.length ?? 0,
       unread: chats.filter((c) => c.unread > 0).length,
       open: discover?.open ?? false,
+      waiting: likes?.count ?? 0,
+      newInCircles: discover?.cards.filter((c) => c.newcomer).length ?? 0,
+      interestsLeft: discover?.interestsLeft ?? 0,
+      streak,
+      passEndsAt: ends[0] ?? null,
     });
     if (discover) syncPassActivity(discover.passes);
   } catch {
