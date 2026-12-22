@@ -37,7 +37,7 @@ function Card({ brag, first }: { brag: Brag; first: string }) {
       <View style={{ gap: 12 }}>
         <Icon name={brag.icon} size={54} color="#FFFFFF" />
         <Text weight="700" style={{ color: 'rgba(255,255,255,0.85)', fontSize: 15 }}>
-          {`${first} is a`}
+          {/^the /i.test(brag.title) ? `${first} is` : `${first} is a`}
         </Text>
         <Text weight="800" style={{ color: '#FFFFFF', fontSize: 38, lineHeight: 42, letterSpacing: -1, fontFamily: rounded }}>
           {brag.title}
@@ -47,9 +47,11 @@ function Card({ brag, first }: { brag: Brag; first: string }) {
         </Text>
       </View>
       <View style={{ gap: 4 }}>
-        <Text weight="700" style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase' }}>
-          {`On MyAlárinà since ${brag.since}`}
-        </Text>
+        {brag.since ? (
+          <Text weight="700" style={{ color: 'rgba(255,255,255,0.85)', fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase' }}>
+            {`On MyAlárinà since ${brag.since}`}
+          </Text>
+        ) : null}
         <Text weight="600" style={{ color: 'rgba(255,255,255,0.75)', fontSize: 12 }}>
           Love finds you through your people · myalarina.com
         </Text>

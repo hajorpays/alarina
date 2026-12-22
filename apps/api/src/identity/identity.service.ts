@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { IdentityBadge, IdentityLevel, IdentityProgress, IdentityView } from '@alarina/shared';
+import { LOVE_QUESTION_ORDER, type IdentityBadge, type IdentityLevel, type IdentityProgress, type IdentityView, type LoveAnswers } from '@alarina/shared';
 import { APP_CONFIG, type AppConfig } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -62,6 +62,18 @@ export class IdentityService {
     };
   }
 
+  async loveProfile(userId: string): Promise<LoveAnswers> {
+    const u = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { loveProfile: true } });
+    return pick(u.loveProfile);
+  }
+
+  /** Replaces the answers (the DTO has already checked each one). */
+  async saveLoveProfile(userId: string, answers: LoveAnswers): Promise<LoveAnswers> {
+    const clean = pick(answers);
+    await this.prisma.user.update({ where: { id: userId }, data: { loveProfile: clean } });
+    return clean;
+  }
+
   /** Distinct people you vouched for: in a circle you run, or a recommendation they accepted. */
   private async vouched(userId: string): Promise<number> {
     const [members, recs] = await Promise.all([
@@ -100,4 +112,11 @@ export class IdentityService {
     ]);
     return new Set([...memberships.map((m) => m.circle.ownerId), ...recs.map((r) => r.recommenderId)].filter((id) => id !== userId)).size;
   }
+}
+
+/** Only the known questions, as strings: nothing else is ever kept. */
+function pick(raw: unknown): LoveAnswers {
+  const out: Record<string, string> = {};
+  if (raw && typeof raw === 'object') for (const k of LOVE_QUESTION_ORDER) { const v = (raw as Record<string, unknown>)[k]; if (typeof v === 'string') out[k] = v; }
+  return out;
 }

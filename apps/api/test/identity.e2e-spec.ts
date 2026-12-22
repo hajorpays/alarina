@@ -64,4 +64,15 @@ describe('Identity', () => {
     const view = (await ada.a.get('/identity').expect(200)).body;
     expect(view.badges.find((b: { key: string }) => b.key === 'BROUGHT_FRIENDS')).toMatchObject({ earned: true, progress: { have: 3, need: 3 } });
   });
+
+  it('the Love profile keeps only known answers, is yours only, and every question is optional', async () => {
+    const ada = await member('ada.love@example.com', 'Ada');
+    expect((await ada.a.get('/identity/love-profile').expect(200)).body).toEqual({});
+    await ada.a.put('/identity/love-profile', { showLove: 'SURPRISES', weekend: 'EXPLORE' }).expect(200);
+    await ada.a.put('/identity/love-profile', { showLove: 'NOT_AN_OPTION' }).expect(400);
+    await ada.a.put('/identity/love-profile', { showLove: 'SURPRISES', weekend: 'EXPLORE', firstDate: 'BRUNCH', extra: 'x' }).expect(400);
+    expect((await ada.a.get('/identity/love-profile').expect(200)).body).toEqual({ showLove: 'SURPRISES', weekend: 'EXPLORE' });
+    const bisi = await member('bisi.love@example.com', 'Bisi');
+    expect((await bisi.a.get('/identity/love-profile').expect(200)).body).toEqual({});
+  });
 });

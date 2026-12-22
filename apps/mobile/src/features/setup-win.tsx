@@ -51,7 +51,10 @@ export function SetupWin({
   onContinue,
   photo,
   buddy,
+  onLoveType,
 }: {
+  /** ADR 0072: a quiet extra, "Find your love type", that opens the Love profile. */
+  onLoveType?: () => void;
   title: string;
   /** "someone serious about marriage" etc., or null. */
   goal: string | null;
@@ -198,6 +201,17 @@ export function SetupWin({
           </Text>
           <Icon name="arrowRight" size={15} color="#FFFFFF" />
         </Pressable>
+        {onLoveType ? (
+          <Pressable onPress={() => { haptic.tap(); onLoveType(); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Find your love type. Five quick questions" style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, paddingTop: space.md, opacity: pressed ? 0.5 : 1 })}>
+            <Icon name="heart" size={14} color={c.tint} />
+            <Text variant="subheadline" weight="700" style={{ color: c.tint }}>
+              Find your love type
+            </Text>
+            <Text variant="subheadline" color="secondaryLabel">
+              · 1 min
+            </Text>
+          </Pressable>
+        ) : null}
       </Animated.View>
     </View>
   );

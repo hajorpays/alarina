@@ -177,6 +177,9 @@ export class PrivacyService {
         status: u.status,
         createdAt: u.createdAt.toISOString(),
         roles: u.roles.map((r) => r.role),
+        // ADR 0072: your own Love profile answers, and the extra Interested you've earned (ADR 0071).
+        loveProfile: u.loveProfile ?? null,
+        bonusInterests: u.bonusInterests,
       },
       devices: u.sessions.map((s) => ({
         device: s.deviceLabel,

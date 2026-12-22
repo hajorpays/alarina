@@ -738,6 +738,7 @@ export default function JourneyChat() {
         onContinue={() => void finish()}
         photo={view.photos.length > 0}
         buddy={buddy}
+        onLoveType={a.goal === 'friends' ? undefined : () => router.push('/love-profile')}
       />
     );
   }

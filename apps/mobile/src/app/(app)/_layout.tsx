@@ -103,6 +103,7 @@ function MemberLayout() {
       <Stack.Screen name="r/[token]" options={{ headerShown: false, presentation: 'modal' }} />
       <Stack.Screen name="blocked" options={{ title: 'Blocked People', ...pushed }} />
       <Stack.Screen name="badges" options={{ title: 'Your Badges', ...pushed }} />
+      <Stack.Screen name="love-profile" options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }} />
       <Stack.Screen
         name="nominate"
         options={{

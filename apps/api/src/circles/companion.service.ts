@@ -120,9 +120,14 @@ export class CompanionService {
       const n = await this.newInFriendsCircle(userId, friendIds, seeking, now);
       if (n) checkIn = fromNudge(n, `friend-circle:${n.target.screen === 'circle' ? n.target.circleId : ''}:${week}`);
     }
-    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { relationshipStatus: true, relationshipStatusAt: true, reviewDemo: true, hostedAt: true } });
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { relationshipStatus: true, relationshipStatusAt: true, reviewDemo: true, hostedAt: true, loveProfile: true } });
     // Married, engaged or partnered people are recommenders only (ADR 0048): nothing to finish.
     const recommenderOnly = !!u?.relationshipStatus && u.relationshipStatus !== 'SINGLE';
+    // The Love profile (ADR 0072): days 1–3 after setup, if it hasn't been done (shown once per device;
+    // the window keeps it from crowding out later check-ins).
+    if (!checkIn && active && u && !u.reviewDemo && u.loveProfile === null && u.relationshipStatusAt && now.getTime() - u.relationshipStatusAt.getTime() >= DAY && now.getTime() - u.relationshipStatusAt.getTime() < 3 * DAY) {
+      checkIn = { key: 'love-profile', kind: 'LOVE_PROFILE', text: 'Got a minute? Answer five quick questions and I’ll tell you your love type.', action: { label: 'Find out', href: '/love-profile' } };
+    }
     // Bring a friend (ADR 0071), when it's natural: a week after setup, once; and for recommenders,
     // at most monthly, a matchmaker friend. Never the review world or a hosted profile.
     if (!checkIn) {

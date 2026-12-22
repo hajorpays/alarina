@@ -120,7 +120,7 @@ export interface CompanionToday {
  * their circle opens, until they've tried each one (at most once a week). The tools themselves
  * stay out of sight until then (UX review 2026-12-08).
  */
-export type CompanionCheckInKind = 'NEW_IN_YOUR_CIRCLE' | 'SPOTLIGHT_TIP' | 'PASS_TIP' | 'NEW_IN_A_CIRCLE' | 'INTERESTS_WAITING' | 'MATCH_FOLLOW_UP' | 'FRIEND_CIRCLE_NEW' | 'FINISH_SETUP' | 'ADD_FRIENDS' | 'FIND_A_CIRCLE' | 'CARE' | 'INVITE_MILESTONE' | 'INVITE_MATCHMAKER';
+export type CompanionCheckInKind = 'NEW_IN_YOUR_CIRCLE' | 'SPOTLIGHT_TIP' | 'PASS_TIP' | 'NEW_IN_A_CIRCLE' | 'INTERESTS_WAITING' | 'MATCH_FOLLOW_UP' | 'FRIEND_CIRCLE_NEW' | 'FINISH_SETUP' | 'ADD_FRIENDS' | 'FIND_A_CIRCLE' | 'CARE' | 'INVITE_MILESTONE' | 'INVITE_MATCHMAKER' | 'LOVE_PROFILE';
 
 export interface CompanionCheckIn {
   /** Shown once per key on a device. */

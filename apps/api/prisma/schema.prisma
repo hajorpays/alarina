@@ -129,6 +129,8 @@ model User {
   shareWithFriends     Boolean                   @default(false) @map("share_with_friends")
   /// Extra Interested earned by bringing a friend (ADR 0071): spent only after the day's own run out.
   bonusInterests       Int                       @default(0) @map("bonus_interests")
+  /// The optional Love profile (ADR 0072): a few playful answers, yours only, never shown to others.
+  loveProfile          Json?                     @map("love_profile")
   inviteBonuses        InviteBonus[]
   /// The person's own answer (ADR 0048). Anything but SINGLE makes the account recommender-only:
   /// never in matchmaking, circles or Discover. Never shown to anyone else.
