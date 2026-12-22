@@ -7,6 +7,7 @@ import { useRef, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 
 import { useCalm } from '@/lib/appearance';
 import { cn } from '@/lib/cn';
 import { Mark } from './mark';
+import { switchTheme } from '@/motion/ink-wipe';
 
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 
@@ -181,7 +182,7 @@ function ThemeSwitch() {
   return (
     <button
       type="button"
-      onClick={() => setTheme(next)}
+      onClick={(e) => switchTheme(next, setTheme, { x: e.clientX, y: e.clientY })}
       aria-label={`Theme: ${theme ?? 'system'} (switch to ${next})`}
       className="glass absolute right-4 top-[max(1rem,env(safe-area-inset-top))] z-20 grid size-11 place-items-center rounded-full text-fg-soft transition hover:text-fg sm:right-6 lg:top-6"
     >

@@ -100,7 +100,7 @@ Each pattern has a shared component; use it rather than rebuilding it.
 - Use it for first-time reveals (a match, a level, a love type), not for everyday screens.
 
 **Dark mode wipe** (admin theme switch; any future in-app switch)
-- The new theme spreads out from the point you tapped, like ink, as a growing circle (`slow`).
+- The new theme spreads out from the point you tapped, like ink, as a growing circle (about 560 ms, even-paced, so the spread is seen).
 - The system following the OS setting doesn't animate.
 
 **Stagger list rows**
