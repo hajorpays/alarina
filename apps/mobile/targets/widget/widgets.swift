@@ -635,7 +635,7 @@ private struct WordBackground: View {
                 .resizable()
                 .scaledToFill()
                 .overlay(Color.black.opacity(b.dim))
-                .overlay(LinearGradient(colors: [.black.opacity(0), .black.opacity(0.25)], startPoint: .center, endPoint: .bottom))
+                .overlay(LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom))
         }
     }
 }
@@ -684,11 +684,65 @@ struct WordProvider: TimelineProvider {
 private struct WordLabel: View {
     var title = "Word for the day"
     var body: some View {
-        HStack(spacing: 6) {
-            Glyph("sun", size: 13)
-            Text(title).font(.system(size: 11, weight: .bold, design: .rounded)).lineLimit(1)
+        HStack(spacing: 5) {
+            Glyph("sun", size: 12)
+            Text(title).font(.system(size: 11, weight: .semibold, design: .rounded)).lineLimit(1)
         }
-        .opacity(0.9)
+        .padding(.horizontal, 9)
+        .frame(height: 24)
+        .background { GlassFill() }
+    }
+}
+
+/// Frosted glass over the photo: a light veil and a hairline edge, crisp at any size.
+private struct GlassFill: View {
+    var body: some View {
+        Capsule()
+            .fill(Color.white.opacity(0.18))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.6))
+    }
+}
+
+/// The word's theme in plain words, as in the app ("I am loved").
+private func themeLine(_ theme: String?) -> String {
+    switch theme {
+    case "WORTHY": return "I am worthy"
+    case "CONFIDENT": return "I am confident"
+    case "PATIENT": return "I am patient"
+    case "OPEN": return "I am open"
+    case "AT_PEACE": return "I am at peace"
+    case "HOPEFUL": return "I am hopeful"
+    default: return "I am loved"
+    }
+}
+
+/// A big opening quote mark, the editorial touch above the word.
+private struct QuoteMark: View {
+    var size: CGFloat = 54
+    var body: some View {
+        Text("\u{201C}")
+            .font(.system(size: size, weight: .bold, design: .serif))
+            .opacity(0.9)
+            .frame(height: size * 0.42, alignment: .top)
+            .padding(.top, size * 0.08)
+    }
+}
+
+/// Under the word: a short bar, the theme, and our tag.
+private struct Signature: View {
+    let theme: String?
+    var size: CGFloat = 13
+    var showTheme = true
+    var body: some View {
+        HStack(spacing: 8) {
+            Capsule().fill(Color.white).frame(width: 18, height: 2)
+            if showTheme {
+                Text(themeLine(theme)).font(.system(size: size, weight: .semibold, design: .rounded)).lineLimit(1)
+                Spacer(minLength: 6)
+            }
+            WordTag(size: size - 2)
+            if !showTheme { Spacer(minLength: 0) }
+        }
     }
 }
 
@@ -696,20 +750,23 @@ private struct WordSmallView: View {
     let entry: WordEntry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
                 WordLabel(title: "Today")
                 Spacer(minLength: 0)
                 Glyph("share", size: 15)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 6)
             Text(entry.text ?? "Love finds you through your people.")
                 .font(.system(size: 15, weight: .medium, design: .serif))
+                .tracking(-0.2)
+                .lineSpacing(1)
                 .minimumScaleFactor(0.65)
                 .lineLimit(5)
-            WordTag(size: 10)
+            Signature(theme: entry.theme, size: 11, showTheme: false)
+                .padding(.top, 8)
         }
-        .padding(16)
+        .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(.white)
         .shadow(color: .black.opacity(0.3), radius: 6, y: 1)
@@ -721,34 +778,28 @@ private struct WordMediumView: View {
     let entry: WordEntry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
                 WordLabel()
                 Spacer()
                 Glyph("heartline", size: 20)
             }
-            Spacer(minLength: 0)
-            HStack(alignment: .bottom, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(entry.text ?? "Love finds you through your people.")
-                        .font(.system(size: 19, weight: .medium, design: .serif))
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(3)
-                    WordTag(size: 11)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 6)
+            Text(entry.text ?? "Love finds you through your people.")
+                .font(.system(size: 18, weight: .medium, design: .serif))
+                .tracking(-0.2)
+                .minimumScaleFactor(0.7)
+                .lineLimit(3)
+            HStack(spacing: 10) {
+                Signature(theme: entry.theme, size: 12)
                 // Straight to the share sheet (WhatsApp, Status, anywhere), as a picture.
                 Link(destination: shareWordURL) {
-                    HStack(spacing: 5) {
-                        Glyph("share", size: 14)
-                        Text("Share").font(.system(size: 13, weight: .semibold, design: .rounded))
-                    }
-                    .foregroundStyle(coral)
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
-                    .background(Color.white, in: Capsule())
+                    Glyph("share", size: 15)
+                        .frame(width: 34, height: 34)
+                        .background { GlassFill() }
                 }
             }
+            .padding(.top, 8)
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -764,8 +815,8 @@ private struct WordTag: View {
     var body: some View {
         Text("MyAl\u{E1}rin\u{E0}")
             .font(.system(size: size, weight: .bold, design: .rounded))
-            .tracking(0.6)
-            .opacity(0.75)
+            .tracking(1.0)
+            .opacity(0.7)
             .lineLimit(1)
     }
 }
@@ -775,28 +826,32 @@ private struct WordLargeView: View {
     let entry: WordEntry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
                 WordLabel()
                 Spacer()
                 Glyph("heartline", size: 22)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
+            QuoteMark(size: 56)
             Text(entry.text ?? "Love finds you through your people.")
-                .font(.system(size: 28, weight: .medium, design: .serif))
+                .font(.system(size: 27, weight: .medium, design: .serif))
+                .tracking(-0.4)
+                .lineSpacing(2)
                 .minimumScaleFactor(0.6)
-                .lineLimit(7)
-            WordTag(size: 13)
-            Spacer(minLength: 0)
+                .lineLimit(6)
+                .padding(.top, 6)
+            Signature(theme: entry.theme, size: 13)
+                .padding(.top, 14)
+            Spacer(minLength: 8)
             Link(destination: shareWordURL) {
-                HStack(spacing: 6) {
+                HStack(spacing: 7) {
                     Glyph("share", size: 15)
                     Text("Share the word").font(.system(size: 14, weight: .semibold, design: .rounded))
                 }
-                .foregroundStyle(coral)
                 .frame(maxWidth: .infinity)
-                .frame(height: 40)
-                .background(Color.white, in: Capsule())
+                .frame(height: 42)
+                .background { GlassFill() }
             }
         }
         .padding(18)
