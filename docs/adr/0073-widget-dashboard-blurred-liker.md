@@ -35,7 +35,10 @@ looks at the phone before any match, and would give free members the Likes list 
    Word for the day widget stays for anyone who prefers it.
 6. **The word over its photo.** The word widgets show the same calm photo as the app's word card
    (by the word's theme, the same one on the same day), with the app's measured dark wash so white
-   text stays readable; flat coral only until the app has shared the words.
+   text stays readable; flat coral only until the app has shared the words. The word carries our
+   tag, "MyAlárinà", under it, as the app's word card does (owner, 2026-12-22; this replaces ADR
+   0072's "never the app's name" for the word on the Home Screen), and the heart in the corner is
+   an outline.
 7. Lock Screen widgets stay counts only (no picture), as in ADR 0035.
 
 ## Consequences

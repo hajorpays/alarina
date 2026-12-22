@@ -704,9 +704,10 @@ private struct WordSmallView: View {
             }
             Spacer(minLength: 0)
             Text(entry.text ?? "Love finds you through your people.")
-                .font(.system(size: 16, weight: .medium, design: .serif))
+                .font(.system(size: 15, weight: .medium, design: .serif))
                 .minimumScaleFactor(0.65)
-                .lineLimit(6)
+                .lineLimit(5)
+            WordTag(size: 10)
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -724,15 +725,18 @@ private struct WordMediumView: View {
             HStack {
                 WordLabel()
                 Spacer()
-                BrandMark(size: 26, onCoral: true)
+                Glyph("heartline", size: 20)
             }
             Spacer(minLength: 0)
             HStack(alignment: .bottom, spacing: 12) {
-                Text(entry.text ?? "Love finds you through your people.")
-                    .font(.system(size: 20, weight: .medium, design: .serif))
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(entry.text ?? "Love finds you through your people.")
+                        .font(.system(size: 19, weight: .medium, design: .serif))
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(3)
+                    WordTag(size: 11)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 // Straight to the share sheet (WhatsApp, Status, anywhere), as a picture.
                 Link(destination: shareWordURL) {
                     HStack(spacing: 5) {
@@ -754,6 +758,18 @@ private struct WordMediumView: View {
     }
 }
 
+/// Our tag under the word, as on the app's word card.
+private struct WordTag: View {
+    var size: CGFloat = 12
+    var body: some View {
+        Text("MyAl\u{E1}rin\u{E0}")
+            .font(.system(size: size, weight: .bold, design: .rounded))
+            .tracking(0.6)
+            .opacity(0.75)
+            .lineLimit(1)
+    }
+}
+
 /// The word, large: room for the whole line, and Share at the bottom.
 private struct WordLargeView: View {
     let entry: WordEntry
@@ -763,13 +779,14 @@ private struct WordLargeView: View {
             HStack {
                 WordLabel()
                 Spacer()
-                BrandMark(size: 28, onCoral: true)
+                Glyph("heartline", size: 22)
             }
             Spacer(minLength: 0)
             Text(entry.text ?? "Love finds you through your people.")
                 .font(.system(size: 28, weight: .medium, design: .serif))
                 .minimumScaleFactor(0.6)
                 .lineLimit(7)
+            WordTag(size: 13)
             Spacer(minLength: 0)
             Link(destination: shareWordURL) {
                 HStack(spacing: 6) {
