@@ -29,7 +29,10 @@ looks at the phone before any match, and would give free members the Likes list 
 4. **Share the word from the widget.** The Word widget's Share button (and a tap on its small
    size) opens `alarina://word?share=1`: the app opens on the word and the share sheet comes up by
    itself, so WhatsApp (chat or Status) is one tap away. iOS doesn't let a widget share by itself.
-5. Lock Screen widgets stay counts only (no picture), as in ADR 0035.
+5. **One widget, your choice.** Touch and hold › Edit Widget › Show: Dashboard (default), Word for
+   the day, or Both (the word from 5 am to noon, the dashboard the rest of the day). The separate
+   Word for the day widget stays for anyone who prefers it.
+6. Lock Screen widgets stay counts only (no picture), as in ADR 0035.
 
 ## Consequences
 

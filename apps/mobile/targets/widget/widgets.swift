@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -54,25 +55,71 @@ struct Snapshot: Codable {
     }
 }
 
-struct AlarinaEntry: TimelineEntry {
-    let date: Date
-    let snapshot: Snapshot
+// MARK: - What the widget shows (owner, 2026-12-22): touch and hold › Edit Widget › Show.
+
+enum WidgetShows: String, AppEnum {
+    case dashboard
+    case word
+    case both
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Show"
+    static let caseDisplayRepresentations: [WidgetShows: DisplayRepresentation] = [
+        .dashboard: "Dashboard",
+        .word: "Word for the day",
+        .both: "Both (the word in the morning)",
+    ]
 }
 
-struct AlarinaProvider: TimelineProvider {
+struct AlarinaWidgetIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "MyAl\u{E1}rin\u{E0}"
+    static let description = IntentDescription("Choose what the widget shows.")
+
+    @Parameter(title: "Show", default: .dashboard)
+    var shows: WidgetShows
+}
+
+struct AlarinaEntry: TimelineEntry {
+    var date: Date
+    var snapshot: Snapshot
+    /// The word for the day, when this entry shows it.
+    var word: String? = nil
+    var showWord = false
+}
+
+/// "Both": the word from 5 am until noon, the dashboard the rest of the day.
+private func isWordTime(_ date: Date) -> Bool {
+    (5..<12).contains(Calendar.current.component(.hour, from: date))
+}
+
+struct AlarinaProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> AlarinaEntry {
         AlarinaEntry(date: .now, snapshot: .preview)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (AlarinaEntry) -> Void) {
-        completion(AlarinaEntry(date: .now, snapshot: context.isPreview ? .preview : Snapshot.load()))
+    func snapshot(for configuration: AlarinaWidgetIntent, in context: Context) async -> AlarinaEntry {
+        let snapshot = context.isPreview ? Snapshot.preview : Snapshot.load()
+        return entry(at: .now, snapshot: snapshot, shows: configuration.shows, words: loadWords(), preview: context.isPreview)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<AlarinaEntry>) -> Void) {
-        // The app reloads the widget whenever it learns something new. The hourly refresh only
-        // keeps the greeting right.
-        let next = Calendar.current.date(byAdding: .hour, value: 1, to: .now) ?? .now.addingTimeInterval(3600)
-        completion(Timeline(entries: [AlarinaEntry(date: .now, snapshot: Snapshot.load())], policy: .after(next)))
+    func timeline(for configuration: AlarinaWidgetIntent, in context: Context) async -> Timeline<AlarinaEntry> {
+        // One entry an hour for the next day: keeps the greeting right, and "Both" switches between
+        // the word and the dashboard on the hour. The app reloads the widget whenever it learns
+        // something new.
+        let snapshot = Snapshot.load()
+        let words = loadWords()
+        let calendar = Calendar.current
+        let hour = calendar.dateInterval(of: .hour, for: .now)?.start ?? .now
+        let entries = (0..<24).map { i -> AlarinaEntry in
+            let date = i == 0 ? Date.now : (calendar.date(byAdding: .hour, value: i, to: hour) ?? .now)
+            return entry(at: date, snapshot: snapshot, shows: configuration.shows, words: words, preview: false)
+        }
+        return Timeline(entries: entries, policy: .atEnd)
+    }
+
+    private func entry(at date: Date, snapshot: Snapshot, shows: WidgetShows, words: [WordItem], preview: Bool) -> AlarinaEntry {
+        let showWord = shows == .word || (shows == .both && isWordTime(date))
+        let text = preview ? sampleWord : word(for: date, in: words)
+        return AlarinaEntry(date: date, snapshot: snapshot, word: text, showWord: showWord)
     }
 }
 
@@ -478,6 +525,14 @@ struct AlarinaWidgetView: View {
     let entry: AlarinaEntry
 
     var body: some View {
+        if entry.showWord, family != .accessoryCircular, family != .accessoryInline {
+            WordWidgetView(entry: WordEntry(date: entry.date, text: entry.word))
+        } else {
+            dashboard
+        }
+    }
+
+    @ViewBuilder private var dashboard: some View {
         switch family {
         case .accessoryCircular:
             CircularView(entry: entry).containerBackground(for: .widget) { Color.clear }
@@ -499,11 +554,11 @@ struct AlarinaWidget: Widget {
     let kind = "widget"
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: AlarinaProvider()) { entry in
+        AppIntentConfiguration(kind: kind, intent: AlarinaWidgetIntent.self, provider: AlarinaProvider()) { entry in
             AlarinaWidgetView(entry: entry)
         }
         .configurationDisplayName("MyAlárinà")
-        .description("What’s waiting for you, live, with one tap into the app. Never names or photos.")
+        .description("What’s waiting for you, the word for the day, or both. Touch and hold to choose.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
         .contentMarginsDisabled()
     }
@@ -633,6 +688,41 @@ private struct WordMediumView: View {
     }
 }
 
+/// The word, large: room for the whole line, and Share at the bottom.
+private struct WordLargeView: View {
+    let entry: WordEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                WordLabel()
+                Spacer()
+                BrandMark(size: 28, onCoral: true)
+            }
+            Spacer(minLength: 0)
+            Text(entry.text ?? "Love finds you through your people.")
+                .font(.system(size: 28, weight: .medium, design: .serif))
+                .minimumScaleFactor(0.6)
+                .lineLimit(7)
+            Spacer(minLength: 0)
+            Link(destination: shareWordURL) {
+                HStack(spacing: 6) {
+                    Glyph("share", size: 15)
+                    Text("Share the word").font(.system(size: 14, weight: .semibold, design: .rounded))
+                }
+                .foregroundStyle(coral)
+                .frame(maxWidth: .infinity)
+                .frame(height: 40)
+                .background(Color.white, in: Capsule())
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .foregroundStyle(.white)
+        .widgetURL(wordURL)
+    }
+}
+
 /// Lock screen: the word alone.
 private struct WordRectangularView: View {
     let entry: WordEntry
@@ -658,6 +748,8 @@ struct WordWidgetView: View {
             WordRectangularView(entry: entry).containerBackground(for: .widget) { Color.clear }
         case .systemMedium:
             WordMediumView(entry: entry).containerBackground(for: .widget) { CoralBackground() }
+        case .systemLarge:
+            WordLargeView(entry: entry).containerBackground(for: .widget) { CoralBackground() }
         default:
             WordSmallView(entry: entry).containerBackground(for: .widget) { CoralBackground() }
         }
