@@ -221,15 +221,18 @@ private struct TeaserCard: View {
     }
 }
 
-/// One count: number on top, its name below, on a light grey tile.
-private struct StatTile: View {
+/// One count in the large widget's strip: an outline icon, the number, its name. No box: the
+/// columns are split by hairlines, so the row reads as one clean line.
+private struct StatColumn: View {
+    let icon: String
     let label: String
     let url: URL
     var value: Int? = nil
     var until: Date? = nil
     var body: some View {
         Link(destination: url) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 3) {
+                Glyph(icon, size: 16).foregroundStyle(coral)
                 Group {
                     if let until {
                         Text(timerInterval: Date.now...until, countsDown: true).monospacedDigit()
@@ -237,24 +240,32 @@ private struct StatTile: View {
                         Text("\(value ?? 0)").contentTransition(.numericText())
                     }
                 }
-                .font(.system(size: 19, weight: .bold, design: .rounded))
-                .foregroundStyle(until != nil ? coral : ink)
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .foregroundStyle(ink)
                 .lineLimit(1)
-                .minimumScaleFactor(0.55)
+                .minimumScaleFactor(0.5)
                 Text(label)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(ink2)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(tileFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
 
-/// A row in the medium widget: a coral symbol, the number and its name.
+/// A thin divider in the widget's own grey.
+private struct Hairline: View {
+    var vertical = false
+    var body: some View {
+        Rectangle()
+            .fill(tileFill)
+            .frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
+    }
+}
+
+/// A row in the medium widget's list: outline icon and name on the left, the number on the right.
 private struct StatRow: View {
     let icon: String
     let value: Int
@@ -262,12 +273,17 @@ private struct StatRow: View {
     let url: URL
     var body: some View {
         Link(destination: url) {
-            HStack(spacing: 8) {
-                Glyph(icon, size: 16).foregroundStyle(coral).frame(width: 18)
-                Text("\(value)").font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(ink).contentTransition(.numericText())
-                Text(label).font(.system(size: 12, weight: .medium)).foregroundStyle(ink2).lineLimit(1)
-                Spacer(minLength: 0)
+            HStack(spacing: 9) {
+                Glyph(icon, size: 16).foregroundStyle(coral)
+                Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(ink).lineLimit(1)
+                Spacer(minLength: 4)
+                Text("\(value)")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(value > 0 ? ink : ink2)
+                    .contentTransition(.numericText())
+                Glyph("chevron", size: 10).foregroundStyle(ink2)
             }
+            .frame(maxHeight: .infinity)
         }
     }
 }
@@ -339,11 +355,13 @@ private struct MediumView: View {
                     BrandMark(size: 24)
                     Text(greeting(entry.date)).font(.system(size: 12, weight: .medium)).foregroundStyle(ink2).lineLimit(1)
                 }
-                Spacer(minLength: 6)
+                Spacer(minLength: 4)
                 if s.signedIn {
-                    VStack(alignment: .leading, spacing: 9) {
+                    VStack(spacing: 0) {
                         StatRow(icon: "sparkles", value: s.fresh, label: "In Discover", url: discoverURL)
-                        StatRow(icon: "people", value: s.newInCircles ?? 0, label: "New in circles", url: discoverURL)
+                        Hairline()
+                        StatRow(icon: "groupadd", value: s.newInCircles ?? 0, label: "New in circles", url: discoverURL)
+                        Hairline()
                         StatRow(icon: "chat", value: s.unread, label: "Unread chats", url: chatsURL)
                     }
                 } else {
@@ -380,19 +398,23 @@ private struct LargeView: View {
                     TeaserCard(snapshot: s, big: 44, radius: 20)
                 }
                 .frame(maxHeight: .infinity)
-                HStack(spacing: 6) {
-                    StatTile(label: "Discover", url: discoverURL, value: s.fresh)
-                    StatTile(label: "New", url: discoverURL, value: s.newInCircles ?? 0)
-                    StatTile(label: "Unread", url: chatsURL, value: s.unread)
+                HStack(spacing: 12) {
+                    StatColumn(icon: "sparkles", label: "Discover", url: discoverURL, value: s.fresh)
+                    Hairline(vertical: true)
+                    StatColumn(icon: "groupadd", label: "New", url: discoverURL, value: s.newInCircles ?? 0)
+                    Hairline(vertical: true)
+                    StatColumn(icon: "chat", label: "Unread", url: chatsURL, value: s.unread)
+                    Hairline(vertical: true)
                     if let end = s.passEnd {
-                        StatTile(label: "Pass ends", url: discoverURL, until: end)
+                        StatColumn(icon: "hourglass", label: "Pass ends", url: discoverURL, until: end)
                     } else {
-                        StatTile(label: "Interested", url: discoverURL, value: s.interestsLeft ?? 0)
+                        StatColumn(icon: "heartline", label: "Interested", url: discoverURL, value: s.interestsLeft ?? 0)
                     }
                 }
-                .frame(height: 56)
+                .padding(.horizontal, 4)
+                .frame(height: 58)
                 HStack(spacing: 8) {
-                    WidgetButton(title: "Open Discover", icon: "heart", url: discoverURL, filled: true)
+                    WidgetButton(title: "Open Discover", icon: "arrow", url: discoverURL, filled: true)
                     WidgetButton(title: "Today\u{2019}s word", icon: "sun", url: wordURL)
                 }
             }
