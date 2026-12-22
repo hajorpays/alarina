@@ -23,4 +23,4 @@ export interface WidgetSnapshot {
 
 export function writeWidget(_snapshot: WidgetSnapshot): void {}
 
-export function writeWidgetWords(_texts: string[]): void {}
+export function writeWidgetWords(_words: { text: string; theme: string }[]): void {}

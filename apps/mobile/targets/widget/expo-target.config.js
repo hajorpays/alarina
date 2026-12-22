@@ -37,6 +37,17 @@ module.exports = (config) => ({
     'ic-hourglass': './icons/hourglass.png',
     'ic-chevron': './icons/chevron.png',
     'ic-share': './icons/share.png',
+    // The word's backdrop photos (the app's own, 900 px squares; city fog pre-blurred).
+    'bg-warm-blur': './backdrops/warm-blur.jpg',
+    'bg-still-sunset': './backdrops/still-sunset.jpg',
+    'bg-lagos-sunset': './backdrops/lagos-sunset.jpg',
+    'bg-sea-horizon': './backdrops/sea-horizon.jpg',
+    'bg-hazy-hills': './backdrops/hazy-hills.jpg',
+    'bg-abuja': './backdrops/abuja.jpg',
+    'bg-sea-dusk': './backdrops/sea-dusk.jpg',
+    'bg-misty-mountains': './backdrops/misty-mountains.jpg',
+    'bg-city-fog': './backdrops/city-fog.jpg',
+    'bg-sea-night': './backdrops/sea-night.jpg',
   },
   entitlements: {
     'com.apple.security.application-groups': config.ios.entitlements['com.apple.security.application-groups'],

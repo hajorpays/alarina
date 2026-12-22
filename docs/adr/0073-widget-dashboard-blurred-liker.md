@@ -32,7 +32,10 @@ looks at the phone before any match, and would give free members the Likes list 
 5. **One widget, your choice.** Touch and hold › Edit Widget › Show: Dashboard (default), Word for
    the day, or Both (the word from 5 am to noon, the dashboard the rest of the day). The separate
    Word for the day widget stays for anyone who prefers it.
-6. Lock Screen widgets stay counts only (no picture), as in ADR 0035.
+6. **The word over its photo.** The word widgets show the same calm photo as the app's word card
+   (by the word's theme, the same one on the same day), with the app's measured dark wash so white
+   text stays readable; flat coral only until the app has shared the words.
+7. Lock Screen widgets stay counts only (no picture), as in ADR 0035.
 
 ## Consequences
 

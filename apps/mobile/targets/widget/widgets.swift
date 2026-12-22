@@ -83,6 +83,7 @@ struct AlarinaEntry: TimelineEntry {
     var snapshot: Snapshot
     /// The word for the day, when this entry shows it.
     var word: String? = nil
+    var wordTheme: String? = nil
     var showWord = false
 }
 
@@ -118,8 +119,8 @@ struct AlarinaProvider: AppIntentTimelineProvider {
 
     private func entry(at date: Date, snapshot: Snapshot, shows: WidgetShows, words: [WordItem], preview: Bool) -> AlarinaEntry {
         let showWord = shows == .word || (shows == .both && isWordTime(date))
-        let text = preview ? sampleWord : word(for: date, in: words)
-        return AlarinaEntry(date: date, snapshot: snapshot, word: text, showWord: showWord)
+        let item = preview ? WordItem(text: sampleWord, theme: "LOVED") : word(for: date, in: words)
+        return AlarinaEntry(date: date, snapshot: snapshot, word: item?.text, wordTheme: item?.theme, showWord: showWord)
     }
 }
 
@@ -526,7 +527,7 @@ struct AlarinaWidgetView: View {
 
     var body: some View {
         if entry.showWord, family != .accessoryCircular, family != .accessoryInline {
-            WordWidgetView(entry: WordEntry(date: entry.date, text: entry.word))
+            WordWidgetView(entry: WordEntry(date: entry.date, text: entry.word, theme: entry.wordTheme))
         } else {
             dashboard
         }
@@ -572,11 +573,70 @@ struct AlarinaWidget: Widget {
 
 struct WordItem: Codable {
     var text: String
+    /// The word's theme (WORTHY, LOVED, …): picks the photo behind it, as in the app.
+    var theme: String?
 }
 
 struct WordEntry: TimelineEntry {
     let date: Date
     let text: String?
+    var theme: String? = nil
+}
+
+// MARK: - The photo behind the word: the same calm photos as the app's word card
+// (src/features/word-of-the-day.tsx › BACKDROPS), the same one on the same day.
+
+private struct Backdrop {
+    let image: String
+    /// The dark wash, measured in the app so white text stays readable.
+    let dim: Double
+}
+
+private let backdropsByTheme: [String: [Backdrop]] = {
+    let warmBlur = Backdrop(image: "bg-warm-blur", dim: 0.4)
+    let stillSunset = Backdrop(image: "bg-still-sunset", dim: 0.4)
+    let lagosSunset = Backdrop(image: "bg-lagos-sunset", dim: 0.5)
+    let seaHorizon = Backdrop(image: "bg-sea-horizon", dim: 0.4)
+    let hazyHills = Backdrop(image: "bg-hazy-hills", dim: 0.28)
+    let abuja = Backdrop(image: "bg-abuja", dim: 0.28)
+    let seaDusk = Backdrop(image: "bg-sea-dusk", dim: 0.28)
+    let mistyMountains = Backdrop(image: "bg-misty-mountains", dim: 0.28)
+    let cityFog = Backdrop(image: "bg-city-fog", dim: 0.28)
+    let seaNight = Backdrop(image: "bg-sea-night", dim: 0.28)
+    return [
+        "WORTHY": [warmBlur, stillSunset, lagosSunset],
+        "LOVED": [stillSunset, warmBlur, lagosSunset],
+        "HOPEFUL": [seaHorizon, hazyHills, abuja],
+        "OPEN": [hazyHills, seaHorizon, abuja],
+        "PATIENT": [seaDusk, mistyMountains, cityFog],
+        "AT_PEACE": [mistyMountains, seaDusk, cityFog],
+        "CONFIDENT": [seaNight, hazyHills, lagosSunset],
+    ]
+}()
+
+/// Today's photo for a theme, counted in local days exactly as the app does.
+private func backdrop(for theme: String?, on date: Date) -> Backdrop {
+    let list = backdropsByTheme[theme ?? "LOVED"] ?? backdropsByTheme["LOVED"]!
+    let local = date.timeIntervalSince1970 + Double(TimeZone.current.secondsFromGMT(for: date))
+    let day = Int((local / 86_400).rounded(.down))
+    return list[((day % list.count) + list.count) % list.count]
+}
+
+/// The photo with its wash; flat coral before the app has shared any words.
+private struct WordBackground: View {
+    let entry: WordEntry
+    var body: some View {
+        if entry.text == nil {
+            coral
+        } else {
+            let b = backdrop(for: entry.theme, on: entry.date)
+            Image(b.image)
+                .resizable()
+                .scaledToFill()
+                .overlay(Color.black.opacity(b.dim))
+                .overlay(LinearGradient(colors: [.black.opacity(0), .black.opacity(0.25)], startPoint: .center, endPoint: .bottom))
+        }
+    }
 }
 
 private let sampleWord = "I am loved by the people around me, and more love is on its way."
@@ -590,10 +650,10 @@ private func loadWords() -> [WordItem] {
     return words
 }
 
-private func word(for date: Date, in words: [WordItem]) -> String? {
+private func word(for date: Date, in words: [WordItem]) -> WordItem? {
     guard !words.isEmpty else { return nil }
     let day = Calendar.current.ordinality(of: .day, in: .era, for: date) ?? 0
-    return words[day % words.count].text
+    return words[day % words.count]
 }
 
 struct WordProvider: TimelineProvider {
@@ -602,7 +662,8 @@ struct WordProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (WordEntry) -> Void) {
-        completion(WordEntry(date: .now, text: context.isPreview ? sampleWord : word(for: .now, in: loadWords())))
+        let item = context.isPreview ? WordItem(text: sampleWord, theme: "LOVED") : word(for: .now, in: loadWords())
+        completion(WordEntry(date: .now, text: item?.text, theme: item?.theme))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WordEntry>) -> Void) {
@@ -612,7 +673,8 @@ struct WordProvider: TimelineProvider {
         let today = calendar.startOfDay(for: .now)
         let entries = (0..<7).map { i -> WordEntry in
             let date = i == 0 ? Date.now : (calendar.date(byAdding: .day, value: i, to: today) ?? .now)
-            return WordEntry(date: date, text: word(for: date, in: words))
+            let item = word(for: date, in: words)
+            return WordEntry(date: date, text: item?.text, theme: item?.theme)
         }
         completion(Timeline(entries: entries, policy: .atEnd))
     }
@@ -648,6 +710,7 @@ private struct WordSmallView: View {
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.3), radius: 6, y: 1)
         .widgetURL(shareWordURL)
     }
 }
@@ -685,6 +748,7 @@ private struct WordMediumView: View {
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.3), radius: 6, y: 1)
         .widgetURL(wordURL)
     }
 }
@@ -720,6 +784,7 @@ private struct WordLargeView: View {
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.3), radius: 6, y: 1)
         .widgetURL(wordURL)
     }
 }
@@ -748,11 +813,11 @@ struct WordWidgetView: View {
         case .accessoryRectangular:
             WordRectangularView(entry: entry).containerBackground(for: .widget) { Color.clear }
         case .systemMedium:
-            WordMediumView(entry: entry).containerBackground(for: .widget) { CoralBackground() }
+            WordMediumView(entry: entry).containerBackground(for: .widget) { WordBackground(entry: entry) }
         case .systemLarge:
-            WordLargeView(entry: entry).containerBackground(for: .widget) { CoralBackground() }
+            WordLargeView(entry: entry).containerBackground(for: .widget) { WordBackground(entry: entry) }
         default:
-            WordSmallView(entry: entry).containerBackground(for: .widget) { CoralBackground() }
+            WordSmallView(entry: entry).containerBackground(for: .widget) { WordBackground(entry: entry) }
         }
     }
 }

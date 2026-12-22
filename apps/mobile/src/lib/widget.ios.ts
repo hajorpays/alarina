@@ -23,9 +23,9 @@ export function writeWidget(snapshot: WidgetSnapshot): void {
  * The words for the Word for the day widget (ADR 0072): the widget picks the day's word itself, so
  * it changes every morning without the app. An empty list (signed out) shows a generic line.
  */
-export function writeWidgetWords(texts: string[]): void {
+export function writeWidgetWords(words: { text: string; theme: string }[]): void {
   try {
-    storage.set('words', JSON.stringify(texts.map((text) => ({ text }))));
+    storage.set('words', JSON.stringify(words));
     ExtensionStorage.reloadWidget();
   } catch {
     // A nicety only.

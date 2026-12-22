@@ -47,7 +47,8 @@ async function withLink(text: string): Promise<string> {
  */
 function shareWordsWithWidget(t: CompanionToday | null): void {
   if (!t) return writeWidgetWords([]);
-  const words = wordsFor(t.companion.name === 'Obi' ? 'WOMAN' : null).map((w) => w.text);
+  // With its theme, so the widget shows the same calm photo as the card in the app.
+  const words = wordsFor(t.companion.name === 'Obi' ? 'WOMAN' : null).map((w) => ({ text: w.text, theme: w.theme }));
   let seed = 7;
   const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   for (let i = words.length - 1; i > 0; i--) {
