@@ -393,7 +393,6 @@ private struct MediumView: View {
                 VStack(spacing: 8) {
                     CountTile(icon: "sparkles", value: entry.snapshot.fresh, label: "In Discover", url: discoverURL)
                     CountTile(icon: "bubble.left.and.bubble.right.fill", value: entry.snapshot.unread, label: "Unread chats", url: chatsURL)
-                    WidgetButton(title: "Today\u{2019}s word", icon: "sun.max.fill", url: wordURL)
                 }
                 .frame(width: 150)
             }
