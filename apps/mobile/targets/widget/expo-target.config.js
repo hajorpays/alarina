@@ -36,6 +36,7 @@ module.exports = (config) => ({
     'ic-heartline': './icons/heartline.png',
     'ic-hourglass': './icons/hourglass.png',
     'ic-chevron': './icons/chevron.png',
+    'ic-share': './icons/share.png',
   },
   entitlements: {
     'com.apple.security.application-groups': config.ios.entitlements['com.apple.security.application-groups'],

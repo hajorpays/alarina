@@ -82,6 +82,7 @@ private let discoverURL = URL(string: "alarina://discover")!
 private let chatsURL = URL(string: "alarina://chats")!
 private let signInURL = URL(string: "alarina://sign-in")!
 private let wordURL = URL(string: "alarina://word")!
+private let shareWordURL = URL(string: "alarina://word?share=1")!
 
 private func greeting(_ date: Date) -> String {
     switch Calendar.current.component(.hour, from: date) {
@@ -577,7 +578,11 @@ private struct WordSmallView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            WordLabel()
+            HStack {
+                WordLabel()
+                Spacer(minLength: 0)
+                Glyph("share", size: 15)
+            }
             Spacer(minLength: 0)
             Text(entry.text ?? "Love finds you through your people.")
                 .font(.system(size: 16, weight: .medium, design: .serif))
@@ -587,7 +592,7 @@ private struct WordSmallView: View {
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(.white)
-        .widgetURL(discoverURL)
+        .widgetURL(shareWordURL)
     }
 }
 
@@ -602,15 +607,29 @@ private struct WordMediumView: View {
                 BrandMark(size: 26, onCoral: true)
             }
             Spacer(minLength: 0)
-            Text(entry.text ?? "Love finds you through your people.")
-                .font(.system(size: 21, weight: .medium, design: .serif))
-                .minimumScaleFactor(0.7)
-                .lineLimit(4)
+            HStack(alignment: .bottom, spacing: 12) {
+                Text(entry.text ?? "Love finds you through your people.")
+                    .font(.system(size: 20, weight: .medium, design: .serif))
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Straight to the share sheet (WhatsApp, Status, anywhere), as a picture.
+                Link(destination: shareWordURL) {
+                    HStack(spacing: 5) {
+                        Glyph("share", size: 14)
+                        Text("Share").font(.system(size: 13, weight: .semibold, design: .rounded))
+                    }
+                    .foregroundStyle(coral)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .background(Color.white, in: Capsule())
+                }
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(.white)
-        .widgetURL(discoverURL)
+        .widgetURL(wordURL)
     }
 }
 
@@ -625,7 +644,7 @@ private struct WordRectangularView: View {
             .lineLimit(3)
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetAccentable()
-            .widgetURL(discoverURL)
+            .widgetURL(wordURL)
     }
 }
 

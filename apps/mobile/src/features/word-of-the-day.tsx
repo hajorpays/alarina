@@ -1,5 +1,5 @@
 import * as Sharing from 'expo-sharing';
-import { router, usePathname } from 'expo-router';
+import { router, useGlobalSearchParams, usePathname } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -60,8 +60,11 @@ function shareWordsWithWidget(t: CompanionToday | null): void {
 export function WordOfTheDay() {
   const { status } = useSession();
   const path = usePathname();
+  const { share: shareParam } = useGlobalSearchParams<{ share?: string }>();
   const [today, setToday] = useState<CompanionToday>();
   const [open, setOpen] = useState(false);
+  // The widget's Share button (alarina://word?share=1): the share sheet opens by itself.
+  const [autoShare, setAutoShare] = useState(false);
   const checked = useRef(false);
 
   useEffect(() => {
@@ -77,6 +80,7 @@ export function WordOfTheDay() {
         .then((t) => {
           shareWordsWithWidget(t);
           setToday(t);
+          setAutoShare(shareParam === '1');
           setOpen(true);
           void markWordDay();
           router.replace('/discover');
@@ -102,10 +106,20 @@ export function WordOfTheDay() {
         // Not worth interrupting anyone over; it tries again next time the app opens.
       }
     })();
-  }, [status, path]);
+  }, [status, path, shareParam]);
 
   if (!today) return null;
-  return <WordSheet today={today} visible={open} onClose={() => setOpen(false)} />;
+  return (
+    <WordSheet
+      today={today}
+      visible={open}
+      autoShare={autoShare}
+      onClose={() => {
+        setOpen(false);
+        setAutoShare(false);
+      }}
+    />
+  );
 }
 
 /**
@@ -153,7 +167,18 @@ export function wordBackdrop(theme: WordTheme): Backdrop {
  * or copy); Share, Copy and Thank you along the bottom. Sharing makes a story-shaped image of the
  * word with the photo, never the buttons.
  */
-export function WordSheet({ today, visible, onClose }: { today: CompanionToday; visible: boolean; onClose: () => void }) {
+export function WordSheet({
+  today,
+  visible,
+  onClose,
+  autoShare = false,
+}: {
+  today: CompanionToday;
+  visible: boolean;
+  onClose: () => void;
+  /** Open the share sheet as soon as the card has drawn (the widget's Share button). */
+  autoShare?: boolean;
+}) {
   const card = useRef<ComponentRef<typeof View>>(null);
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
@@ -190,6 +215,17 @@ export function WordSheet({ today, visible, onClose }: { today: CompanionToday; 
       setSharing(false);
     }
   }, [word, text]);
+
+  // From the widget's Share button: once the photo and word have drawn, straight to the share sheet.
+  const autoShared = useRef(false);
+  useEffect(() => {
+    if (!visible || !autoShare || autoShared.current) return;
+    const t = setTimeout(() => {
+      autoShared.current = true;
+      void share();
+    }, 700);
+    return () => clearTimeout(t);
+  }, [visible, autoShare, share]);
 
   const copy = useCallback(async () => {
     if (!clipboard) return;

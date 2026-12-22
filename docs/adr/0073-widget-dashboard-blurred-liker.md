@@ -26,7 +26,10 @@ looks at the phone before any match, and would give free members the Likes list 
    left) and two buttons, Open Discover and Today's word (`alarina://word`).
 3. **The look.** Flat and crisp like Apple's own widgets: white in light mode, near-black in dark,
    light grey tiles, coral accents; no gradients or glows. The Word widget is flat coral.
-4. Lock Screen widgets stay counts only (no picture), as in ADR 0035.
+4. **Share the word from the widget.** The Word widget's Share button (and a tap on its small
+   size) opens `alarina://word?share=1`: the app opens on the word and the share sheet comes up by
+   itself, so WhatsApp (chat or Status) is one tap away. iOS doesn't let a widget share by itself.
+5. Lock Screen widgets stay counts only (no picture), as in ADR 0035.
 
 ## Consequences
 
