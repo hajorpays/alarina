@@ -66,7 +66,7 @@ enum WidgetShows: String, AppEnum {
     static let caseDisplayRepresentations: [WidgetShows: DisplayRepresentation] = [
         .dashboard: "Dashboard",
         .word: "Word for the day",
-        .both: "Both (the word in the morning)",
+        .both: "Automatic (the word in the morning)",
     ]
 }
 
@@ -74,7 +74,8 @@ struct AlarinaWidgetIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "MyAl\u{E1}rin\u{E0}"
     static let description = IntentDescription("Choose what the widget shows.")
 
-    @Parameter(title: "Show", default: .dashboard)
+    // Automatic by default: nobody has to set anything for the widget to change with the day.
+    @Parameter(title: "Show", default: .both)
     var shows: WidgetShows
 }
 
@@ -87,7 +88,7 @@ struct AlarinaEntry: TimelineEntry {
     var showWord = false
 }
 
-/// "Both": the word from 5 am until noon, the dashboard the rest of the day.
+/// Automatic: the word from 5 am until noon, the dashboard the rest of the day.
 private func isWordTime(_ date: Date) -> Bool {
     (5..<12).contains(Calendar.current.component(.hour, from: date))
 }

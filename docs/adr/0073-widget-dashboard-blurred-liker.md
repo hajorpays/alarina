@@ -29,8 +29,9 @@ looks at the phone before any match, and would give free members the Likes list 
 4. **Share the word from the widget.** The Word widget's Share button (and a tap on its small
    size) opens `alarina://word?share=1`: the app opens on the word and the share sheet comes up by
    itself, so WhatsApp (chat or Status) is one tap away. iOS doesn't let a widget share by itself.
-5. **One widget, your choice.** Touch and hold › Edit Widget › Show: Dashboard (default), Word for
-   the day, or Both (the word from 5 am to noon, the dashboard the rest of the day). The separate
+5. **One widget, your choice.** It changes with the time of day by itself: the word from 5 am to
+   noon, the dashboard the rest of the day (Automatic, the default; owner 2026-12-22: "I was
+   expecting it to change automatically"). Edit Widget › Show can pin it to Dashboard or Word. The separate
    Word for the day widget stays for anyone who prefers it.
 6. **The word over its photo.** The word widgets show the same calm photo as the app's word card
    (by the word's theme, the same one on the same day), with the app's measured dark wash so white
