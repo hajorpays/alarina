@@ -1,23 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
-import { Inter_Tight, Plus_Jakarta_Sans } from 'next/font/google';
 import { Providers } from '@/components/providers';
 import { Frame } from '@/components/shell/frame';
+// Fonts ship with the app (Fontsource), so a build never has to reach Google Fonts.
+import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource-variable/inter-tight';
 import './globals.css';
-
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ['latin', 'latin-ext', 'vietnamese'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-jakarta',
-  display: 'swap',
-});
-
-const interTight = Inter_Tight({
-  subsets: ['latin', 'latin-ext', 'vietnamese'],
-  weight: ['600', '700', '800'],
-  variable: '--font-headline',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
   title: { default: 'MyAlárinà Admin', template: '%s · MyAlárinà Admin' },
@@ -41,7 +29,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // request's CSP nonce on its scripts (src/middleware.ts, ADR 0050).
   const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
-    <html lang="en-NG" className={`${jakarta.variable} ${interTight.variable}`} suppressHydrationWarning>
+    <html lang="en-NG" suppressHydrationWarning>
       <body className="min-h-dvh">
         <div aria-hidden="true" className="room" />
         <Providers nonce={nonce}>
