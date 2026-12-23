@@ -23,6 +23,8 @@ import { effectiveStatus } from '../nominations/nomination-summary';
 import { NominationsService } from '../nominations/nominations.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { InvalidJpegError, sanitiseJpeg } from '../participants/jpeg';
+import { FACE_MESSAGES, FaceCheckService } from '../safety/face-check.service';
+import { PhotoScreenService } from '../safety/photo-screen.service';
 import { MAX_PHOTO_BYTES } from '../participants/photos.service';
 import { RecommendersService } from '../recommenders/recommenders.service';
 import { PrismaService, type Db } from '../prisma/prisma.service';
@@ -72,6 +74,8 @@ export class ProfileDraftsService {
     @Inject(EMAIL_PROVIDER) private readonly email: EmailProvider,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly recommenders: RecommendersService,
+    private readonly screen: PhotoScreenService,
+    private readonly faces: FaceCheckService,
   ) {}
 
   // ─── The coordinator ──────────────────────────────────────────────────────
@@ -91,6 +95,15 @@ export class ProfileDraftsService {
     }
     if (Math.min(img.width, img.height) < MIN_SIDE || Math.max(img.width, img.height) > MAX_SIDE) {
       throw invalid('Please choose a clearer photo, at least 320 pixels on each side.');
+    }
+    // The same checks as a member's own main photo (ADRs 0058, 0074): never sexual, one clear face.
+    if (await this.screen.sexual(img.data)) {
+      throw invalid('This photo can’t be used. Choose one that shows your friend clearly and fully dressed.');
+    }
+    const verdict = await this.faces.check(img.data, img.width, img.height);
+    if (verdict && verdict !== 'ONE_FACE') {
+      const message = verdict === 'MORE_THAN_ONE_FACE' ? 'Choose a photo of just your friend.' : FACE_MESSAGES[verdict].replace('your face', 'their face').replace(' Your main photo is how people recognise you.', '');
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, verdict, message);
     }
     const draft = await this.prisma.profileDraft.create({
       data: {

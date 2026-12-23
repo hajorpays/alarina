@@ -9,6 +9,7 @@ import {
 import { ParticipantsService } from './participants.service';
 import { PhotosService } from './photos.service';
 import { TrustedCircleService } from './trusted-circle.service';
+import { FaceCheckService } from '../safety/face-check.service';
 
 @Module({
   controllers: [
@@ -18,7 +19,7 @@ import { TrustedCircleService } from './trusted-circle.service';
     TrustedCircleController,
     TrustedByController,
   ],
-  providers: [ParticipantsService, TrustedCircleService, PhotosService],
-  exports: [ParticipantsService, PhotosService, TrustedCircleService],
+  providers: [ParticipantsService, TrustedCircleService, PhotosService, FaceCheckService],
+  exports: [ParticipantsService, PhotosService, TrustedCircleService, FaceCheckService],
 })
 export class ParticipantsModule {}

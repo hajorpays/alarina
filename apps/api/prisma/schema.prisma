@@ -768,6 +768,9 @@ model ProfilePhoto {
   sizeBytes     Int      @map("size_bytes")
   /// Shown in Discover. The main photo always is; up to DISCOVER_PHOTOS in all (ADR 0031).
   discover      Boolean  @default(false)
+  /// One clear face, from our own face check at upload (ADR 0074): true, false, or null when the
+  /// check couldn't run (or the photo is older than the check). The main photo is never false.
+  face          Boolean?
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 

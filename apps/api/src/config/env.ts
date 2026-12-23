@@ -317,6 +317,8 @@ const EnvSchema = z
     MESSAGES_PER_CONVERSATION_PER_DAY: z.coerce.number().int().min(10).max(5000).default(300),
     /** ADR 0058: our own on-server photo check (chat photos blurred, profile photos refused). */
     PHOTO_SCREENING: z.enum(['on', 'off']).default('on'),
+    /** ADR 0074: our own on-server face check (the main photo shows one clear face). */
+    FACE_CHECK: z.enum(['on', 'off']).default('on'),
     CLOSED_CONVERSATION_RETENTION_DAYS: z.coerce.number().int().min(1).max(730).default(90),
     REPORT_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(365),
     /** ADR 0053: closed help requests are deleted this many days after closing. */
@@ -633,6 +635,7 @@ export interface AppConfig {
   safety: {
     messagesPerConversationPerDay: number;
     photoScreening: boolean;
+    faceCheck: boolean;
     closedConversationRetentionDays: number;
     reportRetentionDays: number;
     helpRetentionDays: number;
@@ -816,6 +819,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     safety: {
       messagesPerConversationPerDay: e.MESSAGES_PER_CONVERSATION_PER_DAY,
       photoScreening: e.PHOTO_SCREENING === 'on',
+      faceCheck: e.FACE_CHECK === 'on',
       closedConversationRetentionDays: e.CLOSED_CONVERSATION_RETENTION_DAYS,
       reportRetentionDays: e.REPORT_RETENTION_DAYS,
       helpRetentionDays: e.HELP_RETENTION_DAYS,

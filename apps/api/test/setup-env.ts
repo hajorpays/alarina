@@ -35,5 +35,6 @@ process.env.OPEN_NEEDS_VOUCH = 'false'; // most open-pool suites opt in directly
 process.env.VOUCHED_LAUNCH = 'false'; // ADR 0064; its own suite turns it on
 process.env.RECOMMENDER_APPROVAL = 'false'; // ADR 0064: most suites start circles freely; its own suite turns it on
 process.env.PHOTO_SCREENING = 'off'; // ADR 0058: no model in tests; its own test sets a classifier
+process.env.FACE_CHECK = 'off'; // ADR 0074: no model in tests; its own test sets a detector
 process.env.MATCHING_ALLOWED_PAIRINGS = ''; // ADR 0002: none until legal sign-off; specs opt in. Never read from a local .env.
 process.env.SIGN_IN_ALERTS = 'false'; // email counts in specs stay exact; the alert has its own check

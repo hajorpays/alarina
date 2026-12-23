@@ -9,6 +9,7 @@ import { CryptoService } from '../crypto/crypto.service';
 import { PrismaService, type Db } from '../prisma/prisma.service';
 import { InvalidJpegError, sanitiseJpeg } from './jpeg';
 import { PhotoScreenService } from '../safety/photo-screen.service';
+import { FACE_MESSAGES, FaceCheckService } from '../safety/face-check.service';
 import { AudienceService } from '../plus/audience.service';
 
 /** Upload cap. The apps resize to about 1080px before upload, so real photos are far smaller. */
@@ -22,6 +23,9 @@ const MAX_SIDE = 6000;
 const notFound = () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Not found.');
 const invalid = (message: string) =>
   new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', message);
+/** A main photo without one clear face (ADR 0074). The code tells the app which hint to show. */
+const faceRefused = (verdict: keyof typeof FACE_MESSAGES) =>
+  new AppError(HttpStatus.UNPROCESSABLE_ENTITY, verdict, FACE_MESSAGES[verdict]);
 
 /**
  * Members' own photos (ADRs 0027, 0031). Stored encrypted in Postgres for the pilot; never served
@@ -37,6 +41,7 @@ export class PhotosService {
     private readonly matching: MatchingService,
     private readonly screen: PhotoScreenService,
     private readonly audience: AudienceService,
+    private readonly faces: FaceCheckService,
   ) {}
 
   /**
@@ -65,6 +70,9 @@ export class PhotosService {
     if (await this.screen.sexual(img.data)) {
       throw invalid('This photo can’t be used on your profile. Choose one that shows you clearly and fully dressed.');
     }
+    // Our own face check (ADR 0074): detection only. Null when it couldn't run: never refused then.
+    const verdict = await this.faces.check(img.data, img.width, img.height);
+    const face = verdict === null ? null : verdict === 'ONE_FACE';
     const dataEncrypted = this.crypto.encrypt(img.data.toString('base64'));
     await this.prisma.$transaction(async (tx) => {
       await lockKey(tx, `participant:${userId}`);
@@ -77,7 +85,9 @@ export class PhotosService {
       // Never leave a gap: a position past the end becomes "add at the end".
       const at = Math.min(position, count);
       if (at >= MAX_PHOTOS) throw invalid(`You can add up to ${MAX_PHOTOS} photos.`);
-      const data = { dataEncrypted, width: img.width, height: img.height, sizeBytes: img.data.length };
+      // The main photo shows one clear face (ADR 0074); the others can be anything screening allows.
+      if (at === 0 && verdict && verdict !== 'ONE_FACE') throw faceRefused(verdict);
+      const data = { dataEncrypted, width: img.width, height: img.height, sizeBytes: img.data.length, face };
       // A new photo shows in Discover while there's room.
       const shown = await tx.profilePhoto.count({ where: { userId, position: { gt: 0 }, discover: true } });
       await tx.profilePhoto.upsert({
@@ -117,6 +127,12 @@ export class PhotosService {
           });
         }
       }
+      // Deleting the main photo moves the next one up: make sure it shows a face (ADR 0074).
+      if (rest.length > 1) {
+        const faces = await tx.profilePhoto.findMany({ where: { userId }, orderBy: { position: 'asc' }, select: { position: true, face: true } });
+        const firstFace = faces.find((f) => f.face !== false);
+        if (faces[0]?.face === false && firstFace) await this.swapIntoMain(tx, userId, firstFace.position);
+      }
       if (rest.length === 0) {
         await tx.disclosurePermission.updateMany({ where: { userId, field: 'PHOTO' }, data: { level: 'HIDDEN' } });
         await this.consent.withdraw(tx, userId, ['PROFILE_PHOTO_DISCLOSURE'], requestId);
@@ -125,32 +141,54 @@ export class PhotosService {
     });
   }
 
-  /** Makes the photo at `position` the main one (position 0). */
+  /** Makes the photo at `position` the main one (position 0). It must show one clear face. */
   async makeMain(userId: string, position: number, requestId?: string): Promise<void> {
     if (position === 0) return;
+    const chosen = await this.prisma.profilePhoto.findUnique({
+      where: { userId_position: { userId, position } },
+      select: { dataEncrypted: true, width: true, height: true, face: true },
+    });
+    if (!chosen) throw notFound();
+    // Older photos weren't checked at upload: check now, and remember the answer.
+    let face = chosen.face;
+    if (face === null) {
+      const verdict = await this.faces.check(this.decode(chosen.dataEncrypted), chosen.width, chosen.height);
+      if (verdict === null) face = null;
+      else {
+        face = verdict === 'ONE_FACE';
+        await this.prisma.profilePhoto.updateMany({ where: { userId, position, dataEncrypted: chosen.dataEncrypted }, data: { face } });
+        if (verdict !== 'ONE_FACE') throw faceRefused(verdict);
+      }
+    }
+    if (face === false) throw faceRefused('NO_FACE');
     await this.prisma.$transaction(async (tx) => {
       await lockKey(tx, `participant:${userId}`);
-      const [main, chosen] = await Promise.all([
-        tx.profilePhoto.findUnique({ where: { userId_position: { userId, position: 0 } } }),
-        tx.profilePhoto.findUnique({ where: { userId_position: { userId, position } } }),
-      ]);
-      if (!main || !chosen) throw notFound();
-      const swap = (from: typeof main, to: number) =>
-        tx.profilePhoto.update({
-          where: { userId_position: { userId, position: from.position } },
-          data: {
-            dataEncrypted: to === 0 ? chosen.dataEncrypted : main.dataEncrypted,
-            width: to === 0 ? chosen.width : main.width,
-            height: to === 0 ? chosen.height : main.height,
-            sizeBytes: to === 0 ? chosen.sizeBytes : main.sizeBytes,
-            // The old main photo keeps showing in Discover where the chosen one was.
-            discover: to === 0 ? false : true,
-          },
-        });
-      await swap(main, 0);
-      await swap(chosen, position);
+      await this.swapIntoMain(tx, userId, position);
       await this.record(tx, userId, 'photo.reordered', requestId);
     });
+  }
+
+  /** Swaps the photo at `position` with the main one. The old main keeps showing in Discover. */
+  private async swapIntoMain(tx: Db, userId: string, position: number): Promise<void> {
+    const [main, chosen] = await Promise.all([
+      tx.profilePhoto.findUnique({ where: { userId_position: { userId, position: 0 } } }),
+      tx.profilePhoto.findUnique({ where: { userId_position: { userId, position } } }),
+    ]);
+    if (!main || !chosen) throw notFound();
+    const swap = (from: typeof main, to: number) =>
+      tx.profilePhoto.update({
+        where: { userId_position: { userId, position: from.position } },
+        data: {
+          dataEncrypted: to === 0 ? chosen.dataEncrypted : main.dataEncrypted,
+          width: to === 0 ? chosen.width : main.width,
+          height: to === 0 ? chosen.height : main.height,
+          sizeBytes: to === 0 ? chosen.sizeBytes : main.sizeBytes,
+          face: to === 0 ? chosen.face : main.face,
+          discover: to === 0 ? false : true,
+        },
+      });
+    await swap(main, 0);
+    await swap(chosen, position);
   }
 
   /** Show or hide one photo in Discover. The main photo always shows; at most DISCOVER_PHOTOS. */
