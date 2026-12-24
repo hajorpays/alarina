@@ -41,7 +41,7 @@ export interface OpsOverview {
     /** Fictional App Store review accounts (ADR 0060), counted apart from members. */
     reviewDemo: number;
   };
-  activity: { signedInToday: number; messagesToday: number; circles: number; introductionsWaiting: number; matchesThisWeek: number };
+  activity: { signedInToday: number; messagesToday: number; circles: number; circlesThisWeek: number; introductionsWaiting: number; matchesThisWeek: number };
   queues: { reportsOpen: number; verificationsToReview: number };
   pauses: PauseView[];
 }

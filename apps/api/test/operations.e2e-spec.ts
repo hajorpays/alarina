@@ -104,6 +104,7 @@ describe('Pilot operations (ADR 0020)', () => {
       const view = (await o.a.get('/admin/overview').expect(200)).body;
       expect(Object.keys(view).sort()).toEqual(['activity', 'checkedAt', 'pauses', 'people', 'queues']);
       expect(view.people.members).toBeGreaterThanOrEqual(1);
+      expect(view.activity).toMatchObject({ circles: expect.any(Number), circlesThisWeek: expect.any(Number) });
       // Staff and the App Store review world are counted apart, never as members.
       await ctx.prisma.user.update({ where: { id: m.id }, data: { reviewDemo: true } });
       const after = (await o.a.get('/admin/overview').expect(200)).body;

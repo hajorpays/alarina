@@ -52,6 +52,7 @@ export function PeopleTile({ data, canOpenMembers }: { data: OpsOverview; canOpe
               <Stat label="Matches this week" value={activity.matchesThisWeek} />
               <Stat label="Introductions waiting" value={activity.introductionsWaiting} />
               <Stat label="Circles" value={activity.circles} />
+              <Stat label="Circles started this week" value={activity.circlesThisWeek} />
             </div>
           </Tile>
         </div>

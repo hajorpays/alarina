@@ -36,7 +36,7 @@ export class OverviewController {
     // Members are real people: never staff, never the App Store review world (fictional people
     // only Apple's reviewer sees, ADR 0060). Those two are counted on their own below.
     const live = { ...notDeleted, reviewDemo: false, roles: { none: { role: { in: [...ADMIN_ROLES] } } } };
-    const [staff, reviewDemo, members, newThisWeek, activeProfiles, openSingles, suspended, signedIn, messagesToday, circles, introductionsWaiting, matchesThisWeek, reportsOpen, verificationsToReview, pauses] =
+    const [staff, reviewDemo, members, newThisWeek, activeProfiles, openSingles, suspended, signedIn, messagesToday, circles, circlesThisWeek, introductionsWaiting, matchesThisWeek, reportsOpen, verificationsToReview, pauses] =
       await Promise.all([
         p.user.count({ where: { ...notDeleted, roles: staffRole } }),
         p.user.count({ where: { ...notDeleted, reviewDemo: true } }),
@@ -47,7 +47,9 @@ export class OverviewController {
         p.user.count({ where: { ...live, status: 'SUSPENDED' } }),
         p.session.groupBy({ by: ['userId'], where: { lastSeenAt: { gt: dayAgo }, user: live } }),
         p.message.count({ where: { createdAt: { gt: dayAgo } } }),
-        p.circle.count(),
+        p.circle.count({ where: { owner: live } }),
+        // The launch goal (circles first): new circles started by real people in the last 7 days.
+        p.circle.count({ where: { owner: live, createdAt: { gt: weekAgo } } }),
         p.introductionProposal.count({ where: { status: 'AWAITING_RESPONSES' } }),
         p.introductionProposal.count({ where: { status: 'CONFIRMED', confirmedAt: { gt: weekAgo } } }),
         p.report.count({ where: { status: { in: ['OPEN', 'IN_REVIEW'] } } }),
@@ -58,7 +60,7 @@ export class OverviewController {
     return {
       checkedAt: now.toISOString(),
       people: { members, newThisWeek, activeProfiles, openSingles, suspended, staff, reviewDemo },
-      activity: { signedInToday: signedIn.length, messagesToday, circles, introductionsWaiting, matchesThisWeek },
+      activity: { signedInToday: signedIn.length, messagesToday, circles, circlesThisWeek, introductionsWaiting, matchesThisWeek },
       queues: { reportsOpen, verificationsToReview },
       pauses,
     };
