@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { createHash, randomInt } from 'node:crypto';
-import { CIRCLE_OPENS_AT, companionFor, wordsFor, type CompanionCheckIn, type CompanionCheckInResponse, type CompanionNudge, type CompanionToday, type Gender } from '@alarina/shared';
+import { createHash } from 'node:crypto';
+import { CIRCLE_OPENS_AT, companionFor, wordDayNumber, wordForDay, type CompanionCheckIn, type CompanionCheckInResponse, type CompanionNudge, type CompanionToday, type Gender } from '@alarina/shared';
 import { APP_CONFIG, type AppConfig } from '../config/env';
 import { CryptoService } from '../crypto/crypto.service';
 import { MatchingService } from '../matching/matching.service';
@@ -44,8 +44,8 @@ export class CompanionService {
       select: { status: true, genderEncrypted: true },
     });
     const gender = profile?.genderEncrypted ? (this.crypto.decrypt(profile.genderEncrypted) as Gender) : null;
-    const words = wordsFor(gender);
-    const word = words[randomInt(words.length)]!;
+    // The same word all day (Lagos time), matching the app and the Home Screen widget.
+    const word = wordForDay(gender, wordDayNumber(new Date(), 60));
     const active = profile?.status === 'ACTIVE';
 
     const [friendIds, myCircles, sentThisWeek, matches] = await Promise.all([

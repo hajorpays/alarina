@@ -20,6 +20,17 @@
 		respond "ok" 200
 	}
 
+	# Verified app links (ADR 0050): iOS and Android fetch these to let the installed app open
+	# invite, circle, pass and friend links. The API builds them from its settings (Team ID).
+	handle /.well-known/apple-app-site-association {
+		rewrite * /api/v1/app-links/apple
+		reverse_proxy {$API_UPSTREAM}
+	}
+	handle /.well-known/assetlinks.json {
+		rewrite * /api/v1/app-links/android
+		reverse_proxy {$API_UPSTREAM}
+	}
+
 	handle /api/* {
 		reverse_proxy {$API_UPSTREAM} {
 			# Pass the edge's X-Forwarded-For through unchanged. The API trusts exactly one hop

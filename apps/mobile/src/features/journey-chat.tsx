@@ -32,7 +32,7 @@ import {
   type Smoking,
   type WantsChildren,
   LOVE_WORDS,
-  wordRef,
+  WORD_THEMES,
   MAX_AGE,
   MIN_AGE,
   type MyRecommenderStatus,
@@ -1400,7 +1400,7 @@ function GuideCard({ name, meaning, buddy, friends }: { name: string; meaning: s
         style={{ margin: space.sm, marginTop: space.xs, padding: space.lg, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.08)', gap: 6 }}
       >
         <Text style={{ fontFamily: serif, fontSize: 18, lineHeight: 24, color: '#FFFFFF' }}>“{sample.text}”</Text>
-        <Text variant="caption1" weight="800" style={{ color: 'rgba(255,255,255,0.8)', letterSpacing: 0.6 }}>{wordRef(sample)} · a taste of tomorrow</Text>
+        <Text variant="caption1" weight="800" style={{ color: 'rgba(255,255,255,0.8)', letterSpacing: 0.6 }}>{WORD_THEMES[sample.theme]} · a taste of tomorrow</Text>
       </Animated.View>
     </View>
   );

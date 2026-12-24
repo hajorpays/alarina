@@ -262,7 +262,8 @@ export class PhotosService {
   }
 
   /**
-   * People who see each other's names in the app (ADR 0069): friends, a coordinator and the
+   * People who see each other's names in the app (ADR 0069): friends (and whoever asked to be
+   * yours, while the request waits), a coordinator and the
    * people in their circles, and anyone sharing an open chat. Never across a block, never once
    * they stopped sharing photos or their account isn't active.
    */
@@ -275,7 +276,8 @@ export class PhotosService {
     if (!consented || blocked || subject?.status !== 'ACTIVE') return false;
     const [lo, hi] = viewerId < subjectId ? [viewerId, subjectId] : [subjectId, viewerId];
     const [friends, circles, chats] = await Promise.all([
-      db.friendship.count({ where: { lowId: lo, highId: hi, status: 'ACCEPTED' } }),
+      // Friends, or someone whose friend request to you is waiting: you see who's asking.
+      db.friendship.count({ where: { lowId: lo, highId: hi, OR: [{ status: 'ACCEPTED' }, { status: 'PENDING', askedById: subjectId }] } }),
       db.circleMember.count({
         where: {
           status: 'ACTIVE',

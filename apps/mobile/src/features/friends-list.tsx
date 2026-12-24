@@ -8,6 +8,7 @@ import type { FriendCircle, FriendRequestView, FriendView } from '@alarina/share
 import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
+import { PersonPhoto } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
 import { CircleCover, paletteFor } from './circle-ui';
 import { FriendAvatar } from './friend-ui';
@@ -48,17 +49,22 @@ function RequestCard({ r, busy, onRespond }: { r: FriendRequestView; busy: boole
     <View style={{ width: 156, padding: space.md, paddingTop: space.lg, alignItems: 'center', gap: 6, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.surface }}>
       <LinearGradient colors={[`${b}33`, 'transparent']} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 70 }} />
       <View style={{ width: 68, height: 68, borderRadius: 34, padding: 3, backgroundColor: c.surface, shadowColor: b, shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }}>
-        <View style={{ flex: 1, borderRadius: 31, alignItems: 'center', justifyContent: 'center', backgroundColor: a }}>
-          <Text weight="800" style={{ color: '#FFFFFF', fontSize: 26, lineHeight: 30 }}>
-            {r.name.trim().charAt(0).toUpperCase() || '·'}
-          </Text>
-        </View>
+        {r.photo ? (
+          // Their face first: two people can share a name (ADR 0069).
+          <PersonPhoto userId={r.userId} style={{ flex: 1, borderRadius: 31 }} />
+        ) : (
+          <View style={{ flex: 1, borderRadius: 31, alignItems: 'center', justifyContent: 'center', backgroundColor: a }}>
+            <Text weight="800" style={{ color: '#FFFFFF', fontSize: 26, lineHeight: 30 }}>
+              {r.name.trim().charAt(0).toUpperCase() || '·'}
+            </Text>
+          </View>
+        )}
       </View>
       <Text variant="headline" weight="800" numberOfLines={1} style={{ marginTop: 4 }}>
-        {r.name.split(' ')[0]}
+        {r.name}
       </Text>
       <Text variant="caption1" color="secondaryLabel" numberOfLines={1}>
-        Wants to be friends
+        {r.mutualFriends ? `${r.mutualFriends} mutual friend${r.mutualFriends === 1 ? '' : 's'}` : 'Wants to be friends'}
       </Text>
       <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
         <Pressable

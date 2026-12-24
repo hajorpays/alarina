@@ -12,7 +12,7 @@ export interface Companion {
 
 /** Opposite gender to the member. Before gender is known (and for matchmakers, who aren't asked), Phebe says hello. */
 export function companionFor(gender: Gender | null | undefined): Companion {
-  return gender === 'WOMAN' ? { name: 'Obi', meaning: '“Heart” in Igbo' } : { name: 'Phebe', meaning: '“Bright one”, a helper of many (Romans 16:1–2)' };
+  return gender === 'WOMAN' ? { name: 'Obi', meaning: '“Heart” in Igbo' } : { name: 'Phebe', meaning: '“Bright one”, a helper of many' };
 }
 
 /** Who a word is mostly for. */
@@ -90,6 +90,32 @@ export const wordRef = (w: Pick<LoveWord, 'chapter' | 'verse'>) => `MyAlárinà 
 export function wordsFor(gender: Gender | null | undefined): LoveWord[] {
   const mine: WordAudience | null = gender === 'WOMAN' ? 'WOMEN' : gender === 'MAN' ? 'MEN' : null;
   return LOVE_WORDS.filter((w) => w.audience === 'ALL' || w.audience === mine);
+}
+
+/**
+ * The words in a fixed shuffled order, so neighbouring days differ in theme. The app, the server
+ * and the Home Screen widget all use this order, so they show the same word on the same day.
+ */
+export function wordDeck(gender: Gender | null | undefined): LoveWord[] {
+  const words = [...wordsFor(gender)];
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  for (let i = words.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [words[i], words[j]] = [words[j]!, words[i]!];
+  }
+  return words;
+}
+
+/** Days since 1 January 1970 on a clock `offsetMinutes` ahead of UTC (Lagos: 60). */
+export function wordDayNumber(date: Date, offsetMinutes: number): number {
+  return Math.floor((date.getTime() + offsetMinutes * 60_000) / 86_400_000);
+}
+
+/** The word for a day: the same for everyone with the same companion, all day. */
+export function wordForDay(gender: Gender | null | undefined, day: number): LoveWord {
+  const deck = wordDeck(gender);
+  return deck[((day % deck.length) + deck.length) % deck.length]!;
 }
 
 export type NudgeKind = 'FRIEND_CIRCLE_NEW' | 'OWN_CIRCLE_NEW' | 'INTERESTS_WAITING' | 'FINISH_SETUP' | 'FIND_A_CIRCLE' | 'ADD_FRIENDS';

@@ -19,6 +19,12 @@ import { haptic, Text } from './primitives';
 const LIQUID = Platform.OS === 'ios' && isLiquidGlassAvailable();
 
 /** A glass surface: native Liquid Glass where available, a system blur everywhere else. */
+/** Web only: a stacking context on the glass, with its frosted layers behind the content. */
+const WEB_LAYERS =
+  Platform.OS === 'web'
+    ? { box: { zIndex: 0 } as ViewStyle, layer: { zIndex: -1 } as ViewStyle }
+    : { box: undefined, layer: undefined };
+
 export function Glass({
   children,
   style,
@@ -56,18 +62,27 @@ export function Glass({
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: onPhoto ? 'rgba(255,255,255,0.22)' : c.glassBorder,
         },
+        WEB_LAYERS.box,
         style,
       ]}
     >
+      {/*
+        The frosted layers never take a tap, and on the web they sit behind the content: browsers
+        paint positioned layers over unpositioned ones, and a text box isn't positioned there, so
+        without this the glass covered it and it couldn't be clicked or typed into.
+      */}
       <BlurView
+        pointerEvents="none"
         intensity={onPhoto ? 40 : 60}
         tint={onPhoto || dark ? 'systemThinMaterialDark' : 'systemThinMaterialLight'}
         experimentalBlurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : undefined}
-        style={StyleSheet.absoluteFill}
+        style={[StyleSheet.absoluteFill, WEB_LAYERS.layer]}
       />
       <View
+        pointerEvents="none"
         style={[
           StyleSheet.absoluteFill,
+          WEB_LAYERS.layer,
           { backgroundColor: tint ?? (onPhoto ? 'rgba(20,20,24,0.28)' : c.glass) },
         ]}
       />

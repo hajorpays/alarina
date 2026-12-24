@@ -46,6 +46,7 @@ import { AnalyticsModule } from './analytics/analytics.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { RealtimeGatewayModule, RealtimeModule } from './realtime/realtime.module';
 import { HealthController } from './health/health.controller';
+import { AppLinksController } from './app-links/app-links.controller';
 import { HttpMetricsMiddleware, ObservabilityModule } from './observability/observability.module';
 import { DevController } from './dev/dev.controller';
 import { DevEmailController } from './dev/dev-email.controller';
@@ -67,7 +68,7 @@ export class AppModule implements NestModule {
     const throttleStorage = config.env === 'test' ? undefined : new RedisThrottlerStorage(config.redisUrl);
     const devToolsEnabled =
       (config.env === 'development' || config.env === 'test') && config.sms.provider === 'mock';
-    const controllers: Type[] = [HealthController];
+    const controllers: Type[] = [HealthController, AppLinksController];
     if (devToolsEnabled) controllers.push(DevController);
     if ((config.env === 'development' || config.env === 'test') && config.email.provider === 'mock')
       controllers.push(DevEmailController);

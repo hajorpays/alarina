@@ -597,6 +597,10 @@ export interface FriendRequestView {
   userId: string;
   name: string;
   createdAt: string;
+  /** Their main photo can be shown (ADR 0069): two people can share a name. */
+  photo: boolean;
+  /** Friends you both have, to help tell who it is. */
+  mutualFriends: number;
 }
 
 /** A friend you could bring into a circle you're in. Never says whether they're single. */

@@ -223,6 +223,24 @@ body {
 /* Keyboard focus ring. In the base layer so a component can opt out with `outline-none`
    (e.g. the ⌘K search box, which sits in its own glass panel). */
 @layer base {
+  /* Everything you can press shows a pointing hand; disabled ones don't. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab'],
+  [role='menuitem'],
+  [role='option'],
+  [role='switch'],
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
+  }
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;

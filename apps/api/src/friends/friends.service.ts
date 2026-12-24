@@ -159,7 +159,28 @@ export class FriendsService {
       include: { asker: { select: { id: true, preferredName: true } } },
       orderBy: { createdAt: 'desc' },
     });
-    return rows.map((f) => ({ id: f.id, userId: f.asker.id, name: f.asker.preferredName ?? FALLBACK_NAME, createdAt: f.createdAt.toISOString() }));
+    if (!rows.length) return [];
+    // Friends you both have: a quick way to tell two people with the same name apart.
+    const accepted = await this.prisma.friendship.findMany({
+      where: { status: 'ACCEPTED', OR: [userId, ...rows.map((f) => f.asker.id)].flatMap((id) => [{ lowId: id }, { highId: id }]) },
+      select: { lowId: true, highId: true },
+    });
+    const friendsOf = new Map<string, Set<string>>();
+    for (const f of accepted) {
+      for (const [a, b] of [[f.lowId, f.highId], [f.highId, f.lowId]] as const) {
+        if (!friendsOf.has(a)) friendsOf.set(a, new Set());
+        friendsOf.get(a)!.add(b);
+      }
+    }
+    const mine = friendsOf.get(userId) ?? new Set<string>();
+    return rows.map((f) => ({
+      id: f.id,
+      userId: f.asker.id,
+      name: f.asker.preferredName ?? FALLBACK_NAME,
+      createdAt: f.createdAt.toISOString(),
+      photo: true,
+      mutualFriends: [...(friendsOf.get(f.asker.id) ?? [])].filter((id) => mine.has(id)).length,
+    }));
   }
 
   async respond(userId: string, id: string, accept: boolean, requestId?: string): Promise<void> {

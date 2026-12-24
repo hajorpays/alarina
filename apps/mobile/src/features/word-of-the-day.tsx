@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WORD_THEMES, wordRef, wordsFor, type CompanionToday, type WordTheme } from '@alarina/shared';
+import { WORD_THEMES, wordDayNumber, wordDeck, wordForDay, type CompanionToday, type Gender, type WordTheme } from '@alarina/shared';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { clipboard } from '@/lib/native';
@@ -48,20 +48,35 @@ async function withLink(text: string): Promise<string> {
 function shareWordsWithWidget(t: CompanionToday | null): void {
   if (!t) return writeWidgetWords([]);
   // With its theme, so the widget shows the same calm photo as the card in the app.
-  const words = wordsFor(t.companion.name === 'Obi' ? 'WOMAN' : null).map((w) => ({ text: w.text, theme: w.theme }));
-  let seed = 7;
-  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-  for (let i = words.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [words[i], words[j]] = [words[j]!, words[i]!];
-  }
-  writeWidgetWords(words);
+  writeWidgetWords(wordDeck(genderOf(t)).map((w) => ({ text: w.text, theme: w.theme })));
+}
+
+/** Obi is a woman's companion, Phebe a man's (ADR 0039). */
+function genderOf(t: CompanionToday): Gender {
+  return t.companion.name === 'Obi' ? 'WOMAN' : 'MAN';
+}
+
+/** Today on this phone's clock, as the widget counts it. */
+function localDay(): number {
+  return wordDayNumber(new Date(), -new Date().getTimezoneOffset());
+}
+
+/**
+ * The word for a day, from the same shuffled order the widget uses, so the card in the app always
+ * matches the widget. `day` comes from a widget tap (alarina://word?d=…), so after midnight it
+ * still opens the word that was on the widget; anything far from today is ignored.
+ */
+function withWordFor(t: CompanionToday, day?: string): CompanionToday {
+  const today = localDay();
+  const asked = day !== undefined && /^\d{1,6}$/.test(day) ? Number(day) : NaN;
+  const d = Number.isFinite(asked) && Math.abs(asked - today) <= 1 ? asked : today;
+  return { ...t, word: wordForDay(genderOf(t), d) };
 }
 
 export function WordOfTheDay() {
   const { status } = useSession();
   const path = usePathname();
-  const { share: shareParam } = useGlobalSearchParams<{ share?: string }>();
+  const { share: shareParam, d: dayParam } = useGlobalSearchParams<{ share?: string; d?: string }>();
   const [today, setToday] = useState<CompanionToday>();
   const [open, setOpen] = useState(false);
   // The widget's Share button (alarina://word?share=1): the share sheet opens by itself.
@@ -80,7 +95,7 @@ export function WordOfTheDay() {
       void api<CompanionToday>('/companion')
         .then((t) => {
           shareWordsWithWidget(t);
-          setToday(t);
+          setToday(withWordFor(t, dayParam));
           setAutoShare(shareParam === '1');
           setOpen(true);
           void markWordDay();
@@ -99,7 +114,7 @@ export function WordOfTheDay() {
         shareWordsWithWidget(t);
         const last = Number((await prefs.get(LAST_SHOWN).catch(() => null)) ?? 0);
         if (Date.now() - last < AGAIN_AFTER_MS) return;
-        setToday(t);
+        setToday(withWordFor(t));
         setOpen(true);
         await prefs.set(LAST_SHOWN, String(Date.now())).catch(() => undefined);
         await markWordDay();
@@ -107,7 +122,7 @@ export function WordOfTheDay() {
         // Not worth interrupting anyone over; it tries again next time the app opens.
       }
     })();
-  }, [status, path, shareParam]);
+  }, [status, path, shareParam, dayParam]);
 
   if (!today) return null;
   return (
@@ -188,7 +203,7 @@ export function WordSheet({
   const name = mascotName(today.companion.name);
   const { word } = today;
   const backdrop = wordBackdrop(word.theme);
-  const text = `“${word.text}”\n— ${wordRef(word)}\n\nMyAlárinà · love finds you through your people`;
+  const text = `“${word.text}”\n\nMyAlárinà · love finds you through your people`;
 
   // The photo drifts in slowly while the word is open, as if the camera breathes.
   const drift = useSharedValue(1);
@@ -206,7 +221,7 @@ export function WordSheet({
       if (Platform.OS !== 'web' && card.current && (await Sharing.isAvailableAsync())) {
         const { captureRef } = await import('react-native-view-shot');
         const uri = await captureRef(card.current as unknown as Parameters<typeof captureRef>[0], { format: 'png', quality: 1, result: 'tmpfile' });
-        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: wordRef(word), UTI: 'public.png' });
+        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Word for the day', UTI: 'public.png' });
       } else {
         await shareMessage(await withLink(text));
       }
@@ -275,7 +290,7 @@ export function WordSheet({
                   Word for the day · from {today.companion.name}
                 </Text>
                 <Text weight="800" style={{ fontFamily: rounded, fontSize: 19, color: '#FFFFFF', letterSpacing: -0.2 }}>
-                  {wordRef(word)}
+                  {WORD_THEMES[word.theme]}
                 </Text>
               </View>
             </Animated.View>
@@ -368,7 +383,7 @@ export function CompanionCard() {
               Word for the day
             </Text>
             <Text variant="caption1" weight="800" style={{ color: '#FFFFFF', letterSpacing: 0.3 }}>
-              {wordRef(today.word)}
+              {WORD_THEMES[today.word.theme]}
             </Text>
           </View>
           <Text numberOfLines={4} style={{ fontFamily: serif, fontSize: 22, lineHeight: 30, color: '#FFFFFF' }}>

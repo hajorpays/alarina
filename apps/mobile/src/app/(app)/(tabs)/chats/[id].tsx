@@ -1176,7 +1176,7 @@ function ConsentCard({ busy, onAgree, bottom }: { busy: boolean; onAgree: () => 
   // How chats work now (ADR 0067), in four tiles. Plain facts, no fine print.
   const facts: { icon: IconName; title: string; body: string }[] = [
     { icon: 'lock', title: 'Private', body: 'Only the people in this chat can read it.' },
-    { icon: 'chatsOutline', title: 'Messages stay', body: 'Like WhatsApp. Disappearing messages are up to you.' },
+    { icon: 'chatsOutline', title: 'Messages stay', body: 'Your chats are kept. Disappearing messages are up to you.' },
     { icon: 'photoLine', title: 'Photos stay', body: 'Or send one as view once.' },
     { icon: 'shield', title: 'Looked after', body: 'Encrypted when stored. Reviewed only if reported.' },
   ];
@@ -1250,7 +1250,7 @@ function ConsentCard({ busy, onAgree, bottom }: { busy: boolean; onAgree: () => 
             </Text>
           </Pressable>
           <Text variant="caption1" color="tertiaryLabel" align="center">
-            Chats are deleted 90 days after they end. Change this anytime in Privacy.
+            You can change these anytime in Privacy.
           </Text>
         </Animated.View>
       </Glass>

@@ -130,8 +130,20 @@ struct AlarinaProvider: AppIntentTimelineProvider {
 private let discoverURL = URL(string: "alarina://discover")!
 private let chatsURL = URL(string: "alarina://chats")!
 private let signInURL = URL(string: "alarina://sign-in")!
-private let wordURL = URL(string: "alarina://word")!
-private let shareWordURL = URL(string: "alarina://word?share=1")!
+/// Days since 1 January 1970 on this phone's clock: the same count the app uses, so a tap opens
+/// exactly the word the widget shows.
+private func wordDay(_ date: Date) -> Int {
+    let local = date.timeIntervalSince1970 + Double(TimeZone.current.secondsFromGMT(for: date))
+    return Int((local / 86_400).rounded(.down))
+}
+
+private func wordURL(_ date: Date) -> URL {
+    URL(string: "alarina://word?d=\(wordDay(date))")!
+}
+
+private func shareWordURL(_ date: Date) -> URL {
+    URL(string: "alarina://word?share=1&d=\(wordDay(date))")!
+}
 
 private func greeting(_ date: Date) -> String {
     switch Calendar.current.component(.hour, from: date) {
@@ -510,7 +522,7 @@ private struct LargeView: View {
                     .frame(height: 58)
                     HStack(spacing: 8) {
                         WidgetButton(title: "Open Discover", icon: "arrow", url: discoverURL, filled: true)
-                        WidgetButton(title: "Today\u{2019}s word", icon: "sun", url: wordURL)
+                        WidgetButton(title: "Today\u{2019}s word", icon: "sun", url: wordURL(entry.date))
                     }
                 }
                 .padding(16)
@@ -699,8 +711,8 @@ private func loadWords() -> [WordItem] {
 
 private func word(for date: Date, in words: [WordItem]) -> WordItem? {
     guard !words.isEmpty else { return nil }
-    let day = Calendar.current.ordinality(of: .day, in: .era, for: date) ?? 0
-    return words[day % words.count]
+    let day = wordDay(date)
+    return words[((day % words.count) + words.count) % words.count]
 }
 
 struct WordProvider: TimelineProvider {
@@ -816,7 +828,7 @@ private struct WordSmallView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(.white)
         .shadow(color: .black.opacity(0.3), radius: 6, y: 1)
-        .widgetURL(shareWordURL)
+        .widgetURL(shareWordURL(entry.date))
     }
 }
 
@@ -839,7 +851,7 @@ private struct WordMediumView: View {
             HStack(spacing: 10) {
                 Signature(theme: entry.theme, size: 12)
                 // Straight to the share sheet (WhatsApp, Status, anywhere), as a picture.
-                Link(destination: shareWordURL) {
+                Link(destination: shareWordURL(entry.date)) {
                     Glyph("share", size: 15)
                         .frame(width: 34, height: 34)
                         .background { GlassFill() }
@@ -851,7 +863,7 @@ private struct WordMediumView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(.white)
         .shadow(color: .black.opacity(0.3), radius: 6, y: 1)
-        .widgetURL(wordURL)
+        .widgetURL(wordURL(entry.date))
     }
 }
 
@@ -890,7 +902,7 @@ private struct WordLargeView: View {
             Signature(theme: entry.theme, size: 13)
                 .padding(.top, 14)
             Spacer(minLength: 8)
-            Link(destination: shareWordURL) {
+            Link(destination: shareWordURL(entry.date)) {
                 HStack(spacing: 7) {
                     Glyph("share", size: 15)
                     Text("Share the word").font(.system(size: 14, weight: .semibold, design: .rounded))
@@ -904,7 +916,7 @@ private struct WordLargeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(.white)
         .shadow(color: .black.opacity(0.3), radius: 6, y: 1)
-        .widgetURL(wordURL)
+        .widgetURL(wordURL(entry.date))
     }
 }
 
@@ -919,7 +931,7 @@ private struct WordRectangularView: View {
             .lineLimit(3)
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetAccentable()
-            .widgetURL(wordURL)
+            .widgetURL(wordURL(entry.date))
     }
 }
 
