@@ -1,5 +1,6 @@
 import { APP_CONFIG, type AppConfig } from '../src/config/env';
-import { api, createTestApp, resetDb, signInNamed, type TestContext } from './helpers';
+import { CryptoService } from '../src/crypto/crypto.service';
+import { api, createTestApp, resetDb, signInNamed, tokenFromLink, type TestContext } from './helpers';
 
 // All people and numbers are fictional.
 const p = (n: number, name: string) => ({
@@ -64,6 +65,33 @@ describe('Friend requests show who is asking; app link files', () => {
     // Turned down: closed again.
     await ada.a.post(`/friends/requests/${req.id}/respond`, { accept: false }).expect(204);
     await ada.a.get(`/people/${bayo.id}/photos/0`).expect(404);
+  });
+
+  it('a friend’s private invite link makes you friends at once, once; Undo unfriends', async () => {
+    const [ada, bayo, dapo] = [await person(ADA), await person(BAYO), await person(DAPO)];
+    const make = async (body: Record<string, unknown>) =>
+      tokenFromLink((await ada.a.post('/nominations', { nomineeName: 'Bayo', relationship: 'FRIEND', ...body }).expect(201)).body.share.link as string);
+    const token = await make({ channel: 'LINK' });
+
+    // Your own link does nothing for you.
+    await ada.a.post('/invitations/open', { token }).expect(404);
+    expect((await bayo.a.post('/invitations/open', { token }).expect(200)).body).toEqual({ kind: 'FRIEND', friendId: ada.id, name: 'Adaeze' });
+    expect((await ada.a.get('/circles/friends').expect(200)).body.map((f: { userId: string }) => f.userId)).toEqual([bayo.id]);
+    // Opening it again is harmless; nobody else can use it.
+    expect((await bayo.a.post('/invitations/open', { token }).expect(200)).body.kind).toBe('FRIEND');
+    await dapo.a.post('/invitations/open', { token }).expect(404);
+
+    // Undo.
+    await bayo.a.del(`/friends/${ada.id}`).expect(204);
+    expect((await ada.a.get('/circles/friends').expect(200)).body).toEqual([]);
+
+    // An email invite only opens for the address it went to: a forwarded one is refused.
+    await ada.a.post('/nominations', { nomineeName: 'Bayo', relationship: 'FRIEND', channel: 'EMAIL', email: 'someone.private@example.com', hideMyName: true }).expect(201);
+    const emailed = 'e'.repeat(43);
+    const inv = await ctx.prisma.invitation.findFirstOrThrow({ where: { channel: 'EMAIL' } });
+    await ctx.prisma.invitation.update({ where: { id: inv.id }, data: { tokenHash: ctx.app.get(CryptoService).sha256(emailed) } });
+    await dapo.a.post('/invitations/open', { token: emailed }).expect(404);
+    expect((await ctx.prisma.invitation.findUniqueOrThrow({ where: { id: inv.id } })).status).toBe('PENDING');
   });
 
   it('serves the Apple app link file with the team id, and 404s without one', async () => {

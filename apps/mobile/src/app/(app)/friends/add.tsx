@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { shareMessage } from '@/lib/share';
 import { forgetInviteLink } from '@/lib/invite';
@@ -67,6 +67,16 @@ export default function AddFriends() {
       setBusy(undefined);
     }
   }
+
+  // A friend's link sends the request as soon as it opens: opening it was the yes. A slip
+  // costs nothing, since they still have to accept, and the request can be withdrawn.
+  const autoSent = useRef(false);
+  useEffect(() => {
+    if (!sendable || !linked || autoSent.current) return;
+    autoSent.current = true;
+    void send(linked.toUpperCase());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the screen opens from a link
+  }, []);
 
   async function reset() {
     setBusy('reset');
@@ -176,16 +186,16 @@ ${link}`).then((r) => r === 'copied' && toast.success('Link copied. Paste it to 
         </View>
       ) : (
       <>
-      {/* Opened from a friend's link: one tap to send. */}
+      {/* Opened from a friend's link: the request goes by itself; a retry only if it didn't. */}
       {linked && sendable ? (
         <View style={{ padding: space.lg, gap: space.md, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface }}>
           <Text variant="title3" weight="800">
-            Add your friend?
+            {busy === 'send' ? 'Sending your friend request…' : 'Add your friend'}
           </Text>
           <Text variant="subheadline" color="secondaryLabel">
             From the link you opened. You&apos;re friends once they accept.
           </Text>
-          <Button title={busy === 'send' ? 'Sending…' : 'Send Friend Request'} icon="personAdd" disabled={!!busy} onPress={() => void send(linked)} />
+          {busy === 'send' ? null : <Button title="Try Again" icon="personAdd" disabled={!!busy} onPress={() => void send(linked.toUpperCase())} />}
         </View>
       ) : null}
 

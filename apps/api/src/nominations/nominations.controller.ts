@@ -17,6 +17,7 @@ import type { Response } from 'express';
 import {
   type CreateNominationResponse,
   type InvitationView,
+  type InviteOpenResult,
   type NominationSummary,
   type SignInResponse,
 } from '@alarina/shared';
@@ -130,5 +131,20 @@ export class InvitationsController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   async decline(@Body() dto: DeclineInvitationDto, @Req() req: AppRequest): Promise<void> {
     await this.invitations.decline(dto.token, dto.doNotContactAgain === true, requestIdOf(req));
+  }
+}
+
+/** A private invite link opened by someone signed in (the app's /i/ screen). */
+@ApiTags('invitations')
+@Controller('invitations')
+export class SignedInInvitationsController {
+  constructor(private readonly invitations: InvitationsService) {}
+
+  @Post('open')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: "Open a private invite link: a friend's link makes you friends at once; a circle invite is claimed next." })
+  open(@CurrentAuth() auth: AuthContext, @Body() dto: InvitationTokenDto, @Req() req: AppRequest): Promise<InviteOpenResult> {
+    return this.invitations.openSignedIn(auth.userId, dto.token, requestIdOf(req));
   }
 }

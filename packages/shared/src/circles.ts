@@ -668,6 +668,16 @@ export interface CircleInviteClaim {
   circleId: string;
 }
 
+/**
+ * A private invite link opened in the app by someone signed in. A circle invite is then claimed
+ * through the circle's own route (ADR 0037). A friend's private link makes you friends at once, with Undo
+ * (`friendId`, `name`). An unnamed invite (ADR 0028) only says you're in, naming nobody.
+ */
+export type InviteOpenResult =
+  | { kind: 'CIRCLE' }
+  | { kind: 'FRIEND'; friendId: string; name: string }
+  | { kind: 'JOINED' };
+
 /** Where you stand with a fellow member (ADR 0053). Never says whether they liked you. */
 export type CircleMemberState = 'NEW' | 'INTERESTED' | 'NOT_NOW' | 'MATCHED' | 'CHATTING';
 

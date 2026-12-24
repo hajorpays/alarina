@@ -6,6 +6,7 @@ import {
   maskPhone,
   type AcceptCodeSent,
   type InvitationView,
+  type InviteOpenResult,
   type MeResponse,
 } from '@alarina/shared';
 import type { SignInContact } from '../auth/contact';
@@ -34,6 +35,9 @@ const NOT_FOUND = () =>
     'INVITATION_NOT_FOUND',
     "This invitation link isn't valid. It may have been replaced by a newer link.",
   );
+const LINK_GONE = () =>
+  new AppError(HttpStatus.NOT_FOUND, 'INVITATION_NOT_FOUND', "This invite link isn't valid any more. Ask your friend to send a new one.");
+const pairOf = (a: string, b: string) => (a < b ? { lowId: a, highId: b } : { lowId: b, highId: a });
 const CLOSED = () =>
   new AppError(HttpStatus.CONFLICT, 'INVITATION_CLOSED', 'This invitation is no longer open.');
 
@@ -184,6 +188,50 @@ export class InvitationsService {
         },
       },
     );
+  }
+
+  /**
+   * A private invite link opened by someone already signed in (the app's /i/ screen). A circle
+   * invite becomes their circle invite (ADR 0037). Any other link is accepted and, unless the
+   * inviter chose to stay unnamed (ADR 0028), makes the two friends at once: opening a friend's
+   * private link was the yes, and the app offers Undo. An email invite only works for the
+   * address it was sent to, so a forwarded email can't be used by someone else.
+   */
+  async openSignedIn(userId: string, token: string, requestId?: string): Promise<InviteOpenResult> {
+    const inv = await this.load(token).catch(() => {
+      throw LINK_GONE();
+    });
+    // A circle invite: the app claims it through the circle's own route (ADR 0037).
+    if (inv.nomination.circleId) return { kind: 'CIRCLE' };
+    const nominatorId = inv.nomination.nominatorId;
+    const named = !inv.nomination.hideNominator;
+    const result = async (): Promise<InviteOpenResult> => {
+      if (!named) return { kind: 'JOINED' };
+      const friends = await this.prisma.friendship.count({ where: { ...pairOf(userId, nominatorId), status: 'ACCEPTED' } });
+      return friends ? { kind: 'FRIEND', friendId: nominatorId, name: inv.nomination.nominator.preferredName ?? 'Your friend' } : { kind: 'JOINED' };
+    };
+    const status = effectiveStatus(inv, new Date());
+    if (status === 'ACCEPTED' && inv.acceptedUserId === userId) return result(); // opened twice
+    if (status !== 'PENDING' || userId === nominatorId) throw LINK_GONE();
+    if (inv.channel !== 'LINK') {
+      const me = await this.prisma.user.findUnique({ where: { id: userId }, select: { emailHash: true, emailVerifiedAt: true, phoneHash: true } });
+      const mine = [me?.emailVerifiedAt ? me.emailHash : null, me?.phoneHash].filter(Boolean);
+      if (!mine.includes(inv.nomination.contactHash)) throw LINK_GONE();
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const { count } = await tx.invitation.updateMany({
+        where: { id: inv.id, status: 'PENDING', expiresAt: { gt: now } },
+        data: { status: 'ACCEPTED', respondedAt: now, closedAt: now, acceptedUserId: userId, shareJoinedWithNominator: named },
+      });
+      if (count === 0) throw LINK_GONE();
+      if (named) await this.friends.fromInvitation(tx, nominatorId, userId);
+      await this.audit.record(
+        { actorType: 'USER', actorUserId: userId, action: 'invitation.accepted', targetType: 'invitation', targetId: inv.id, metadata: { sharedWithNominator: named, signedIn: true }, requestId },
+        tx,
+      );
+    });
+    return result();
   }
 
   /** Declining needs no sign-in. Opting out closes every pending invitation to this number. */
