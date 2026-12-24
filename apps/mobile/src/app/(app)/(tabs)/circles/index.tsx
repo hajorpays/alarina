@@ -15,7 +15,8 @@ import { Icon, type IconName } from '@/ui/icon';
 import { Glass, GlassButton, MODELS, PersonPhoto, TabHeader } from '@/ui/kit';
 import { Banner, Button, EmptyState, haptic, Loading, Text } from '@/ui/primitives';
 import { CircleCover, QuietButton, RequestCard, Segmented } from '@/features/circle-ui';
-import { FriendCircles, FriendGrid, FriendRequests } from '@/features/friends-list';
+import { FriendCircles, FriendGrid } from '@/features/friends-list';
+import { FriendRequests } from '@/features/friend-requests';
 import { Heading, InboxButton, JoinedCard, WaitingRow } from '@/features/joined-circles';
 import { getActiveCircle, minePath, setActiveCircle, useActiveCircle } from '@/features/active-circle';
 import { CircleSwitcher } from '@/features/circle-switcher';
@@ -106,7 +107,7 @@ export default function Circles() {
       <TourTarget id="circles.header" scroll={scroll}>
       <TabHeader title="Circles" subtitle="Circles of singles, through people you know" trailing={
           <View style={{ flexDirection: 'row', gap: space.sm }}>
-            <InboxButton count={offers.length + (data?.passOffers.length ?? 0)} />
+            <InboxButton count={offers.length + (data?.passOffers.length ?? 0) + (data?.requests.length ?? 0)} />
             <GlassButton icon="search" label="Find a Circle" onPress={() => router.push('/circle/find')} />
           </View>
         } />

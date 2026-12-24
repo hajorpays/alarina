@@ -156,7 +156,7 @@ export class FriendsService {
   async incoming(userId: string): Promise<FriendRequestView[]> {
     const rows = await this.prisma.friendship.findMany({
       where: { status: 'PENDING', askedById: { not: userId }, OR: [{ lowId: userId }, { highId: userId }], asker: { status: 'ACTIVE', ...HAS_FACE } },
-      include: { asker: { select: { id: true, preferredName: true } } },
+      include: { asker: { select: { id: true, preferredName: true, createdAt: true } } },
       orderBy: { createdAt: 'desc' },
     });
     if (!rows.length) return [];
@@ -180,6 +180,7 @@ export class FriendsService {
       createdAt: f.createdAt.toISOString(),
       photo: true,
       mutualFriends: [...(friendsOf.get(f.asker.id) ?? [])].filter((id) => mine.has(id)).length,
+      memberSince: new Date(Date.UTC(f.asker.createdAt.getUTCFullYear(), f.asker.createdAt.getUTCMonth(), 1)).toISOString().slice(0, 10),
     }));
   }
 

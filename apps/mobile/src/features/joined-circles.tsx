@@ -288,7 +288,7 @@ const styles = StyleSheet.create({
   glass: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: 'rgba(18,18,22,0.42)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.3)' },
 });
 
-/** The Circles inbox: invites and Spotlight offers waiting for your yes, with a count. */
+/** The Circles inbox: friend requests, invites, passes and Spotlight offers waiting for your yes, with a count. */
 export function InboxButton({ count }: { count: number }) {
   const c = useColors();
   return (

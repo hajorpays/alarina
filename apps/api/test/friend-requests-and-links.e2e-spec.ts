@@ -53,6 +53,7 @@ describe('Friend requests show who is asking; app link files', () => {
     await bayo.a.post('/friends/requests', { code }).expect(200);
     const [req] = (await ada.a.get('/friends/requests').expect(200)).body;
     expect(req).toMatchObject({ userId: bayo.id, name: 'Bayo', photo: true, mutualFriends: 1 });
+    expect(req.memberSince).toMatch(/^\d{4}-\d{2}-01$/);
 
     // While the request waits Ada sees who is asking: the main photo only.
     await ada.a.get(`/people/${bayo.id}/photos/0`).expect(200);

@@ -1,101 +1,19 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useScreen } from '@/lib/screen';
-import Animated, { FadeInDown, FadeInRight, LinearTransition } from 'react-native-reanimated';
-import type { FriendCircle, FriendRequestView, FriendView } from '@alarina/shared';
+import Animated, { FadeInDown, FadeInRight } from 'react-native-reanimated';
+import type { FriendCircle, FriendView } from '@alarina/shared';
 import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
-import { PersonPhoto } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
-import { CircleCover, paletteFor } from './circle-ui';
+import { CircleCover } from './circle-ui';
 import { FriendAvatar } from './friend-ui';
 import { matches, NoResults, SearchField } from '@/ui/search-field';
 import { stagger } from '@/ui/motion';
 
 /** People asking to be friends: a row of cards you answer with one tap. Declining is silent. */
-export function FriendRequests({ requests, busy, onRespond }: { requests: FriendRequestView[]; busy?: string; onRespond: (id: string, accept: boolean) => void }) {
-  const c = useColors();
-  if (!requests.length) return null;
-  return (
-    <View style={{ marginTop: space.lg }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginHorizontal: space.xl, marginBottom: space.md }}>
-        <Text variant="title3" weight="800">
-          Requests
-        </Text>
-        <View style={{ minWidth: 24, height: 24, paddingHorizontal: 7, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint }}>
-          <Text variant="caption1" weight="800" style={{ color: '#FFFFFF' }}>
-            {requests.length}
-          </Text>
-        </View>
-      </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={156 + space.md} decelerationRate="fast" contentContainerStyle={{ gap: space.md, paddingHorizontal: space.lg }}>
-        {requests.map((r, i) => (
-          <Animated.View key={r.id} entering={FadeInRight.delay(stagger(i))} layout={LinearTransition}>
-            <RequestCard r={r} busy={busy === r.id} onRespond={(accept) => onRespond(r.id, accept)} />
-          </Animated.View>
-        ))}
-      </ScrollView>
-    </View>
-  );
-}
-
-function RequestCard({ r, busy, onRespond }: { r: FriendRequestView; busy: boolean; onRespond: (accept: boolean) => void }) {
-  const c = useColors();
-  const [a, b] = paletteFor(r.userId);
-  return (
-    <View style={{ width: 156, padding: space.md, paddingTop: space.lg, alignItems: 'center', gap: 6, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.surface }}>
-      <LinearGradient colors={[`${b}33`, 'transparent']} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 70 }} />
-      <View style={{ width: 68, height: 68, borderRadius: 34, padding: 3, backgroundColor: c.surface, shadowColor: b, shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }}>
-        {r.photo ? (
-          // Their face first: two people can share a name (ADR 0069).
-          <PersonPhoto userId={r.userId} style={{ flex: 1, borderRadius: 31 }} />
-        ) : (
-          <View style={{ flex: 1, borderRadius: 31, alignItems: 'center', justifyContent: 'center', backgroundColor: a }}>
-            <Text weight="800" style={{ color: '#FFFFFF', fontSize: 26, lineHeight: 30 }}>
-              {r.name.trim().charAt(0).toUpperCase() || '·'}
-            </Text>
-          </View>
-        )}
-      </View>
-      <Text variant="headline" weight="800" numberOfLines={1} style={{ marginTop: 4 }}>
-        {r.name}
-      </Text>
-      <Text variant="caption1" color="secondaryLabel" numberOfLines={1}>
-        {r.mutualFriends ? `${r.mutualFriends} mutual friend${r.mutualFriends === 1 ? '' : 's'}` : 'Wants to be friends'}
-      </Text>
-      <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
-        <Pressable
-          disabled={busy}
-          onPress={() => {
-            haptic.tap();
-            onRespond(false);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={`Not now, ${r.name}`}
-          style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill, transform: [{ scale: pressed ? 0.9 : 1 }] })}
-        >
-          <Icon name="close" size={16} color={c.secondaryLabel} />
-        </Pressable>
-        <Pressable
-          disabled={busy}
-          onPress={() => {
-            haptic.success();
-            onRespond(true);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={`Accept ${r.name}`}
-          style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint, opacity: busy ? 0.5 : 1, transform: [{ scale: pressed ? 0.9 : 1 }] })}
-        >
-          <Icon name="check" size={17} color="#FFFFFF" />
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-
 /** Your friends as a two-column grid. Each tile shows the circles that friend runs. */
 export function FriendGrid({ list, onAdd }: { list: FriendView[]; onAdd: () => void }) {
   const c = useColors();

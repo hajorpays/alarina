@@ -1,8 +1,8 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition, useReducedMotion } from 'react-native-reanimated';
-import type { IncomingPassOffer, MembershipView } from '@alarina/shared';
+import type { FriendRequestView, IncomingPassOffer, MembershipView } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 import { radius, rounded, space } from '@/theme/tokens';
@@ -12,10 +12,11 @@ import { Icon, type IconName } from '@/ui/icon';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { untilDate } from '@/features/circle-cards';
+import { RequestList } from '@/features/friend-requests';
 import { CircleCover, QuietButton } from '@/features/circle-ui';
 import { DUR, exitMs, stagger } from '@/ui/motion';
 
-type Filter = 'all' | 'invites' | 'passes' | 'spotlight';
+type Filter = 'all' | 'friends' | 'invites' | 'passes' | 'spotlight';
 const AMBER = '#F08A24';
 const VIOLET = '#6A55E8';
 
@@ -23,16 +24,34 @@ const VIOLET = '#6A55E8';
 export default function CircleInbox() {
   const c = useColors();
   const { data: loaded, error, refresh, refreshing, reload } = useLoad(() =>
-    Promise.all([api<MembershipView[]>('/circles/memberships'), api<IncomingPassOffer[]>('/circles/pass-offers')]),
+    Promise.all([api<MembershipView[]>('/circles/memberships'), api<IncomingPassOffer[]>('/circles/pass-offers'), api<FriendRequestView[]>('/friends/requests')]),
   );
-  const [filter, setFilter] = useState<Filter>('all');
+  // "See all" on Circles opens straight on friend requests.
+  const { filter: start } = useLocalSearchParams<{ filter?: string }>();
+  const [filter, setFilter] = useState<Filter>(start === 'friends' ? 'friends' : 'all');
+  const [busy, setBusy] = useState<string>();
+  const [answered, setAnswered] = useState<string[]>([]);
   if (!loaded) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
-  const [data, passes] = loaded;
+  const [data, passes, allRequests] = loaded;
+  const requests = allRequests.filter((r) => !answered.includes(r.id));
   const invites = data.filter((m) => m.status === 'INVITED');
   const offers = data.filter((m) => m.spotlightOffer);
-  const total = invites.length + offers.length + passes.length;
-  const kinds = [invites.length, passes.length, offers.length].filter(Boolean).length;
+  const total = requests.length + invites.length + offers.length + passes.length;
+  const kinds = [requests.length, invites.length, passes.length, offers.length].filter(Boolean).length;
   const done = () => void reload();
+
+  async function respond(id: string, accept: boolean) {
+    setBusy(id);
+    try {
+      await api(`/friends/requests/${id}/respond`, { method: 'POST', body: { accept } });
+      setAnswered((a) => [...a, id]);
+    } catch (e) {
+      haptic.warning();
+      showActionSheet('That didn’t go through', errorMessage(e), [{ label: 'OK', onPress: () => undefined }]);
+    } finally {
+      setBusy(undefined);
+    }
+  }
 
   return (
     <RefreshScroll onRefresh={refresh} refreshing={refreshing} contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ paddingBottom: 80, gap: space.sm }}>
@@ -51,9 +70,15 @@ export default function CircleInbox() {
           {kinds > 1 ? (
             <View style={{ flexDirection: 'row', gap: 6, marginHorizontal: space.lg, marginBottom: space.xs }}>
               <FilterChip label="All" count={total} on={filter === 'all'} onPress={() => setFilter('all')} />
+              {requests.length ? <FilterChip label="Friends" count={requests.length} on={filter === 'friends'} onPress={() => setFilter('friends')} /> : null}
               {invites.length ? <FilterChip label="Invites" count={invites.length} on={filter === 'invites'} onPress={() => setFilter('invites')} /> : null}
               {passes.length ? <FilterChip label="Passes" count={passes.length} on={filter === 'passes'} onPress={() => setFilter('passes')} /> : null}
               {offers.length ? <FilterChip label="Spotlight" count={offers.length} on={filter === 'spotlight'} onPress={() => setFilter('spotlight')} /> : null}
+            </View>
+          ) : null}
+          {(filter === 'all' || filter === 'friends') && requests.length ? (
+            <View style={{ marginBottom: space.xs }}>
+              <RequestList requests={requests} busy={busy} onRespond={(id, accept) => void respond(id, accept)} />
             </View>
           ) : null}
           {filter === 'all' || filter === 'invites' ? invites.map((m, i) => <InviteItem key={m.circleId} m={m} index={i} onDone={done} />) : null}

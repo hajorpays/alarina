@@ -601,6 +601,8 @@ export interface FriendRequestView {
   photo: boolean;
   /** Friends you both have, to help tell who it is. */
   mutualFriends: number;
+  /** When they joined MyAlárinà: the first of that month only (ISO date). */
+  memberSince: string;
 }
 
 /** A friend you could bring into a circle you're in. Never says whether they're single. */
