@@ -1,7 +1,10 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { asMoment, inviteMessage, myInviteLink, shareInvite, useInvite } from '@/lib/invite';
 import { usePlus } from '@/lib/plus';
 import { radius, space } from '@/theme/tokens';
@@ -9,7 +12,9 @@ import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { toast } from '@/ui/toast-store';
+import { rowIn } from '@/ui/motion';
 import { Button, haptic, Text } from '@/ui/primitives';
+import { Display, PHOTOS } from '@/ui/vibe';
 
 /**
  * Bring a friend (ADR 0071): what you both get, the message we wrote for you, and one button that
@@ -60,45 +65,72 @@ export default function Invite() {
     toast.success('Link copied');
   }
 
-  return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: space.xl, paddingTop: space.xxxl, gap: space.xxl }}>
-      {/* You, a dashed thread, and the empty place your friend fills. */}
-      <View style={{ alignItems: 'center', gap: space.lg }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <PersonPhoto own position={0} style={{ width: 84, height: 84, borderRadius: 42, borderWidth: 3, borderColor: c.background }} />
-          <View style={{ width: 54, borderTopWidth: 2, borderStyle: 'dashed', borderColor: c.tint, marginHorizontal: -2 }} />
-          <View style={{ width: 84, height: 84, borderRadius: 42, borderWidth: 2, borderStyle: 'dashed', borderColor: c.tint, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="plus" size={30} color={c.tint} weight="bold" />
-          </View>
-        </View>
-        {showPerk ? (
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.xs, paddingHorizontal: space.lg, paddingVertical: space.xs, borderRadius: radius.capsule, backgroundColor: c.tint }}>
-            <Text variant="headline" weight="800" style={{ color: c.onTint }}>{`+${bonus} Interested`}</Text>
-            <Text variant="subheadline" weight="600" style={{ color: c.onTint, opacity: 0.85 }}>each</Text>
-          </View>
-        ) : null}
-        <View style={{ gap: space.xs }}>
-          <Text variant="largeTitle" weight="800" align="center" accessibilityRole="header" style={{ letterSpacing: -0.6 }}>
-            {title}
-          </Text>
-          <Text variant="body" color="secondaryLabel" align="center">
-            {line}
-          </Text>
-        </View>
-      </View>
+  const reduce = useReducedMotion();
+  const steps = showPerk
+    ? [
+        { icon: 'share' as const, label: 'Send your link', sub: 'To a friend you’d vouch for' },
+        { icon: 'camera' as const, label: 'They join and add a photo', sub: 'It takes a minute' },
+        { icon: 'heart' as const, label: `You both get +${bonus} Interested`, sub: 'Saved for whenever you need them' },
+      ]
+    : [];
 
-      {showPerk ? (
-        <View style={{ flexDirection: 'row', borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface, paddingVertical: space.lg }}>
-          <Step n="1" label="Send your link" />
-          <Step n="2" label="They add a photo" />
-          <Step n="3" label={`You both get +${bonus}`} last />
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: space.lg, paddingTop: space.xl, paddingBottom: space.xxxl, gap: space.xl }}>
+      {/* A real photo of friends, with you and the place your friend fills on top of it. */}
+      <Animated.View entering={rowIn(0, reduce)} style={{ height: 248, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: c.fill }}>
+        <Image source={PHOTOS[moment === 'matchmaker' ? 'coupleSeated' : 'friendsGreen']} style={StyleSheet.absoluteFill} contentFit="cover" />
+        <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.05)', 'rgba(0,0,0,0.62)']} style={StyleSheet.absoluteFill} />
+        <View style={{ flex: 1, justifyContent: 'flex-end', padding: space.lg, gap: space.md }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <PersonPhoto own position={0} style={{ width: 64, height: 64, borderRadius: 32, borderWidth: 3, borderColor: '#FFFFFF' }} />
+            <View style={{ width: 64, height: 64, borderRadius: 32, marginLeft: -14, borderWidth: 2, borderStyle: 'dashed', borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.18)' }}>
+              <Icon name="plus" size={24} color="#FFFFFF" weight="bold" />
+            </View>
+            <View style={{ flex: 1 }} />
+            {showPerk ? (
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, paddingHorizontal: 14, height: 34, alignSelf: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: c.tint }}>
+                <Text variant="headline" weight="800" style={{ color: c.onTint, lineHeight: 34 }}>{`+${bonus}`}</Text>
+                <Text variant="footnote" weight="700" style={{ color: c.onTint, opacity: 0.9 }}>each</Text>
+              </View>
+            ) : null}
+          </View>
         </View>
+      </Animated.View>
+
+      <Animated.View entering={rowIn(1, reduce)} style={{ gap: space.xs, paddingHorizontal: space.xs }}>
+        <Display variant="title">{title}</Display>
+        <Text variant="body" color="secondaryLabel">
+          {line}
+        </Text>
+      </Animated.View>
+
+      {steps.length ? (
+        <Animated.View entering={rowIn(2, reduce)} style={{ borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface, paddingVertical: space.sm }}>
+          {steps.map((st, i) => (
+            <View key={st.label} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
+              <View style={{ width: 28, alignItems: 'center' }}>
+                <Icon name={st.icon} size={20} color={c.tint} />
+              </View>
+              <View style={{ flex: 1, paddingVertical: 2 }}>
+                <Text variant="headline" weight="700">
+                  {st.label}
+                </Text>
+                <Text variant="footnote" color="secondaryLabel">
+                  {st.sub}
+                </Text>
+              </View>
+              <Text variant="title3" weight="800" style={{ color: c.tertiaryLabel }}>
+                {i + 1}
+              </Text>
+            </View>
+          ))}
+        </Animated.View>
       ) : null}
 
       {/* The message as it will look in their chat, so nothing is a surprise. */}
       {link ? (
-        <View style={{ gap: space.sm }}>
-          <Text variant="footnote" weight="700" color="secondaryLabel" style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>
+        <Animated.View entering={rowIn(3, reduce)} style={{ gap: space.sm }}>
+          <Text variant="footnote" weight="700" color="secondaryLabel" style={{ textTransform: 'uppercase', letterSpacing: 0.6, marginLeft: space.xs }}>
             Your message
           </Text>
           <View style={{ alignSelf: 'flex-end', maxWidth: '92%', padding: space.lg, borderRadius: 22, borderBottomRightRadius: 6, borderCurve: 'continuous', backgroundColor: c.tint }}>
@@ -107,7 +139,7 @@ export default function Invite() {
           <Text variant="footnote" color="tertiaryLabel" align="right">
             You can change it before you send it.
           </Text>
-        </View>
+        </Animated.View>
       ) : null}
 
       <View style={{ gap: space.sm }}>
@@ -131,17 +163,3 @@ export default function Invite() {
   );
 }
 
-/** One step of three: a coral numeral (no disc behind it) and a short line. */
-function Step({ n, label, last }: { n: string; label: string; last?: boolean }) {
-  const c = useColors();
-  return (
-    <View style={{ flex: 1, alignItems: 'center', gap: space.xxs, paddingHorizontal: space.xs, borderRightWidth: last ? 0 : 1, borderColor: c.separator }}>
-      <Text variant="title2" weight="800" style={{ color: c.tint }}>
-        {n}
-      </Text>
-      <Text variant="footnote" weight="600" align="center">
-        {label}
-      </Text>
-    </View>
-  );
-}
