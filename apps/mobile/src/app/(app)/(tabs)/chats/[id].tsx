@@ -38,6 +38,7 @@ import { ChatPanel, PanelSpace, type PanelMode, type RecentItem } from '@/featur
 import { clipboard, hasAudio, mediaLibrary } from '@/lib/native';
 import { MessageMenu, type MenuAction } from '@/features/chat-menu';
 import { toUploadJpeg } from '@/features/upload-jpeg';
+import { track } from '@/lib/telemetry';
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 /** Voice notes load only when this app build has the audio module (lib/native.ts). */
@@ -311,6 +312,7 @@ export default function Conversation() {
     try {
       const msg = await api<MessageView>(`/conversations/${id}/messages`, { method: 'POST', body: { text: body, ...(answering ? { replyToId: answering.id } : {}) } });
       setView((v) => v && { ...v, messages: [...v.messages, msg] });
+      track('message_sent', { kind: 'text' });
     } catch (e) {
       setError(errorMessage(e));
       setText(body);

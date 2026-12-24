@@ -50,7 +50,8 @@ Checked against Apple's App Review Guidelines and App Store Connect requirements
   - Identifiers: User ID; Device ID (the push token).
   - Usage Data: Product Interaction.
   - Other Data: date of birth, gender, relationship status, intentions, lifestyle answers, ID-check result.
-  - Not collected: phone number, address, financial info, precise location, browsing/search history, advertising data, crash/performance/diagnostics (no SDK on the phone).
+  - Not collected: phone number, address, financial info, precise location, browsing/search history, advertising data.
+  - **Once Sentry and PostHog keys are in the build (ADR 0075), update the label before that build is submitted:** Diagnostics → Crash Data (App Functionality, **not linked** to the person, not tracking); Usage Data → Product Interaction also collected **not linked** (Analytics; PostHog uses a random per-install id, never the account). Until then: no crash/performance/diagnostics collected.
   - When Plus is sold in the app: add Purchases → Purchase History (App Functionality, linked, not tracking).
 - **Screenshots:** 6.9" iPhone, from the real app with fictional people (never real members).
 

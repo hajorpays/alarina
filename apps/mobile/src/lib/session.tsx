@@ -8,6 +8,7 @@ import { cancelComeback } from './comeback';
 import { closeRealtime } from './realtime';
 import { authenticate, biometry, unlockOn } from './unlock';
 import { writeWidget } from './widget';
+import { resetAnalytics, track } from './telemetry';
 
 /**
  * `locked`: signed in, but Face ID / fingerprint is needed before anything shows (the app sits
@@ -56,6 +57,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Nothing of anyone else stays on the phone: chat media files and photos held in memory.
     forgetChatMedia();
     if (!IS_WEB) void Image.clearMemoryCache().catch(() => undefined);
+    // A new anonymous id for whoever signs in next, so two people on one phone are never linked.
+    resetAnalytics();
     setMe(undefined);
     setStatus('signedOut');
   }, []);
@@ -123,6 +126,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await tokenStore.set(token);
         setMe(account);
         setStatus('signedIn');
+        track('signed_in');
       },
       refreshMe: async () => setMe(await api<MeResponse>('/auth/me')),
       unlock: async () => {

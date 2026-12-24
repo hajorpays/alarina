@@ -17,6 +17,7 @@ import { Chips, Detail, ImmersiveProfile } from '@/features/immersive-profile';
 import { LikeSheet } from '@/features/like-sheet';
 import { MatchSheet } from '@/features/match-sheet';
 import { PersonPhoto } from '@/ui/kit';
+import { track } from '@/lib/telemetry';
 
 /**
  * A person's profile, opened from Discover (Not now / Interested) or Likes (Match / Decline).
@@ -63,12 +64,14 @@ export default function Person() {
     }
   }
   const discover = (action: 'INTERESTED' | 'NOT_NOW', like?: { liked: string; comment: string }) =>
-    run(() =>
-      api<InterestResult>(`/discover/${p.userId}`, {
+    run(async () => {
+      const res = await api<InterestResult>(`/discover/${p.userId}`, {
         method: 'POST',
         body: { circleId: p.circleId, action, ...(like ? { liked: like.liked, ...(like.comment ? { comment: like.comment } : {}) } : {}) },
-      }),
-    );
+      });
+      if (action === 'INTERESTED') track('interested_sent', { matched: !!res.matched, from: 'profile', withLike: !!like });
+      return res;
+    });
   const canLike = from === 'discover';
   const likePrompt = (prompt: LikeTarget) => {
     haptic.tap();

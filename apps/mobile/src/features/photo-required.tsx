@@ -3,13 +3,14 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { errorMessage, IS_WEB, uploadJpeg } from '@/lib/api';
+import { ApiError, errorMessage, IS_WEB, uploadJpeg } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
 import { Banner, Button, haptic, Text } from '@/ui/primitives';
 import { toUploadJpeg } from './upload-jpeg';
+import { track } from '@/lib/telemetry';
 
 /**
  * Everyone on MyAlárinà has a photo (ADR 0069). Signed in without one, this covers the whole app
@@ -41,8 +42,11 @@ export function PhotoRequired() {
         if (jpeg.startsWith('blob:')) URL.revokeObjectURL(jpeg);
       }
       haptic.success();
+      track('photo_added', { main: true });
       await refreshMe();
     } catch (e) {
+      // Why a photo was refused, as a code (no face, a group, too small, screening), for the funnel.
+      if (e instanceof ApiError && e.code) track('photo_refused', { reason: e.code });
       setError(errorMessage(e));
       haptic.warning();
     } finally {

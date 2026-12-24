@@ -3,6 +3,7 @@ import type { FriendCodeView, InviteView } from '@alarina/shared';
 import { api } from '@/lib/api';
 import { WEB_URL } from '@/lib/config';
 import { shareMessage, type ShareResult } from '@/lib/share';
+import { track } from './telemetry';
 
 /**
  * Bring a friend (ADR 0071). One tap: the phone's share sheet (WhatsApp, iMessage, anywhere)
@@ -75,5 +76,7 @@ export function inviteMessage(moment: InviteMoment, link: string, bonus: number)
 /** Open the share sheet with the message for `moment`. */
 export async function shareInvite(moment: InviteMoment): Promise<ShareResult> {
   const [link, view] = await Promise.all([myInviteLink(), loadInvite().catch(() => null)]);
-  return shareMessage(inviteMessage(moment, link, view?.bonus ?? 0));
+  const result = await shareMessage(inviteMessage(moment, link, view?.bonus ?? 0));
+  track('invite_shared', { moment, result });
+  return result;
 }

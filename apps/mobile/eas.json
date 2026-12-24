@@ -13,7 +13,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_WEB_URL": "https://myalarina.com"
+        "EXPO_PUBLIC_WEB_URL": "https://myalarina.com",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     },
     "preview": {
@@ -25,7 +26,8 @@
       },
       "env": {
         "EXPO_PUBLIC_WEB_URL": "https://myalarina.com",
-        "EXPO_PUBLIC_API_URL": "https://myalarina.com"
+        "EXPO_PUBLIC_API_URL": "https://myalarina.com",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     },
     "production": {
@@ -34,7 +36,8 @@
       "environment": "production",
       "env": {
         "EXPO_PUBLIC_WEB_URL": "https://myalarina.com",
-        "EXPO_PUBLIC_API_URL": "https://myalarina.com"
+        "EXPO_PUBLIC_API_URL": "https://myalarina.com",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     }
   },

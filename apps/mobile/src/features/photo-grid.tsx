@@ -2,7 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { DISCOVER_PHOTOS, type ParticipantView } from '@alarina/shared';
-import { api, errorMessage, uploadJpeg } from '@/lib/api';
+import { api, ApiError, errorMessage, uploadJpeg } from '@/lib/api';
 import { toUploadJpeg } from './upload-jpeg';
 import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
@@ -10,6 +10,7 @@ import { showActionSheet } from '@/ui/action-sheet';
 import { Icon } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
+import { track } from '@/lib/telemetry';
 
 export const MAX_PHOTOS = 6;
 
@@ -42,7 +43,10 @@ export function PhotoGrid({
         if (jpeg.startsWith('blob:')) URL.revokeObjectURL(jpeg); // the web build's in-memory copy
       }
       haptic.success();
+      track('photo_added', { main: position === 0 });
     } catch (e) {
+      // Why a photo was refused, as a code (no face, a group, too small, screening), for the funnel.
+      if (e instanceof ApiError && e.code) track('photo_refused', { reason: e.code });
       onError(errorMessage(e));
       haptic.warning();
     } finally {

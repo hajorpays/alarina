@@ -35,6 +35,7 @@ import { syncPassActivity } from '@/lib/pass-activity';
 import { isPlusRequired, refreshPlus, usePlus, type PlusFeature } from '@/lib/plus';
 import { PlusSheet } from '@/features/plus-sheet';
 import { useInvite } from '@/lib/invite';
+import { track } from '@/lib/telemetry';
 
 /** Whether the last Discover load was for someone who helps friends (picks the loading shape). */
 let lastHelper = false;
@@ -215,6 +216,7 @@ export default function Discover() {
         method: 'POST',
         body: { circleId: person.circleId, action: liked ? 'INTERESTED' : 'NOT_NOW' },
       });
+      if (liked) track('interested_sent', { matched: !!res.matched, from: 'discover' });
       if (res.matched) {
         haptic.success();
         setMatch({ person, conversationId: res.conversationId });

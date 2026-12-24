@@ -61,6 +61,7 @@ import { BigNumber, ChoiceTiles, ContinueButton, OnboardFrame, PillChoice, Quest
 import { SECTION_LABELS, SECTION_STEP } from './onboarding';
 import { confirmBeOpen } from '@/features/open-switch';
 import { confirm } from '@/ui/action-sheet';
+import { track } from '@/lib/telemetry';
 
 export interface StepProps {
   view: ParticipantView;
@@ -742,6 +743,7 @@ export function ReviewStep({ view, goTo }: StepProps & { goTo: (step: (typeof SE
     try {
       await api<ParticipantView>('/participants/me/activate', { method: 'POST' });
       if (ways.includes('open')) await api('/matching/preferences', { method: 'POST', body: { action: 'OPT_IN' } });
+      track('setup_completed', { open: ways.includes('open'), join: ways.includes('join'), start: ways.includes('create') });
       haptic.success();
       router.dismissAll();
       router.navigate(ways.includes('create') ? '/circle/mine' : ways.includes('join') ? '/circles' : '/discover');

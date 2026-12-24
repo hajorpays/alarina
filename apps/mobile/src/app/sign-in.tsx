@@ -30,6 +30,7 @@ import { SwitchCard } from '@/ui/onboard';
 import { CAPTION_H, DemoCaption, DemoFullScreen, PhoneDemo, phoneWidthFor, useDemo } from '@/features/phone-demo';
 import { WelcomeVideo } from '@/features/welcome-video';
 import { Logo } from '@/ui/brand';
+import { track } from '@/lib/telemetry';
 
 /**
  * What the welcome screen shows (owner, 2026-12-20). 'video': a street at night behind the words,
@@ -143,6 +144,7 @@ export default function SignIn() {
       setResendTotal(res.resendAfterSeconds);
       setCode('');
       setStep('code');
+      track('sign_in_code_sent');
     } catch (e) {
       setError(errorMessage(e));
       haptic.warning();
@@ -192,6 +194,7 @@ export default function SignIn() {
   }
 
   function continueWithGoogle() {
+    track('sign_in_started', { method: 'google' });
     return runGoogle(async () => {
       const verifier = hex(Crypto.getRandomBytes(32));
       const challenge = base64url(
@@ -256,6 +259,7 @@ export default function SignIn() {
    * The token is bound to the SHA-256 of a nonce made here; the server checks both.
    */
   function continueWithApple() {
+    track('sign_in_started', { method: 'apple' });
     return runGoogle(async () => {
       const nonce = hex(Crypto.getRandomBytes(32));
       const hashed = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, nonce);
@@ -377,6 +381,7 @@ export default function SignIn() {
   };
 
   const openForm = () => {
+    track('sign_in_started', { method: 'email' });
     restart();
     setLanding(false);
   };

@@ -54,6 +54,7 @@ import { Mascot, mascotName, type MascotName } from '@/ui/mascot';
 import { RangeSlider, SelectField, TagCloud } from '@/ui/onboard';
 import { haptic, Text } from '@/ui/primitives';
 import { confirm } from '@/ui/action-sheet';
+import { track } from '@/lib/telemetry';
 
 
 type Goal = 'me' | 'friends' | 'both';
@@ -236,6 +237,8 @@ export default function JourneyChat() {
     const t = setTimeout(() => setReady(step), reduce ? 0 : 650);
     return () => clearTimeout(t);
   }, [step, reduce]);
+  // Where setup is left off (ADR 0075): the step's name only, never the answer.
+  useEffect(() => track('setup_step_viewed', { step, number: steps.indexOf(step) + 1 }), [step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const back = useCallback(() => {
     if (index === 0 || busy) return false;
@@ -649,6 +652,7 @@ export default function JourneyChat() {
               void submit(async () => {
                 saveV(await api<ParticipantView>('/participants/me/activate', { method: 'POST' }));
                 if (a.ways.includes('open')) await api('/matching/preferences', { method: 'POST', body: { action: 'OPT_IN' } });
+                track('setup_completed', { open: a.ways.includes('open'), join: a.ways.includes('join'), start: a.ways.includes('create') });
               });
             if (a.ways.includes('open')) confirmBeOpen(finish);
             else finish();

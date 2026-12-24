@@ -141,7 +141,9 @@
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
         }
-      ]
+      ],
+      "expo-localization",
+      "@sentry/react-native/expo"
     ],
     "experiments": {
       "typedRoutes": true,

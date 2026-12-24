@@ -3,9 +3,10 @@
 // app, build output and git data are left out. On a busy laptop, scanning them made the dev
 // server's file watcher time out ("Failed to start watch mode").
 const path = require('node:path');
-const { getDefaultConfig } = require('expo/metro-config');
+// Sentry's Expo config is Expo's default plus debug ids, so crash reports map back to our source.
+const { getSentryExpoConfig } = require('@sentry/react-native/metro');
 
-const config = getDefaultConfig(__dirname);
+const config = getSentryExpoConfig(__dirname);
 const root = path.resolve(__dirname, '../..');
 
 const escape = (p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[/\\]+/g, '[/\\\\]');

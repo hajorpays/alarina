@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { File, Paths } from 'expo-file-system';
 import * as Notifications from 'expo-notifications';
 import * as Sharing from 'expo-sharing';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import {
   CLIENT_HEADER,
@@ -32,6 +32,7 @@ import { RefreshScroll } from '@/ui/refresh-scroll';
 import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { HoldButton } from '@/ui/hold-button';
 import { Toggle } from '@/ui/toggle';
+import { analyticsAvailable, analyticsEnabled, setAnalyticsEnabled } from '@/lib/telemetry';
 
 interface ConsentRow {
   type: string;
@@ -71,6 +72,11 @@ export default function Privacy() {
   const [reqType, setReqType] = useState<'CORRECTION' | 'OBJECTION' | null>(null);
   const [reqDetails, setReqDetails] = useState('');
   const [confirmText, setConfirmText] = useState('');
+  // "Share app usage" (ADR 0075): only shown when this build has analytics set up.
+  const [usage, setUsage] = useState(true);
+  useEffect(() => {
+    if (analyticsAvailable) void analyticsEnabled().then(setUsage);
+  }, []);
 
   async function run(key: string, fn: () => Promise<void>) {
     setBusy(key);
@@ -227,6 +233,18 @@ export default function Privacy() {
           );
         })}
         <Row icon="hand" label="Blocked people" hint="Never suggested to you, and they can’t see you" onPress={() => router.push('/blocked')} />
+        {analyticsAvailable ? (
+          <SwitchRow
+            icon="sliders"
+            label="Share app usage"
+            hint="Which screens get used, never who you are or what you write. Helps us make the app better."
+            value={usage}
+            onChange={(v) => {
+              setUsage(v);
+              void setAnalyticsEnabled(v);
+            }}
+          />
+        ) : null}
       </Group>
 
       {/* Your data */}

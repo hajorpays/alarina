@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { ErrorReporter, LogErrorReporter } from './error-reporter';
 import { MetricsController } from './metrics.controller';
 import { MetricsService } from './metrics.service';
+import { SentryErrorReporter } from './sentry';
 
 /** Route template for a finished request (never the raw URL, which can contain ids or tokens). */
 export function routeOf(req: Request): string {
@@ -31,7 +32,8 @@ export class HttpMetricsMiddleware implements NestMiddleware {
   providers: [
     MetricsService,
     HttpMetricsMiddleware,
-    { provide: ErrorReporter, useClass: LogErrorReporter },
+    // Sentry when SENTRY_DSN is set (ADR 0075), otherwise a structured log line.
+    { provide: ErrorReporter, useClass: process.env.SENTRY_DSN ? SentryErrorReporter : LogErrorReporter },
   ],
   exports: [MetricsService, ErrorReporter, HttpMetricsMiddleware],
 })

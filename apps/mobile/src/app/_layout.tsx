@@ -1,5 +1,5 @@
 import { CrashScreen } from '@/ui/crash-screen';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -20,9 +20,12 @@ import '@/lib/pwa';
 // Android: a shared link passed through a Play Store install, read early (ADR 0070).
 import '@/lib/install-referrer';
 import { useColors, useIsDark } from '@/theme/use-theme';
+import { reportError, Sentry, sentryOn, startAnalytics, trackScreen } from '@/lib/telemetry';
+import { screenName } from '@/lib/telemetry-scrub';
 
 void SplashScreen.preventAutoHideAsync();
 void loadAppearance();
+void startAnalytics();
 
 // Web build: a shared link (/f, /c, /p, /i, /r) opened while signed out still opens after sign-in.
 // Opened in a phone's browser, it first offers that phone's app store (ADR 0070).
@@ -39,6 +42,12 @@ function RootStack() {
   const [launching, setLaunching] = useState(true);
   const [getApp, setGetApp] = useState(!!(SHARED && PHONE));
   const launched = useCallback(() => setLaunching(false), []);
+  // Each screen once, as its route pattern ("/chat/[id]"), never the ids in it (ADR 0075).
+  const segments = useSegments();
+  const screen = screenName(segments);
+  useEffect(() => {
+    if (ready) trackScreen(screen);
+  }, [ready, screen]);
 
   useEffect(() => {
     if (ready) void SplashScreen.hideAsync();
@@ -79,7 +88,7 @@ function RootStack() {
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   return (
     <SessionProvider>
       <RootStack />
@@ -87,10 +96,14 @@ export default function RootLayout() {
   );
 }
 
+// Crash reports catch errors anywhere in the app once Sentry is set up for the build (ADR 0075).
+export default sentryOn ? Sentry.wrap(RootLayout) : RootLayout;
+
 /**
  * If anything crashes while drawing a screen, show a calm "Something went wrong" with a way to try
  * again, never a white screen. The error's details are not shown: they can hold private data.
  */
-export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => reportError(error), [error]);
   return <CrashScreen retry={retry} />;
 }
