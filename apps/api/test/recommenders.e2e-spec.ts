@@ -1,3 +1,4 @@
+import { MockEmailProvider } from '../src/email/mock-email.provider';
 import { fakeJpeg } from './jpeg-fixtures';
 import { api, createTestApp, H, onboard, resetDb, signInNamed, type TestContext } from './helpers';
 
@@ -32,6 +33,8 @@ describe('Recommenders and vouched launch (ADR 0064)', () => {
     process.env.MATCHING_ALLOWED_PAIRINGS = 'WOMAN:MAN,MAN:WOMAN';
     process.env.REQUIRE_PHOTO = 'true';
     process.env.PLATFORM_PROPOSALS = 'false';
+    process.env.TEAM_ALERT_EMAIL = 'team.alerts@example.com';
+    process.env.ADMIN_WEB_URL = 'https://admin.example.com';
     ctx = await createTestApp();
   });
   afterAll(async () => {
@@ -40,6 +43,8 @@ describe('Recommenders and vouched launch (ADR 0064)', () => {
     process.env.MATCHING_ALLOWED_PAIRINGS = '';
     process.env.REQUIRE_PHOTO = 'false';
     process.env.PLATFORM_PROPOSALS = 'true';
+    delete process.env.TEAM_ALERT_EMAIL;
+    delete process.env.ADMIN_WEB_URL;
     await ctx.app.close();
   });
   beforeEach(async () => {
@@ -125,6 +130,43 @@ describe('Recommenders and vouched launch (ADR 0064)', () => {
 
     const actions = (await ctx.prisma.auditLog.findMany({ where: { action: { startsWith: 'admin.recommender' } } })).map((x) => x.action);
     expect(actions).toEqual(expect.arrayContaining(['admin.recommenders_listed', 'admin.recommender_viewed', 'admin.recommender_approved']));
+  });
+
+  it('while the application is pending you can set up your circle; its invites wait, unseen, until approval', async () => {
+    const ops = await staff(2, 'OPERATIONS_ADMIN');
+    const r = await person(p(30, 'Funke'));
+    const w = await single(p(31, 'Halima'), 'WOMAN');
+    await befriend(r, w);
+    await r.a.post('/recommenders/apply', APPLY).expect(200);
+    // The team hears about it by email, with a link and no name.
+    await new Promise((done) => setImmediate(done));
+    const alert = ctx.app.get(MockEmailProvider).list().find((m) => m.to === 'team.alerts@example.com');
+    expect(alert?.subject).toBe('New recommender application');
+    expect(alert?.text).toContain('https://admin.example.com/recommenders');
+    expect(`${alert?.text}${alert?.html}`).not.toMatch(/Funke/);
+
+    const circle = (await r.a.put('/circles/mine', { members: await starters(r) }).expect(200)).body.circle.id as string;
+    await r.a.post('/circles/mine/members', { userId: w.id, vouch: 'KNOWN_PERSONALLY' }).expect(200);
+    const invited = async () => (await w.a.get('/circles/memberships').expect(200)).body.filter((m: { status: string }) => m.status === 'INVITED');
+    const told = () => ctx.prisma.notification.count({ where: { userId: w.id, kind: 'CIRCLE_UPDATE' } });
+
+    // Nothing reaches the friend yet, and the invite can't be used.
+    expect(await invited()).toHaveLength(0);
+    expect(await told()).toBe(0);
+    expect((await w.a.post(`/circles/${circle}/invite/accept`, { showInCircle: true }).expect(409)).body.message).toBe('This circle isn’t taking new members right now.');
+    // Recommending a friend still needs approval.
+    expect((await r.a.post('/recommendations/friend', { friendId: w.id, relationship: 'FRIEND' })).status).toBe(403);
+
+    // Approved: the invite appears and they're told.
+    await ops.a.post(`/admin/recommenders/${r.id}/decision`, { decision: 'APPROVE' }).expect(200);
+    expect(await invited()).toHaveLength(1);
+    expect(await told()).toBe(1);
+    await w.a.post(`/circles/${circle}/invite/accept`, { showInCircle: true }).expect(200);
+  });
+
+  it('someone who never applied still can’t start a circle', async () => {
+    const r = await person(p(32, 'Gbenga'));
+    expect((await r.a.put('/circles/mine', { members: await starters(r) }).expect(403)).body.code).toBe('RECOMMENDER_NOT_APPROVED');
   });
 
   it('only operations and super admins see the queue', async () => {

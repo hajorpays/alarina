@@ -34,6 +34,7 @@ export default function FindCircle() {
   const actions = (e: DirectoryEntry) => (!helper && !e.yours ? <JoinOrVisit circleId={e.circleId} circleName={e.name} owner={e.ownerName.split(' ')[0]!} onChanged={() => void refresh()} /> : undefined);
 
   const others = (data ?? []).filter((e) => e.yours !== 'OWNER');
+  const owns = (data ?? []).some((e) => e.yours === 'OWNER');
   const states = [...new Set(others.flatMap((e) => (e.state ? [e.state] : [])))].sort((a, b) => (a === home ? -1 : b === home ? 1 : NIGERIAN_STATES[a].localeCompare(NIGERIAN_STATES[b])));
   const nearby = !!home && states.includes(home);
   const state = picked === 'ALL' ? undefined : (picked ?? (nearby ? home! : undefined));
@@ -58,6 +59,19 @@ export default function FindCircle() {
           <Text variant="subheadline" color="secondaryLabel">
             Circles run by people who welcome new friends. Each coordinator decides who joins.
           </Text>
+          <Pressable
+            onPress={() => {
+              haptic.tap();
+              router.push(owns ? { pathname: '/circle/mine', params: { new: '1' } } : '/circle/mine');
+            }}
+            accessibilityRole="button"
+            style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, marginTop: space.sm, borderRadius: 18, backgroundColor: c.tintedFill, opacity: pressed ? 0.7 : 1 })}
+          >
+            <Icon name="plus" size={14} color={c.tint} />
+            <Text variant="subheadline" weight="700" style={{ color: c.tint }}>
+              Start a Circle
+            </Text>
+          </Pressable>
         </View>
 
         <View style={{ marginHorizontal: space.lg, marginTop: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 46, paddingHorizontal: space.md, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}>

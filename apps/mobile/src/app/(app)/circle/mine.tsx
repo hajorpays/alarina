@@ -87,6 +87,9 @@ export default function MyCircle() {
   const [notice, setNotice] = useState<string>();
   // The rarely-changed rules sit under "More settings", closed until wanted.
   const [more, setMore] = useState(false);
+  // Applied and waiting (ADR 0064): you may set up your circle now; invites go out on approval.
+  const [settingUp, setSettingUp] = useState(false);
+  const pending = standing?.approvalRequired === true && standing.status === 'PENDING';
 
   // Fill the form once per saved version of the circle (derived state, set during render).
   const [seeded, setSeeded] = useState<string>();
@@ -146,16 +149,23 @@ export default function MyCircle() {
 
   if (!data) {
     // ADR 0064: starting a circle is for team-approved recommenders. Everyone else applies first.
-    if (!canVouch(standing)) {
+    if (!canVouch(standing) && !(pending && settingUp)) {
       return (
         <>
           <Stack.Screen options={{ headerShown: false }} />
-          <BecomeRecommender onApproved={() => void loadStanding()} />
+          <BecomeRecommender
+            onApproved={() => void loadStanding()}
+            onSetUp={() => {
+              void loadStanding();
+              setSettingUp(true);
+            }}
+          />
         </>
       );
     }
     return (
       <CreateCircle
+        held={pending}
         fresh={fresh}
         busy={busy === 'save'}
         error={error}
@@ -189,6 +199,8 @@ export default function MyCircle() {
           </View>
         </View>
       </View>
+
+      {pending ? <HeldNote /> : null}
 
       {/* Members live on their own page; here, a single row that opens it. */}
       <MembersEntry members={members} onOpen={() => router.push('/circle/members')} onAdd={() => router.push('/circle/bring')} />
@@ -456,6 +468,7 @@ function SwitchLine({ label, hint, value, disabled, onChange }: { label: string;
  * `fresh`: another circle beside the ones you run (ADR 0033).
  */
 function CreateCircle({
+  held,
   fresh,
   busy,
   error,
@@ -463,6 +476,8 @@ function CreateCircle({
   refreshing,
   onCreate,
 }: {
+  /** Applied, not yet approved: invites wait until the team says yes. */
+  held: boolean;
   fresh: boolean;
   busy: boolean;
   error?: string;
@@ -489,6 +504,7 @@ function CreateCircle({
   return (
     <Screen onRefresh={onRefresh} refreshing={refreshing}>
       <Stack.Screen options={{ title: fresh ? 'New Circle' : 'Your Circle', headerShown: true }} />
+      {held ? <HeldNote /> : null}
 
       {/* Live preview: what people will see. */}
       <Animated.View entering={reduce ? undefined : FadeInDown.duration(420)} style={{ marginHorizontal: space.lg, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 4 }}>
@@ -757,6 +773,19 @@ function Requirements({ value, state, onToggle }: { value: EntryRequirement[]; s
           );
         })}
       </View>
+    </View>
+  );
+}
+
+/** While the application is with the team: everything is saved, and friends hear once approved. */
+function HeldNote() {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, marginHorizontal: space.lg, marginBottom: space.md, padding: space.md, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: c.surface }}>
+      <Icon name="clock" size={18} color={c.tint} />
+      <Text variant="subheadline" style={{ flex: 1 }}>
+        Set it up now. Your invites go out the moment our team approves you.
+      </Text>
     </View>
   );
 }

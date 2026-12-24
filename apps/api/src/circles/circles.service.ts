@@ -211,8 +211,10 @@ export class CirclesService {
       const name = clean(dto.name);
       const existing = fresh ? null : await this.ownedCircle(tx, ownerId, circleId);
       if (circleId && !existing) throw notFound();
-      // ADR 0064: starting a circle, or putting people in one, is for approved recommenders.
-      if (!existing || dto.members?.length) await this.recommenders.assertCanVouch(tx, ownerId);
+      // ADR 0064: starting a circle, or putting people in one, is for approved recommenders. While
+      // the application is pending you can set it up; the invites wait for approval.
+      if (!existing || dto.members?.length) await this.recommenders.assertCanVouch(tx, ownerId, { orPending: true });
+      const approved = await this.recommenders.isApproved(tx, ownerId);
       if (fresh && (await tx.circle.count({ where: { ownerId } })) >= MAX_OWNED_CIRCLES) {
         throw conflict('TOO_MANY_CIRCLES', `You can run up to ${MAX_OWNED_CIRCLES} circles.`);
       }
@@ -264,7 +266,7 @@ export class CirclesService {
           const row = await tx.circleMember.create({
             data: { circleId: created.id, userId: m.userId, status: 'INVITED', vouch: m.vouch, invitedAt },
           });
-          await this.notifications.record(tx, [m.userId], 'CIRCLE_UPDATE', row.id);
+          if (approved) await this.notifications.record(tx, [m.userId], 'CIRCLE_UPDATE', row.id);
           await this.log(tx, ownerId, 'circle.member_invited', row.id, requestId);
         }
       }
@@ -828,9 +830,12 @@ export class CirclesService {
   // ─── Membership (the friend's side) ───────────────────────────────────────
 
   async memberships(userId: string, now = new Date()): Promise<MembershipView[]> {
+    // An invite from someone whose recommender application is still pending isn't shown yet.
+    const vouching = this.recommenders.vouchingFilter();
     const rows = await this.prisma.circleMember.findMany({
       where: {
         userId,
+        ...(vouching ? { NOT: { status: 'INVITED', broughtById: null, circle: { owner: { NOT: vouching } } } } : {}),
         OR: [
           { status: { in: ['ACTIVE', 'REQUESTED', 'INVITED'] } },
           // A coordinator's "Not now" looks like a request still waiting, for a while.
@@ -984,12 +989,14 @@ export class CirclesService {
       if (!circle) throw notFound();
       circleId = circle.id;
       if (friendId === ownerId || !(await this.areFriends(tx, ownerId, friendId))) throw notFound();
-      await this.recommenders.assertCanVouch(tx, ownerId);
+      await this.recommenders.assertCanVouch(tx, ownerId, { orPending: true });
+      const approved = await this.recommenders.isApproved(tx, ownerId);
       await lockKey(tx, `circle-member:${circle.id}:${friendId}`);
       const existing = await tx.circleMember.findUnique({ where: { circleId_userId: { circleId: circle.id, userId: friendId } } });
       if (existing?.status === 'ACTIVE' || existing?.status === 'INVITED') return;
       if (existing?.status === 'REQUESTED') {
-        // They already said yes to being brought in: adding them is approving them.
+        // They already said yes to being brought in: adding them is approving them, which needs approval.
+        if (!approved) await this.recommenders.assertCanVouch(tx, ownerId);
         await tx.circleMember.update({
           where: { id: existing.id },
           data: { status: 'ACTIVE', vouch, joinedAt: new Date(), decidedAt: new Date() },
@@ -1005,7 +1012,8 @@ export class CirclesService {
       const row = existing
         ? await tx.circleMember.update({ where: { id: existing.id }, data })
         : await tx.circleMember.create({ data: { circleId: circle.id, userId: friendId, ...data } });
-      await this.notifications.record(tx, [friendId], 'CIRCLE_UPDATE', row.id);
+      // Held while the coordinator's application is pending: approval sends it.
+      if (approved) await this.notifications.record(tx, [friendId], 'CIRCLE_UPDATE', row.id);
       await this.log(tx, ownerId, 'circle.member_invited', row.id, requestId);
     });
     return (await this.mine(ownerId, circleId))!;

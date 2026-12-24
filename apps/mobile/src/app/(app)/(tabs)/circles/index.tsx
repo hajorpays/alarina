@@ -109,6 +109,7 @@ export default function Circles() {
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <InboxButton count={offers.length + (data?.passOffers.length ?? 0) + (data?.requests.length ?? 0)} />
             <GlassButton icon="search" label="Find a Circle" onPress={() => router.push('/circle/find')} />
+            <GlassButton icon="plus" label="Start a Circle" onPress={() => router.push(data?.owned.length ? { pathname: '/circle/mine', params: { new: '1' } } : '/circle/mine')} />
           </View>
         } />
       </TourTarget>

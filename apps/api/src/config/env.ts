@@ -147,6 +147,10 @@ const EnvSchema = z
     STAFF_SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(480).default(60),
     // Email "New sign-in to your account" when an existing account signs in again.
     SIGN_IN_ALERTS: z.enum(['true', 'false']).default('true'),
+    // The team's inbox for "New recommender application" (ADR 0064). Unset: no alert.
+    TEAM_ALERT_EMAIL: z.preprocess((v) => (v === '' ? undefined : v), z.string().email().optional()),
+    // The admin dashboard's address, for links in team alerts.
+    ADMIN_WEB_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
     // Staff second factor (authenticator app). Unset = required everywhere except development and tests.
     STAFF_2FA_REQUIRED: z.enum(['true', 'false']).optional(),
     OTP_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(300),
@@ -547,6 +551,7 @@ export interface AppConfig {
   /** Staff must pass an authenticator code before any staff (admin) route. */
   staffTwoFactorRequired: boolean;
   signInAlerts: boolean;
+  teamAlerts: { email: string | null; adminUrl: string | null };
   google: { mode: 'off' | 'mock' | 'google'; clientId: string | null; clientSecret: string | null };
   apple: { mode: 'off' | 'mock' | 'apple'; audiences: string[]; teamId: string | null; keyId: string | null; privateKey: string | null };
   otp: { ttlSeconds: number; maxAttempts: number; resendSeconds: number; maxPerHour: number; maxPerDay: number; review: { email: string; code: string } | null };
@@ -729,6 +734,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
         : e.STAFF_2FA_REQUIRED === 'true',
     session: { ttlDays: e.SESSION_TTL_DAYS, idleDays: e.SESSION_IDLE_DAYS, appIdleDays: e.APP_SESSION_IDLE_DAYS, staffTtlHours: e.STAFF_SESSION_TTL_HOURS, staffIdleMinutes: e.STAFF_SESSION_IDLE_MINUTES },
     signInAlerts: e.SIGN_IN_ALERTS === 'true',
+    teamAlerts: { email: e.TEAM_ALERT_EMAIL ?? null, adminUrl: e.ADMIN_WEB_URL ?? null },
     google: {
       mode: e.GOOGLE_SIGN_IN,
       clientId: e.GOOGLE_CLIENT_ID ?? null,

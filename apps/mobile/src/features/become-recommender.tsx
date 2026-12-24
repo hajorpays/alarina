@@ -28,7 +28,16 @@ const longDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { 
  * questions, one per screen. Applied: where it stands, as a three-step timeline under a photo.
  * The host screen hides its own header; this draws its own back button.
  */
-export function BecomeRecommender({ onApproved, approvedLabel = 'Start my circle' }: { onApproved: () => void; approvedLabel?: string }) {
+export function BecomeRecommender({
+  onApproved,
+  approvedLabel = 'Start my circle',
+  onSetUp,
+}: {
+  onApproved: () => void;
+  approvedLabel?: string;
+  /** Offered while the application is pending: set up your circle now, invites wait for approval. */
+  onSetUp?: () => void;
+}) {
   const { data, error, reload, setData } = useLoad(() => api<MyRecommenderStatus>(recommenderPath));
   if (data === undefined) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="form" />;
 
@@ -41,8 +50,9 @@ export function BecomeRecommender({ onApproved, approvedLabel = 'Start my circle
   }
   if (data.status === 'PENDING') {
     return (
-      <Standing photo="friendsGreen" kicker="Application in" title="Our team is on it" line="You’ll see the answer right here." step={2} appliedAt={data.appliedAt}>
-        <Button title="Add friends while you wait" kind="tinted" icon="personAdd" onPress={() => router.push('/friends/add')} />
+      <Standing photo="friendsGreen" kicker="Application in" title="Our team is on it" line={onSetUp ? 'Set up your circle while you wait. Invites go out once you’re approved.' : 'You’ll see the answer right here.'} step={2} appliedAt={data.appliedAt}>
+        {onSetUp ? <ContinueButton title="Set up my circle" onPress={onSetUp} /> : null}
+        <Button title="Add friends while you wait" kind={onSetUp ? 'plain' : 'tinted'} icon="personAdd" onPress={() => router.push('/friends/add')} />
       </Standing>
     );
   }

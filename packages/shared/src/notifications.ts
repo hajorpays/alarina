@@ -145,6 +145,26 @@ If it wasn't, open MyAlárinà, go to You, sign out of every device, and change 
 }
 
 /**
+ * To the team (TEAM_ALERT_EMAIL) when someone applies to be a recommender (ADR 0064). Names
+ * nobody: the dashboard has the details, behind staff sign-in.
+ */
+export function recommenderAppliedEmail(dashboardUrl: string | null): { subject: string; text: string; html: string } {
+  const link = dashboardUrl ? `${dashboardUrl.replace(/\/$/, '')}/recommenders` : null;
+  return {
+    subject: 'New recommender application',
+    text: `Someone has applied to be a recommender.${link ? `\n\nReview it: ${link}` : '\n\nReview it in the dashboard, under Recommenders.'}\n\n— MyAlárinà`,
+    html: emailHtml({
+      preheader: 'Someone has applied to be a recommender.',
+      eyebrow: 'Team',
+      title: 'New recommender application',
+      body: ['Someone has applied to be a recommender.', 'Their circle and invites wait until you decide.'],
+      ...(link ? { button: { label: 'Review in the dashboard', href: link } } : {}),
+      footer: 'Sent to the team address whenever someone applies.',
+    }),
+  };
+}
+
+/**
  * Sent to a guest matchmaker after a no-account nomination (ADR 0030). Deliberately bland: no
  * friend's name and nothing about dating, so it means nothing to anyone glancing at an inbox.
  */

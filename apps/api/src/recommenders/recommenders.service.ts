@@ -1,8 +1,9 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import type { Prisma, RecommenderApproval } from '@prisma/client';
 import {
   RECOMMENDER_DECLINE_REASONS,
   RECOMMENDER_PAUSE_REASONS,
+  recommenderAppliedEmail,
   type AdminRecommenderDecision,
   type AdminRecommenderDetail,
   type AdminRecommenderRow,
@@ -11,6 +12,8 @@ import {
   type RecommenderApplyRequest,
   type RecommenderStatus,
 } from '@alarina/shared';
+import { NotificationsService } from '../notifications/notifications.service';
+import { EMAIL_PROVIDER, type EmailProvider } from '../email/email-provider';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
 import { lockKey } from '../common/db-lock';
@@ -42,8 +45,23 @@ export class RecommendersService {
     private readonly prisma: PrismaService,
     private readonly crypto: CryptoService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
+    @Inject(EMAIL_PROVIDER) private readonly email: EmailProvider,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
+
+  private readonly logger = new Logger(RecommendersService.name);
+
+  /** Best-effort, after the application is saved: never blocks or fails it. */
+  private alertTeam(): void {
+    const to = this.config.teamAlerts.email;
+    if (!to) return;
+    setImmediate(() => {
+      this.email.send({ to, tag: 'recommender-applied', ...recommenderAppliedEmail(this.config.teamAlerts.adminUrl) }).catch(() => {
+        this.logger.warn({ provider: this.email.name }, 'Team alert email failed');
+      });
+    });
+  }
 
   get approvalRequired(): boolean {
     return this.config.recommenders.approval;
@@ -55,10 +73,12 @@ export class RecommendersService {
    * Refuses unless `userId` may let someone in or recommend right now. Call it inside the
    * transaction that does it. Nothing to check when approval is off.
    */
-  async assertCanVouch(db: Db, userId: string, opts: { forSomeoneElse?: boolean } = {}): Promise<void> {
+  async assertCanVouch(db: Db, userId: string, opts: { forSomeoneElse?: boolean; orPending?: boolean } = {}): Promise<void> {
     if (!this.approvalRequired) return;
     const a = await db.recommenderApproval.findUnique({ where: { userId }, select: { status: true } });
     if (a?.status === 'APPROVED') return;
+    // Setting up a circle while the team looks at your application: the invites wait (see `isApproved`).
+    if (opts.orPending && a?.status === 'PENDING') return;
     // Someone saying yes to another person's circle: never explain the coordinator's standing.
     if (opts.forSomeoneElse) throw new AppError(HttpStatus.CONFLICT, 'NOT_READY', 'This circle isn’t taking new members right now.');
     if (a?.status === 'PAUSED') {
@@ -69,6 +89,17 @@ export class RecommendersService {
       'RECOMMENDER_NOT_APPROVED',
       a?.status === 'PENDING' ? 'Your recommender application is with our team. We’ll let you know soon.' : 'Become a recommender first. It only takes a minute.',
     );
+  }
+
+  /**
+   * May this person's circle invites reach their friends now? False while their application is
+   * pending: the circle and its invites are saved, but nobody sees or hears of them until the
+   * team approves (then `decide` sends them).
+   */
+  async isApproved(db: Db, userId: string): Promise<boolean> {
+    if (!this.approvalRequired) return true;
+    const a = await db.recommenderApproval.findUnique({ where: { userId }, select: { status: true } });
+    return a?.status === 'APPROVED';
   }
 
   /** A circle owner's or recommendation author's approval, as a Prisma filter (approval on only). */
@@ -139,6 +170,7 @@ export class RecommendersService {
         tx,
       );
     });
+    this.alertTeam();
     return this.mine(userId, now);
   }
 
@@ -206,6 +238,11 @@ export class RecommendersService {
         where: { id: a.id },
         data: { status: step.to, decidedAt: new Date(), decidedById: actor.userId, reasonCode: step.reasons ? dto.reason : null },
       });
+      // Approved after setting up a circle while waiting: the invites they made go out now.
+      if (dto.decision === 'APPROVE') {
+        const held = await tx.circleMember.findMany({ where: { status: 'INVITED', broughtById: null, circle: { ownerId: userId } }, select: { id: true, userId: true } });
+        for (const m of held) await this.notifications.record(tx, [m.userId], 'CIRCLE_UPDATE', m.id);
+      }
       await this.audit.record(
         {
           actorType: 'ADMIN',
