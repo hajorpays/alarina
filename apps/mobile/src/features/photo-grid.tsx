@@ -6,7 +6,7 @@ import { api, ApiError, errorMessage, uploadJpeg } from '@/lib/api';
 import { toUploadJpeg } from './upload-jpeg';
 import { radius, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
-import { showActionSheet } from '@/ui/action-sheet';
+import { confirm, showActionSheet } from '@/ui/action-sheet';
 import { Icon } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
@@ -70,7 +70,12 @@ export function PhotoGrid({
           ]
         : []),
       { label: 'Replace', onPress: () => void add(position) },
-      { label: 'Remove', destructive: true, onPress: () => void act(position, () => api<ParticipantView>(`/participants/me/photos/${position}`, { method: 'DELETE' })) },
+      {
+        label: 'Remove',
+        destructive: true,
+        onPress: () =>
+          confirm('Remove this photo?', 'It’s deleted for good.', 'Remove', () => void act(position, () => api<ParticipantView>(`/participants/me/photos/${position}`, { method: 'DELETE' }))),
+      },
     ]);
   }
 

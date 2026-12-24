@@ -1,4 +1,5 @@
-import { showActionSheet } from '@/ui/action-sheet';
+import { confirm, showActionSheet } from '@/ui/action-sheet';
+import { toast } from '@/ui/toast-store';
 import { reportPerson } from '@/features/report-person';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -205,6 +206,15 @@ export default function Friend() {
   // Report a friend (ADR 0053): private, and they're never told who.
   const more = () =>
     showActionSheet(first, undefined, [
+      {
+        label: 'Remove Friend',
+        onPress: () =>
+          confirm(`Remove ${first} as a friend?`, `${first} isn’t told. You can add each other again anytime.`, 'Remove', () =>
+            void api(`/friends/${f.userId}`, { method: 'DELETE' })
+              .then(() => router.back())
+              .catch((e: unknown) => toast.error(errorMessage(e))),
+          ),
+      },
       { label: `Report ${first}`, destructive: true, onPress: () => reportPerson(first, f.userId, (blocked) => blocked && router.back()) },
     ]);
 
