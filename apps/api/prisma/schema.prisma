@@ -2391,3 +2391,57 @@ model CardViewDay {
   @@id([userId, day])
   @@map("card_view_days")
 }
+
+/// ADR 0076: parts of the service the API checks itself every minute.
+enum SystemComponent {
+  API
+  DATABASE
+  REDIS
+  WORKERS
+  EMAIL
+}
+
+/// ADR 0076: a stretch of time when one part of the service was down or slow. Codes only, never
+/// personal data or provider messages.
+model SystemIncident {
+  id        String          @id @default(uuid()) @db.Uuid
+  component SystemComponent
+  /// DOWN or SLOW.
+  severity  String          @db.VarChar(8)
+  /// Short code such as unreachable, timeout, restart, stalled, auth.
+  reason    String          @db.VarChar(40)
+  startedAt DateTime        @map("started_at") @db.Timestamptz(3)
+  endedAt   DateTime?       @map("ended_at") @db.Timestamptz(3)
+
+  @@index([component, endedAt])
+  @@index([startedAt])
+  @@map("system_incidents")
+}
+
+/// ADR 0076: failures counted by hour. `name` is a route template, queue/job name or provider name;
+/// `type` an error class or code. Never ids, addresses or messages.
+model SystemFailureBucket {
+  hour      DateTime @db.Timestamptz(3)
+  /// api, job, email or push.
+  source    String   @db.VarChar(12)
+  name      String   @db.VarChar(120)
+  type      String   @db.VarChar(60)
+  count     Int
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([hour, source, name, type])
+  @@index([hour])
+  @@map("system_failure_buckets")
+}
+
+/// ADR 0076: the API's last sign of life, so a gap (crash, outage, stuck deploy) shows as downtime.
+model SystemHeartbeat {
+  id     String   @id @db.VarChar(20)
+  beatAt DateTime @map("beat_at") @db.Timestamptz(3)
+  /// When this process started; a new value with a long gap before it means the API was down.
+  bootAt DateTime @map("boot_at") @db.Timestamptz(3)
+  /// First time any process beat: uptime is measured from here.
+  since  DateTime @db.Timestamptz(3)
+
+  @@map("system_heartbeats")
+}

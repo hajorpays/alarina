@@ -56,6 +56,11 @@ export class BrevoSmtpEmailProvider implements EmailProvider, OnModuleDestroy {
     return this.transporter;
   }
 
+  /** ADR 0076: connects and signs in to the relay without sending anything. */
+  async verify(): Promise<void> {
+    await this.transport().verify();
+  }
+
   async send(message: EmailMessage): Promise<EmailSendResult> {
     const { fromAddress, fromName } = this.config.email;
     if (!fromAddress) throw new EmailDeliveryError(this.name, null);

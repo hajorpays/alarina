@@ -319,6 +319,17 @@ const EnvSchema = z
     PHOTO_SCREENING: z.enum(['on', 'off']).default('on'),
     /** ADR 0074: our own on-server face check (the main photo shows one clear face). */
     FACE_CHECK: z.enum(['on', 'off']).default('on'),
+    /** ADR 0076: the API checks its own database, Redis, workers and email every minute and records downtime. */
+    SYSTEM_MONITOR: z.enum(['on', 'off']).default('on'),
+    /** ADR 0076: read-only Sentry token (scopes event:read, project:read, org:read) for the admin System page. */
+    SENTRY_API_TOKEN: z.string().min(20).optional(),
+    SENTRY_ORG: z.string().regex(/^[a-z0-9-]+$/).optional(),
+    SENTRY_PROJECTS: z.string().default('myalarina-api,myalarina-mobile'),
+    SENTRY_API_URL: z.string().url().default('https://de.sentry.io'),
+    /** ADR 0076: PostHog personal API key (read-only, project query) and project id, to show that usage data arrives. */
+    POSTHOG_PERSONAL_API_KEY: z.string().min(20).optional(),
+    POSTHOG_PROJECT_ID: z.string().regex(/^\d+$/).optional(),
+    POSTHOG_API_HOST: z.string().url().default('https://eu.posthog.com'),
     CLOSED_CONVERSATION_RETENTION_DAYS: z.coerce.number().int().min(1).max(730).default(90),
     REPORT_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(365),
     /** ADR 0053: closed help requests are deleted this many days after closing. */
@@ -644,6 +655,12 @@ export interface AppConfig {
     privacyDetailsRetentionDays: number;
     reauthMinutes: number;
   };
+  /** ADR 0076: the admin System page. */
+  monitoring: {
+    enabled: boolean;
+    sentry: { token: string; org: string; projects: string[]; apiUrl: string } | null;
+    posthog: { key: string; projectId: string; host: string } | null;
+  };
   realtime: {
     redisAdapter: boolean;
     ticketSeconds: number;
@@ -827,6 +844,22 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       accountTombstoneDays: e.ACCOUNT_TOMBSTONE_DAYS,
       privacyDetailsRetentionDays: e.PRIVACY_DETAILS_RETENTION_DAYS,
       reauthMinutes: e.REAUTH_MINUTES,
+    },
+    monitoring: {
+      enabled: e.SYSTEM_MONITOR === 'on',
+      sentry:
+        e.SENTRY_API_TOKEN && e.SENTRY_ORG
+          ? {
+              token: e.SENTRY_API_TOKEN,
+              org: e.SENTRY_ORG,
+              projects: e.SENTRY_PROJECTS.split(',').map((x) => x.trim()).filter((x) => /^[a-z0-9-]+$/.test(x)),
+              apiUrl: e.SENTRY_API_URL.replace(/\/+$/, ''),
+            }
+          : null,
+      posthog:
+        e.POSTHOG_PERSONAL_API_KEY && e.POSTHOG_PROJECT_ID
+          ? { key: e.POSTHOG_PERSONAL_API_KEY, projectId: e.POSTHOG_PROJECT_ID, host: e.POSTHOG_API_HOST.replace(/\/+$/, '') }
+          : null,
     },
     realtime: {
       redisAdapter: e.REALTIME_REDIS_ADAPTER

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Worker, type Job } from 'bullmq';
 import { APP_CONFIG, type AppConfig } from '../config/env';
+import { FailureLogService } from '../observability/failure-log.service';
 import { InvitationDeliveryService } from '../nominations/invitation-delivery.service';
 import { MaintenanceService } from '../maintenance/maintenance.service';
 import { MatchingService } from '../matching/matching.service';
@@ -35,6 +36,7 @@ export class WorkersService implements OnModuleInit, OnModuleDestroy {
     private readonly notifications: NotificationsService,
     private readonly referrals: ReferralsService,
     private readonly inviteBonus: InviteBonusService,
+    private readonly failures: FailureLogService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -121,6 +123,8 @@ export class WorkersService implements OnModuleInit, OnModuleDestroy {
       'Job attempt failed',
     );
     if (job.attemptsMade < attempts) return;
+    // Out of retries: counted for the System page (ADR 0076).
+    this.failures.record('job', `${queue}/${job.name}`, err.name);
     const data = job.data as Partial<InvitationSmsJob>;
     await this.jobs.deadLetter({
       queue,

@@ -22,6 +22,8 @@ export interface EmailSendResult {
 export interface EmailProvider {
   readonly name: string;
   send(message: EmailMessage): Promise<EmailSendResult>;
+  /** ADR 0076: checks the provider can be reached and accepts our credentials, without sending. */
+  verify?(): Promise<void>;
 }
 
 export class EmailDeliveryError extends Error {

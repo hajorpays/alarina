@@ -32,6 +32,17 @@ export class BrevoApiEmailProvider implements EmailProvider {
 
   constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
 
+  /** ADR 0076: asks Brevo for the account (no email sent), which proves the key works. */
+  async verify(): Promise<void> {
+    const { apiKey } = this.config.email;
+    if (!apiKey) throw new EmailDeliveryError(this.name, null);
+    const res = await fetch('https://api.brevo.com/v3/account', {
+      headers: { 'api-key': apiKey, accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new EmailDeliveryError(this.name, res.status);
+  }
+
   async send(message: EmailMessage): Promise<EmailSendResult> {
     const { fromAddress, fromName, apiKey, logoUrl } = this.config.email;
     if (!fromAddress || !apiKey) throw new EmailDeliveryError(this.name, null);

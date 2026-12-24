@@ -10,6 +10,7 @@ export type IconKey =
   | 'circles'
   | 'analytics'
   | 'operations'
+  | 'system'
   | 'audit'
   | 'staff'
   | 'settings';
@@ -33,6 +34,7 @@ export const NAV: readonly NavItem[] = [
   { href: '/circles', label: 'Circles', icon: 'circles', roles: ['SUPER_ADMIN', 'OPERATIONS_ADMIN', 'SAFETY_REVIEWER'] },
   { href: '/analytics', label: 'Analytics', icon: 'analytics', roles: ['ANALYST', 'SUPER_ADMIN', 'OPERATIONS_ADMIN'] },
   { href: '/operations', label: 'Operations', icon: 'operations', roles: ['SUPER_ADMIN', 'OPERATIONS_ADMIN'] },
+  { href: '/system', label: 'System', icon: 'system', roles: ['SUPER_ADMIN', 'OPERATIONS_ADMIN'] },
   { href: '/audit', label: 'Audit log', icon: 'audit', roles: ['SUPER_ADMIN'] },
   { href: '/staff', label: 'Staff', icon: 'staff', roles: ['SUPER_ADMIN'] },
 ];

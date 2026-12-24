@@ -38,3 +38,4 @@ process.env.PHOTO_SCREENING = 'off'; // ADR 0058: no model in tests; its own tes
 process.env.FACE_CHECK = 'off'; // ADR 0074: no model in tests; its own test sets a detector
 process.env.MATCHING_ALLOWED_PAIRINGS = ''; // ADR 0002: none until legal sign-off; specs opt in. Never read from a local .env.
 process.env.SIGN_IN_ALERTS = 'false'; // email counts in specs stay exact; the alert has its own check
+process.env.SYSTEM_MONITOR = 'off'; // ADR 0076: no background probes in specs; its own spec drives checks directly

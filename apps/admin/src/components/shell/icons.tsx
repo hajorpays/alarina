@@ -1,4 +1,5 @@
 import {
+  Activity,
   BarChart3,
   Cog,
   Fingerprint,
@@ -25,6 +26,7 @@ export const NAV_ICONS: Record<IconKey, LucideIcon> = {
   circles: UsersRound,
   analytics: BarChart3,
   operations: SlidersHorizontal,
+  system: Activity,
   audit: ScrollText,
   staff: UserCog,
   settings: Cog,

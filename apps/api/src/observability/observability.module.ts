@@ -4,6 +4,11 @@ import { ErrorReporter, LogErrorReporter } from './error-reporter';
 import { MetricsController } from './metrics.controller';
 import { MetricsService } from './metrics.service';
 import { SentryErrorReporter } from './sentry';
+import { ExternalMonitorsService } from './external-monitors.service';
+import { FailureLogService } from './failure-log.service';
+import { SystemController } from './system.controller';
+import { SystemMonitorService } from './system-monitor.service';
+import { SystemViewService } from './system-view.service';
 
 /** Route template for a finished request (never the raw URL, which can contain ids or tokens). */
 export function routeOf(req: Request): string {
@@ -28,13 +33,18 @@ export class HttpMetricsMiddleware implements NestMiddleware {
 
 @Global()
 @Module({
-  controllers: [MetricsController],
+  controllers: [MetricsController, SystemController],
   providers: [
     MetricsService,
     HttpMetricsMiddleware,
+    // ADR 0076: failure counts, self-checks and the admin System page.
+    FailureLogService,
+    SystemMonitorService,
+    SystemViewService,
+    ExternalMonitorsService,
     // Sentry when SENTRY_DSN is set (ADR 0075), otherwise a structured log line.
     { provide: ErrorReporter, useClass: process.env.SENTRY_DSN ? SentryErrorReporter : LogErrorReporter },
   ],
-  exports: [MetricsService, ErrorReporter, HttpMetricsMiddleware],
+  exports: [MetricsService, ErrorReporter, HttpMetricsMiddleware, FailureLogService, SystemMonitorService],
 })
 export class ObservabilityModule {}

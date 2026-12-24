@@ -133,6 +133,9 @@ export class MaintenanceService {
     });
     // Google sign-ins that were never finished (ADR 0029); they expire after 15 minutes.
     await this.prisma.pendingGoogleSignIn.deleteMany({ where: { expiresAt: { lte: now } } });
+    // System health (ADR 0076): incidents kept 180 days, hourly failure counts 90.
+    await this.prisma.systemIncident.deleteMany({ where: { endedAt: { lte: new Date(now.getTime() - 180 * DAY_MS) } } });
+    await this.prisma.systemFailureBucket.deleteMany({ where: { hour: { lte: new Date(now.getTime() - 90 * DAY_MS) } } });
     const sessionCutoff = new Date(now.getTime() - 30 * DAY_MS);
     const sessions = await this.prisma.session.deleteMany({
       where: { OR: [{ revokedAt: { lte: sessionCutoff } }, { expiresAt: { lte: sessionCutoff } }] },

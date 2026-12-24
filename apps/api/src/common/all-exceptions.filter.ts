@@ -3,6 +3,7 @@ import { ThrottlerException } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import type { ApiErrorBody } from '@alarina/shared';
 import { ErrorReporter } from '../observability/error-reporter';
+import { FailureLogService } from '../observability/failure-log.service';
 import { MetricsService } from '../observability/metrics.service';
 import { routeOf } from '../observability/observability.module';
 
@@ -15,6 +16,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
   constructor(
     private readonly reporter: ErrorReporter,
     private readonly metrics: MetricsService,
+    private readonly failures: FailureLogService,
   ) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -54,6 +56,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const req = host.switchToHttp().getRequest<Request & { id?: unknown }>();
     const type = exception instanceof Error ? exception.name : 'NonError';
     this.metrics.errors.inc({ type: type.slice(0, 40) });
+    this.failures.record('api', req ? `${req.method} ${routeOf(req)}` : undefined, type);
     this.reporter.report(exception, {
       requestId: typeof req?.id === 'string' ? req.id : undefined,
       method: req?.method,
