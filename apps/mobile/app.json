@@ -143,7 +143,10 @@
         }
       ],
       "expo-localization",
-      "@sentry/react-native/expo"
+      [
+        "@sentry/react-native/expo",
+        { "url": "https://de.sentry.io/", "organization": "aysync-labs", "project": "myalarina-mobile" }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

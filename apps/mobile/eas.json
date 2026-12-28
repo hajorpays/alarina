@@ -26,8 +26,7 @@
       },
       "env": {
         "EXPO_PUBLIC_WEB_URL": "https://myalarina.com",
-        "EXPO_PUBLIC_API_URL": "https://myalarina.com",
-        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
+        "EXPO_PUBLIC_API_URL": "https://myalarina.com"
       }
     },
     "production": {
@@ -36,8 +35,7 @@
       "environment": "production",
       "env": {
         "EXPO_PUBLIC_WEB_URL": "https://myalarina.com",
-        "EXPO_PUBLIC_API_URL": "https://myalarina.com",
-        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
+        "EXPO_PUBLIC_API_URL": "https://myalarina.com"
       }
     }
   },
