@@ -1,6 +1,9 @@
 import { createElement } from 'react';
 import { useColors, useIsDark } from '@/theme/use-theme';
 
+/** The app's own font: the page body has none, so a plain input would fall back to Times. */
+const SYSTEM_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
 const toIsoDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -42,7 +45,7 @@ export function WebDateInput({
       colorScheme: dark ? 'dark' : 'light',
       background: c.fill,
       color: c.label,
-      font: 'inherit',
+      fontFamily: SYSTEM_FONT,
       fontSize: 17,
       fontWeight: 700,
       height: wide ? 52 : 40,

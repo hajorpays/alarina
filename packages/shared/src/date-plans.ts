@@ -23,6 +23,8 @@ export type SafeCheckIn = 'NOT_YET' | 'ASKED' | 'SAFE';
 /** A plan as one of the two people in the chat sees it. */
 export interface DatePlanView {
   id: string;
+  /** The other person on the date (never offered as your safety friend). */
+  withUserId: string | null;
   /** You proposed it. */
   mine: boolean;
   state: DatePlanState;

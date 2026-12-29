@@ -43,7 +43,9 @@ const firstName = (n?: string | null) => n?.trim().split(/\s+/)[0] || 'Your frie
 const notFound = () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', "We couldn't find that.");
 const invalid = (message: string) => new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', message);
 
-type PlanWithShares = DatePlan & { shares: DatePlanShare[] };
+/** A plan with its shares and who's in its chat (so the picker can leave the date out). */
+const PLAN_INCLUDE = { shares: true, conversation: { select: { members: { select: { userId: true } } } } } as const;
+type PlanWithShares = DatePlan & { shares: DatePlanShare[]; conversation: { members: { userId: string }[] } };
 
 /**
  * Safe First Date (ADR 0078). A plan lives in a match or circle chat and needs both people's yes;
@@ -105,7 +107,7 @@ export class DatePlansService {
       });
       const plan = await tx.datePlan.create({
         data: { conversationId, proposerId: userId, startsAt, placeEncrypted: this.crypto.encrypt(place) },
-        include: { shares: true },
+        include: PLAN_INCLUDE,
       });
       await this.conversations.write(tx, c, userId, to, { kind: 'DATE_PLAN', text: plan.id });
       return { plan, members: others };
@@ -122,7 +124,7 @@ export class DatePlansService {
       await this.conversations.sendGuard(tx, userId, plan.conversationId);
       if (plan.proposerId === userId) throw new AppError(HttpStatus.CONFLICT, 'OWN_PLAN', 'They’ll say yes on their side.');
       if (plan.status !== 'PROPOSED' || plan.startsAt <= new Date()) throw new AppError(HttpStatus.CONFLICT, 'PLAN_CLOSED', 'This plan has changed.');
-      const updated = await tx.datePlan.update({ where: { id: plan.id }, data: { status: 'CONFIRMED', confirmedAt: new Date() }, include: { shares: true } });
+      const updated = await tx.datePlan.update({ where: { id: plan.id }, data: { status: 'CONFIRMED', confirmedAt: new Date() }, include: PLAN_INCLUDE });
       return { updated, members: await this.memberIds(tx, plan.conversationId) };
     });
     this.realtime.messagesChanged(out.updated.conversationId, out.members);
@@ -147,7 +149,7 @@ export class DatePlansService {
     await this.conversations.membership(this.prisma, userId, conversationId);
     const plans = await this.prisma.datePlan.findMany({
       where: { conversationId },
-      include: { shares: true },
+      include: PLAN_INCLUDE,
       orderBy: { createdAt: 'asc' },
     });
     const friends = await this.names(plans.flatMap((p) => p.shares.filter((s) => s.userId === userId).map((s) => s.friendId)));
@@ -178,7 +180,7 @@ export class DatePlansService {
       } else {
         await tx.datePlanShare.create({ data: { planId: plan.id, userId, friendId, askAt } });
       }
-      const fresh = await tx.datePlan.findUniqueOrThrow({ where: { id: plan.id }, include: { shares: true } });
+      const fresh = await tx.datePlan.findUniqueOrThrow({ where: { id: plan.id }, include: PLAN_INCLUDE });
       return { fresh, members, changed };
     });
     this.realtime.messagesChanged(out.fresh.conversationId, out.members);
@@ -217,7 +219,7 @@ export class DatePlansService {
       }
     }
     this.realtime.messagesChanged(share.plan.conversationId, await this.memberIds(this.prisma, share.plan.conversationId));
-    const plan = await this.prisma.datePlan.findUniqueOrThrow({ where: { id: planId }, include: { shares: true } });
+    const plan = await this.prisma.datePlan.findUniqueOrThrow({ where: { id: planId }, include: PLAN_INCLUDE });
     return this.view(plan, userId, await this.names([share.friendId]));
   }
 
@@ -394,7 +396,7 @@ export class DatePlansService {
   private async memberPlan(db: Db, userId: string, planId: string): Promise<PlanWithShares> {
     const plan = await db.datePlan.findFirst({
       where: { id: planId, conversation: { members: { some: { userId } } } },
-      include: { shares: true },
+      include: PLAN_INCLUDE,
     });
     if (!plan) throw notFound();
     return plan;
@@ -445,6 +447,7 @@ export class DatePlansService {
     const live = state === 'CONFIRMED' || state === 'UNDERWAY';
     return {
       id: plan.id,
+      withUserId: plan.conversation.members.find((m) => m.userId !== userId)?.userId ?? null,
       mine: plan.proposerId === userId,
       state,
       startsAt: plan.startsAt.toISOString(),

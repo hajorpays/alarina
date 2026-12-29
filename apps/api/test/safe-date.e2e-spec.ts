@@ -83,6 +83,8 @@ describe('Safe First Date', () => {
   it("a plan is a card in the chat that needs the other person's yes", async () => {
     const { t, d, convId } = await setup();
     const plan = (await t.a.post(`/conversations/${convId}/date-plans`, { startsAt: inHours(30), place: '  Nok by Alara,   VI ' }).expect(201)).body;
+    // Each side learns who the other person is, so the friend picker can leave them out.
+    expect(plan.withUserId).toBe(d.id);
     expect(plan).toMatchObject({ mine: true, state: 'WAITING', place: 'Nok by Alara, VI', canConfirm: false, canShare: false });
 
     // It sits in the chat as its own message, after which both see the card.

@@ -38,6 +38,9 @@ import { SearchField } from '@/ui/search-field';
 import { Display, Em } from '@/ui/vibe';
 import { WebDateInput } from '@/ui/web-date-input';
 
+/** The app's own font: the page body has none, so a plain input would fall back to Times. */
+const SYSTEM_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
 /* ─────────────────────────── Time words ─────────────────────────── */
 
 const DAY = 86_400_000;
@@ -468,7 +471,7 @@ function TimeInput({ value, onChange }: { value: Date; onChange: (d: Date) => vo
         colorScheme: dark ? 'dark' : 'light',
         background: c.fill,
         color: c.label,
-        font: 'inherit',
+        fontFamily: SYSTEM_FONT,
         fontSize: 22,
         fontWeight: 800,
         height: 56,
@@ -892,11 +895,11 @@ function FriendPicker({
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const all = (friends ?? []).filter((f) => !q || f.name.toLowerCase().includes(q));
+    const all = (friends ?? []).filter((f) => f.userId !== plan.withUserId && (!q || f.name.toLowerCase().includes(q)));
     const suggested = all.filter((f) => f.how.includes('YOUR_RECOMMENDER'));
     const rest = all.filter((f) => !f.how.includes('YOUR_RECOMMENDER'));
     return { suggested, rest };
-  }, [friends, query]);
+  }, [friends, query, plan.withUserId]);
   const chosen = friends?.find((f) => f.userId === pick) ?? null;
   const first = (n: string) => n.split(' ')[0]!;
 
