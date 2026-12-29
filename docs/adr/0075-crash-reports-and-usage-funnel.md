@@ -18,7 +18,7 @@ dating, faith, genotype and private messages, so both tools must collect as litt
    long ids are scrubbed from any text; database error messages are dropped (they can quote a
    failed query's values). The API reports through the existing `ErrorReporter` (only real 500s),
    with the route template, never the raw URL. Use Sentry's **EU** data region.
-2. **PostHog for the funnel**, in the phone app only, on PostHog's **EU** cloud. Anonymous: a random
+2. **PostHog for the funnel**, in the phone app (and since 2026-12-29 the web app, item 5), on PostHog's **EU** cloud. Anonymous: a random
    id per install, never identified with an account (`personProfiles: 'never'`), reset on sign-out
    so two people on one phone are never linked; no IP location (`disableGeoip`). No session
    recording and no automatic tap capture. Screens are recorded as route patterns ("/chat/[id]"),
@@ -33,7 +33,16 @@ dating, faith, genotype and private messages, so both tools must collect as litt
    `EXPO_PUBLIC_POSTHOG_KEY` (EAS environment variables; both are public client keys). API:
    `SENTRY_DSN` on Railway. Source maps upload only once `SENTRY_AUTH_TOKEN` (plus `SENTRY_ORG`,
    `SENTRY_PROJECT`) is set in EAS and `SENTRY_DISABLE_AUTO_UPLOAD` is removed from `eas.json`.
-5. **The web build** (Expo web) sends neither for now (`telemetry.web.ts` is a no-op).
+5. **The web build** (Expo web, owner 2026-12-29) sends both under the same rules, with the browser
+   SDKs (`telemetry.web.ts`: `@sentry/browser`, `posthog-js`). PostHog keeps its random id in
+   localStorage (no cookies), honours Do Not Track, loads no scripts from PostHog
+   (`disable_external_dependency_loading`), sends no surveys, flags, heatmaps or click capture, and
+   every URL, referrer and page title is removed from each event before it is sent: the page is
+   always the route pattern. Sentry drops release-health sessions and click breadcrumbs. The keys
+   are build arguments of the `app` service (`EXPO_PUBLIC_SENTRY_DSN`, `EXPO_PUBLIC_POSTHOG_KEY`);
+   the Caddy CSP allows only `https://*.ingest.de.sentry.io` and `https://eu.i.posthog.com` to be
+   reached. Web stack traces stay minified for now (no source-map upload from Railway, so no
+   write token sits on a server).
 6. **Disclosure.** The Privacy Notice lists app usage and crash reports (section 2), the face check
    (section 6) and PostHog and Sentry as providers (section 7). The App Store privacy label gains
    Diagnostics → Crash Data and Usage Data (not linked) before the first build with keys is submitted.

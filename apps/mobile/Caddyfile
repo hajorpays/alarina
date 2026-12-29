@@ -70,7 +70,8 @@
 		?X-Robots-Tag "noindex, nofollow"
 		# React Native Web writes inline styles, hence 'unsafe-inline' for styles only. Scripts
 		# are only the built files. Photos and media come from our own /api (blob: once
-		# decrypted for viewing).
-		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+		# decrypted for viewing). Crash reports and the usage funnel (ADR 0075) may send to Sentry's
+		# and PostHog's EU addresses only; no scripts load from either.
+		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://*.ingest.de.sentry.io https://eu.i.posthog.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
 	}
 }
