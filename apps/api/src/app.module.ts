@@ -36,6 +36,7 @@ import { MatchingModule } from './matching/matching.module';
 import { IntroductionsModule } from './introductions/introductions.module';
 import { CirclesModule } from './circles/circles.module';
 import { FriendsModule } from './friends/friends.module';
+import { DatePlansModule } from './date-plans/date-plans.module';
 import { ConversationsModule } from './conversations/conversations.module';
 import { SafetyModule } from './safety/safety.module';
 import { HelpModule } from './help/help.module';
@@ -151,6 +152,7 @@ export class AppModule implements NestModule {
         IntroductionsModule,
         CirclesModule,
         FriendsModule,
+        DatePlansModule,
         SafetyModule,
         HelpModule,
         RecommendersModule,

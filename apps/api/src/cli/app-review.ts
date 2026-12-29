@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismaClient, type ConsentType } from '@prisma/client';
+import { normalizeEmail } from '@alarina/shared';
 import { loadConfig } from '../config/env';
 import { CryptoService } from '../crypto/crypto.service';
 import { sanitiseJpeg } from '../participants/jpeg';
@@ -46,7 +47,7 @@ const COORDINATOR = { name: 'Bayo', photo: 'c-bayo', email: 'review-coordinator@
 const SINGLE_CONSENTS: ConsentType[] = ['ACCOUNT_REGISTRATION', 'MATCHMAKING_PARTICIPATION', 'PREFERENCE_PROCESSING', 'PROFILE_PHOTO_DISCLOSURE', 'PLATFORM_DISCOVERY', 'MESSAGING'];
 
 async function account(email: string, name: string, now: Date) {
-  const emailHash = crypto.lookupHash(email.toLowerCase());
+  const emailHash = crypto.lookupHash(normalizeEmail(email) ?? email.toLowerCase());
   return prisma.user.upsert({
     where: { emailHash },
     update: { reviewDemo: true, preferredName: name },
@@ -130,7 +131,7 @@ async function setup() {
   if (!review) throw new Error('Set APP_REVIEW_EMAIL and APP_REVIEW_CODE first.');
   const now = new Date();
   // Someone real already using that address can't be turned into the review account.
-  const existing = await prisma.user.findUnique({ where: { emailHash: crypto.lookupHash(review.email) }, select: { reviewDemo: true } });
+  const existing = await prisma.user.findUnique({ where: { emailHash: crypto.lookupHash(normalizeEmail(review.email) ?? review.email) }, select: { reviewDemo: true } });
   if (existing && !existing.reviewDemo) throw new Error('APP_REVIEW_EMAIL belongs to a real account. Choose a new address.');
 
   const reviewer = await single(review.email, REVIEWER, now);

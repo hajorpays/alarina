@@ -4,6 +4,7 @@
  */
 export const WEB_GLYPHS: Record<string, number> = {
   account_circle: 0xe853,
+  call: 0xe0b0,
   mic: 0xe029,
   mood: 0xe7f2,
   notifications_off: 0xe7f6,

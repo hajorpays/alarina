@@ -6,7 +6,8 @@ export const MAX_MESSAGE_LENGTH = 2000;
 
 // ─── Rich chats (ADR 0052) ───────────────────────────────────────────────────
 
-export type MessageKind = 'TEXT' | 'PHOTO' | 'VIDEO' | 'VOICE' | 'TIMER' | 'STICKER';
+/** DATE_PLAN: a Safe First Date card (ADR 0078); its text is the plan's id. */
+export type MessageKind = 'TEXT' | 'PHOTO' | 'VIDEO' | 'VOICE' | 'TIMER' | 'STICKER' | 'DATE_PLAN';
 
 // ─── WhatsApp-style chat (ADR 0067, replacing 0057's Snapchat behaviours) ────
 

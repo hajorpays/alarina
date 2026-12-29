@@ -101,6 +101,12 @@ export type ErrorCode =
   | 'INTRODUCTION_CLOSED'
   | 'SAME_PERSON'
   | 'NOT_A_FIT'
+  // Safe First Date (ADR 0078)
+  | 'PLAN_UNDERWAY'
+  | 'PLAN_LIMIT'
+  | 'OWN_PLAN'
+  | 'PLAN_CLOSED'
+  | 'EXTENSION_LIMIT'
   | 'NOT_JOINED'
   | 'CHECK_IN_CLOSED'
   | 'CHECK_IN_NOT_YET'

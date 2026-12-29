@@ -1,6 +1,7 @@
 /* eslint-disable no-console -- operator CLI: prints no personal data */
 import { existsSync } from 'node:fs';
 import { PrismaClient, type Role } from '@prisma/client';
+import { normalizeEmail } from '@alarina/shared';
 import { loadConfig } from '../config/env';
 import { CryptoService } from '../crypto/crypto.service';
 
@@ -20,7 +21,7 @@ const STAFF_ROLES: Role[] = ['SUPER_ADMIN', 'OPERATIONS_ADMIN', 'VERIFICATION_RE
 
 async function main() {
   const [emailArg, roleArg = 'SUPER_ADMIN'] = process.argv.slice(2);
-  const email = emailArg?.trim().toLowerCase();
+  const email = emailArg ? normalizeEmail(emailArg) : null;
   const role = roleArg.toUpperCase() as Role;
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !STAFF_ROLES.includes(role)) {
     console.error(`Usage: node dist/cli/grant-staff.js <email> [${STAFF_ROLES.join('|')}]`);

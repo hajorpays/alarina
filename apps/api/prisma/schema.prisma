@@ -94,6 +94,9 @@ model User {
   blocksReceived       Block[]                   @relation("Blocked")
   conversations        ConversationMember[]
   checkInInvites       CheckInInvite[]
+  datePlansProposed    DatePlan[]                @relation("DatePlansProposed")
+  datePlanShares       DatePlanShare[]           @relation("DatePlanSharesMine")
+  datePlansWatching    DatePlanShare[]           @relation("DatePlanSharesWatching")
   messagesSent         Message[]
   messageOpens         MessageOpen[]
   messageHides         MessageHide[]
@@ -1271,6 +1274,7 @@ model Conversation {
   checkInProposal IntroductionProposal? @relation("CheckIns", fields: [checkInProposalId], references: [id], onDelete: Cascade)
   circle          Circle?               @relation(fields: [circleId], references: [id], onDelete: SetNull)
   checkInInvites  CheckInInvite[]
+  datePlans       DatePlan[]
   members         ConversationMember[]
   messages        Message[]
   reports         Report[]
@@ -1341,6 +1345,8 @@ enum MessageKind {
   TIMER
   /// One of our own stickers (ADR 0057): body holds its key.
   STICKER
+  /// A Safe First Date card (ADR 0078): body holds the plan's id.
+  DATE_PLAN
 }
 
 /// Text, media and chat events (ADRs 0010, 0052). Body is AES-256-GCM at the application level on
@@ -1402,10 +1408,10 @@ model MessageMedia {
 
 /// A recipient opening a view-once photo or video. `closedAt` ends their one look.
 model MessageOpen {
-  messageId  String    @map("message_id") @db.Uuid
-  userId     String    @map("user_id") @db.Uuid
-  openedAt   DateTime  @default(now()) @map("opened_at") @db.Timestamptz(3)
-  closedAt   DateTime? @map("closed_at") @db.Timestamptz(3)
+  messageId String    @map("message_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  openedAt  DateTime  @default(now()) @map("opened_at") @db.Timestamptz(3)
+  closedAt  DateTime? @map("closed_at") @db.Timestamptz(3)
 
   message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -2444,4 +2450,67 @@ model SystemHeartbeat {
   since  DateTime @db.Timestamptz(3)
 
   @@map("system_heartbeats")
+}
+
+enum DatePlanStatus {
+  /// Sent, waiting for the other person's "Sounds good".
+  PROPOSED
+  CONFIRMED
+  /// A newer card in the same chat took its place.
+  REPLACED
+  CANCELLED
+  ENDED
+}
+
+/// A Safe First Date (ADR 0078): a day, a time and a typed place (never a location) agreed in a
+/// match or circle chat. Deleted 7 days after it ends, at once if it's cancelled before it starts.
+model DatePlan {
+  id             String         @id @default(uuid()) @db.Uuid
+  conversationId String         @map("conversation_id") @db.Uuid
+  proposerId     String         @map("proposer_id") @db.Uuid
+  startsAt       DateTime       @map("starts_at") @db.Timestamptz(3)
+  /// The typed place, encrypted with the field key.
+  placeEncrypted String         @map("place_encrypted")
+  status         DatePlanStatus @default(PROPOSED)
+  confirmedAt    DateTime?      @map("confirmed_at") @db.Timestamptz(3)
+  /// Cancelled (or its chat closed) after it started: whoever shared it keeps their check-in.
+  cancelledAt    DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+  endedAt        DateTime?      @map("ended_at") @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  conversation Conversation    @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  proposer     User            @relation("DatePlansProposed", fields: [proposerId], references: [id], onDelete: Cascade)
+  shares       DatePlanShare[]
+
+  @@index([conversationId, status])
+  @@index([status, startsAt])
+  @@map("date_plans")
+}
+
+/// One person sharing a plan with one friend, and their "Home safe?" check-in (ADR 0078).
+model DatePlanShare {
+  id              String    @id @default(uuid()) @db.Uuid
+  planId          String    @map("plan_id") @db.Uuid
+  /// Who shared it (one of the two in the chat).
+  userId          String    @map("user_id") @db.Uuid
+  /// Their safety friend.
+  friendId        String    @map("friend_id") @db.Uuid
+  /// When to ask "Home safe?" (start + SAFE_DATE_CHECKIN_HOURS, later after "Still out").
+  askAt           DateTime  @map("ask_at") @db.Timestamptz(3)
+  askedAt         DateTime? @map("asked_at") @db.Timestamptz(3)
+  secondAskAt     DateTime? @map("second_ask_at") @db.Timestamptz(3)
+  friendAlertedAt DateTime? @map("friend_alerted_at") @db.Timestamptz(3)
+  safeAt          DateTime? @map("safe_at") @db.Timestamptz(3)
+  /// "Still out (+1 hour)" taps, at most a few.
+  extensions      Int       @default(0)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  plan   DatePlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  user   User     @relation("DatePlanSharesMine", fields: [userId], references: [id], onDelete: Cascade)
+  friend User     @relation("DatePlanSharesWatching", fields: [friendId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, userId])
+  @@index([friendId])
+  @@index([safeAt, askAt])
+  @@map("date_plan_shares")
 }

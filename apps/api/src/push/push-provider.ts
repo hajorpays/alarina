@@ -19,9 +19,20 @@ export interface PushSendResult {
  * (`notificationPush`), never names or anything about matches. Implementations throw when the
  * provider itself can't be reached, so the caller never claims a send that didn't happen.
  */
+/**
+ * `url` is an app route with no ids in it (e.g. "/safe-date"): the app fetches the details after
+ * sign-in. `category` names a set of notification buttons the app registered (ADR 0078).
+ */
+export interface PushMessage {
+  title: string;
+  body: string;
+  url?: string;
+  category?: string;
+}
+
 export interface PushProvider {
   readonly name: string;
-  send(targets: PushTarget[], message: { title: string; body: string }): Promise<PushSendResult>;
+  send(targets: PushTarget[], message: PushMessage): Promise<PushSendResult>;
 }
 
 export class PushDeliveryError extends Error {

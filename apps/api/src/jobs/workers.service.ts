@@ -1,3 +1,4 @@
+import { DatePlansService } from '../date-plans/date-plans.service';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Worker, type Job } from 'bullmq';
 import { APP_CONFIG, type AppConfig } from '../config/env';
@@ -32,6 +33,7 @@ export class WorkersService implements OnModuleInit, OnModuleDestroy {
     private readonly jobs: JobQueueService,
     private readonly delivery: InvitationDeliveryService,
     private readonly maintenance: MaintenanceService,
+    private readonly datePlans: DatePlansService,
     private readonly matching: MatchingService,
     private readonly notifications: NotificationsService,
     private readonly referrals: ReferralsService,
@@ -74,7 +76,12 @@ export class WorkersService implements OnModuleInit, OnModuleDestroy {
     });
 
     // Rows carry their own timing and claims, so a sweep is always safe to run (ADR 0019).
-    const outbox = new Worker(QUEUE.outbox, () => this.notifications.sweep(), {
+    // Safe Date check-ins (ADR 0078) ride along: they must be on time, so every minute too.
+    const outbox = new Worker(QUEUE.outbox, async () => {
+      const result = await this.notifications.sweep();
+      await this.datePlans.sweep();
+      return result;
+    }, {
       ...opts,
       concurrency: 1,
     });

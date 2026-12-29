@@ -1,3 +1,4 @@
+import { safetyFriendSees } from '../date-plans/rules';
 import { DISCOVER_PHOTOS } from '@alarina/shared';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { MatchingService } from '../matching/matching.service';
@@ -289,7 +290,8 @@ export class PhotosService {
       }),
       db.conversation.count({ where: { status: 'OPEN', AND: [{ members: { some: { userId: viewerId } } }, { members: { some: { userId: subjectId } } }] } }),
     ]);
-    return friends + circles + chats > 0;
+    // A safety friend sees the date's main photo while the plan runs (ADR 0078).
+    return friends + circles + chats > 0 || (await safetyFriendSees(db, viewerId, subjectId));
   }
 
   /** The matchmaking routes to someone's photos (ADRs 0031–0034, 0038, 0065). */

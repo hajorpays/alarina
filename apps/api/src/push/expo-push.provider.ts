@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/env';
-import { PushDeliveryError, type PushProvider, type PushSendResult, type PushTarget } from './push-provider';
+import { PushDeliveryError, type PushMessage, type PushProvider, type PushSendResult, type PushTarget } from './push-provider';
 
 const ENDPOINT = 'https://exp.host/--/api/v2/push/send';
 const CHUNK = 100;
@@ -21,7 +21,7 @@ export class ExpoPushProvider implements PushProvider {
 
   constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
 
-  async send(targets: PushTarget[], message: { title: string; body: string }): Promise<PushSendResult> {
+  async send(targets: PushTarget[], message: PushMessage): Promise<PushSendResult> {
     const result: PushSendResult = { delivered: [], invalid: [] };
     for (let i = 0; i < targets.length; i += CHUNK) {
       const chunk = targets.slice(i, i + CHUNK);
@@ -46,6 +46,8 @@ export class ExpoPushProvider implements PushProvider {
               // Android channel created by the app with private lock-screen visibility.
               channelId: 'updates',
               // Nothing identifying in the payload; the app fetches details after sign-in.
+              ...(message.url ? { data: { url: message.url } } : {}),
+              ...(message.category ? { categoryId: message.category } : {}),
             })),
           ),
           signal: AbortSignal.timeout(10_000),

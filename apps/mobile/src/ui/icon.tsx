@@ -168,6 +168,9 @@ const ICONS = {
   replay: ['arrow.counterclockwise', 'replay'],
   paperplane: ['paperplane.fill', 'send'],
   chevronUp: ['chevron.up', 'expand_less'],
+  // Safe First Date (ADR 0078).
+  phone: ['phone.fill', 'call'],
+  calendarLine: ['calendar', 'calendar_month'],
 } as const satisfies Record<string, readonly [SFSymbol, AndroidSymbol]>;
 
 export type IconName = keyof typeof ICONS;

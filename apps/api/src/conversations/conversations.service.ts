@@ -22,6 +22,7 @@ import { lockKey } from '../common/db-lock';
 import { PrismaService, type Db } from '../prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { datePlansOnBlock } from '../date-plans/on-block';
 
 const PAGE = 50;
 const FALLBACK_FIRST = 'Someone';
@@ -251,6 +252,8 @@ export class ConversationsService {
     });
     const [lowId, highId] = pairKey(userId, otherId).split(':') as [string, string];
     await tx.friendship.deleteMany({ where: { lowId, highId } });
+    // Plans between them that haven't started go; a started one keeps its check-ins (ADR 0078).
+    await datePlansOnBlock(tx, userId, otherId);
     const now = new Date();
     await tx.conversation.updateMany({
       where: { kind: { in: ['FRIEND', 'CIRCLE', 'MATCH'] }, AND: [{ members: { some: { userId } } }, { members: { some: { userId: otherId } } }] },
@@ -424,7 +427,7 @@ export class ConversationsService {
         ...this.extras(me),
         lastMessage: last
           ? {
-              text: last.deletedAt || last.kind !== 'TEXT' ? (last.kind === 'TIMER' || last.kind === 'STICKER' ? this.crypto.decrypt(last.bodyEncrypted) : '') : this.crypto.decrypt(last.bodyEncrypted),
+              text: last.deletedAt || last.kind !== 'TEXT' ? (last.kind === 'TIMER' || last.kind === 'STICKER' || last.kind === 'DATE_PLAN' ? this.crypto.decrypt(last.bodyEncrypted) : '') : this.crypto.decrypt(last.bodyEncrypted),
               kind: last.kind,
               deleted: !!last.deletedAt,
               mine: last.senderId === userId,
@@ -559,7 +562,7 @@ export class ConversationsService {
       id: m.id,
       mine,
       kind: m.kind,
-      text: deleted || (m.kind !== 'TEXT' && m.kind !== 'TIMER' && m.kind !== 'STICKER') ? '' : this.crypto.decrypt(m.bodyEncrypted),
+      text: deleted || (m.kind !== 'TEXT' && m.kind !== 'TIMER' && m.kind !== 'STICKER' && m.kind !== 'DATE_PLAN') ? '' : this.crypto.decrypt(m.bodyEncrypted),
       sentAt: m.createdAt.toISOString(),
       read: mine && !!theirLastRead && theirLastRead >= m.createdAt,
       ...(names ? { senderName: mine ? null : (names.get(m.senderId) ?? FALLBACK_FIRST) } : {}),

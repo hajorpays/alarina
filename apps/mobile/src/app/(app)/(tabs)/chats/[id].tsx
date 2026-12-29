@@ -19,6 +19,7 @@ import {
   type ConversationView,
   type MessageView,
   type MuteOption,
+  type DatePlanView,
   type ReportCategory,
   type StickerKey,
 } from '@alarina/shared';
@@ -37,6 +38,7 @@ import { MediaTile, MediaViewer, SendPreview, type Picked } from '@/features/cha
 import { ChatPanel, PanelSpace, type PanelMode, type RecentItem } from '@/features/chat-attach';
 import { clipboard, hasAudio, mediaLibrary } from '@/lib/native';
 import { MessageMenu, type MenuAction } from '@/features/chat-menu';
+import { DatePlanCard, PlanSheet, SafetyFriendSheet } from '@/features/safe-date';
 import { toUploadJpeg } from '@/features/upload-jpeg';
 import { track } from '@/lib/telemetry';
 
@@ -58,6 +60,8 @@ const TYPING_PAUSE_MS = 3_000;
 // Room for the tab bar under the message box. iOS's floating tab bar sits low, so the box only
 // needs a little above it (it was 50, which left a gap).
 const SYSTEM = new Set(['TIMER']);
+/** Chats where a date can be planned (ADR 0078): match and circle chats. */
+const DATE_KINDS = new Set(['MATCH', 'CIRCLE']);
 const SENDABLE = new Set(['TEXT', 'PHOTO', 'VIDEO', 'VOICE', 'STICKER']);
 
 type Row = { key: string; kind: 'msg'; m: ChatMessage; first: boolean; last: boolean } | { key: string; kind: 'day'; label: string };
@@ -117,6 +121,10 @@ export default function Conversation() {
   /** The + panel or the stickers, docked where the keyboard goes. */
   const [panel, setPanel] = useState<PanelMode>(null);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  // Safe First Date (ADR 0078): the plans behind DATE_PLAN cards, the plan sheet and the friend picker.
+  const [plans, setPlans] = useState<Map<string, DatePlanView>>(new Map());
+  const [planSheet, setPlanSheet] = useState<{ editing: DatePlanView | null } | null>(null);
+  const [sharing, setSharing] = useState<DatePlanView | null>(null);
   const list = useRef<FlatList<Row>>(null);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   if (view && !seen) setSeen(new Set(view.messages.map((m) => m.id)));
@@ -124,6 +132,11 @@ export default function Conversation() {
   const load = useCallback(async () => {
     try {
       const next = await api<ConversationView>(`/conversations/${id}/messages`);
+      if (DATE_KINDS.has(next.kind) && next.messages.some((m) => m.kind === 'DATE_PLAN')) {
+        void api<DatePlanView[]>(`/conversations/${id}/date-plans`)
+          .then((list) => setPlans(new Map(list.map((p) => [p.id, p]))))
+          .catch(() => undefined);
+      }
       // Keep any older pages already loaded (minus anything deleted or gone since).
       setView((prev) => {
         if (!prev) return next;
@@ -564,6 +577,7 @@ export default function Conversation() {
         haptic.success();
       });
     const common = [
+      ...(DATE_KINDS.has(view.kind) && view.state === 'OPEN' && view.canSend ? [{ label: 'Plan a Date', icon: 'calendar' as IconName, onPress: () => setPlanSheet({ editing: null }) }] : []),
       { label: 'Starred Messages', onPress: () => router.push({ pathname: '/chats/starred', params: { conversation: id } }) },
       { label: 'Select Messages', onPress: () => setSelected(new Set()) },
       ...(view.state === 'OPEN' && view.canSend ? [{ label: `Disappearing Messages: ${DISAPPEAR_LABELS[(view.disappearSeconds || 0) as 0]}`, onPress: setTimer }] : []),
@@ -701,6 +715,16 @@ export default function Conversation() {
               <DayPill label={item.label} />
             ) : SYSTEM.has(item.m.kind) ? (
               <SystemLine m={item.m} name={group ? null : first} />
+            ) : item.m.kind === 'DATE_PLAN' && !item.m.deleted ? (
+              <DatePlanCard
+                plan={plans.get(item.m.text)}
+                otherName={first}
+                otherPhoto={photo}
+                canAct={open && canType}
+                onChanged={(next) => (next ? setPlans((m) => new Map(m).set(next.id, next)) : void load())}
+                onEdit={(p) => setPlanSheet({ editing: p })}
+                onShare={(p) => setSharing(p)}
+              />
             ) : (
               <Bubble
                 m={item.m}
@@ -856,6 +880,7 @@ export default function Conversation() {
           options={[
             ...(IS_WEB ? [] : [{ key: 'camera', icon: 'camera' as const, label: 'Camera', color: c.label, onPress: () => photosOpen() && void pick('camera') }]),
             { key: 'stickers', icon: 'smileyFill' as const, label: 'Stickers', color: '#F4B400', onPress: () => setPanel('stickers') },
+            ...(DATE_KINDS.has(view.kind) ? [{ key: 'date', icon: 'calendar' as const, label: 'Plan a Date', color: c.tint, onPress: () => { setPanel(null); setPlanSheet({ editing: null }); } }] : []),
           ]}
         />
       ) : null}
@@ -932,6 +957,37 @@ export default function Conversation() {
         )}
       </View>
 
+      {DATE_KINDS.has(view.kind) ? (
+        <>
+          <PlanSheet
+            visible={!!planSheet}
+            conversationId={id}
+            otherName={first}
+            otherPhoto={photo}
+            editing={planSheet?.editing ?? null}
+            onClose={() => {
+              setPlanSheet(null);
+              void load();
+            }}
+            onSent={(p) => {
+              track('date_planned');
+              setPlans((m) => new Map(m).set(p.id, p));
+              setPlanSheet(null);
+              void load();
+            }}
+          />
+          <SafetyFriendSheet
+            plan={sharing}
+            otherName={first}
+            onClose={() => setSharing(null)}
+            onShared={(next) => {
+              setSharing(null);
+              if (next) setPlans((m) => new Map(m).set(next.id, next));
+              void load();
+            }}
+          />
+        </>
+      ) : null}
       {menu ? (
         <MessageMenu
           m={menu}

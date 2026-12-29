@@ -1,7 +1,7 @@
 ﻿import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request, { type Test as Req } from 'supertest';
-import { CLIENT_HEADER, CLIENT_HEADER_VALUE, isAdminRole } from '@alarina/shared';
+import { CLIENT_HEADER, CLIENT_HEADER_VALUE, isAdminRole, normalizeEmail } from '@alarina/shared';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { loadConfig } from '../src/config/env';
@@ -68,7 +68,7 @@ export function codeFrom(ctx: TestContext, e164: string): string {
 
 /** The latest sign-in code emailed to an address by the mock provider (ADR 0023). */
 export function emailCodeFrom(ctx: TestContext, email: string): string {
-  const msg = ctx.email.latestFor(email.trim().toLowerCase());
+  const msg = ctx.email.latestFor(normalizeEmail(email) ?? email.trim().toLowerCase());
   const m = msg?.text.match(/\b(\d{6})\b/);
   if (!m?.[1]) throw new Error(`No code in mock email outbox for ${email}`);
   return m[1];

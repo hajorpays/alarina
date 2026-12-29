@@ -67,6 +67,7 @@ function MemberLayout() {
       <Stack.Screen name="journey" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
       <Stack.Screen name="genotype" options={{ title: 'Genotype', ...pushed }} />
       <Stack.Screen name="verify" options={{ title: 'ID check', ...pushed }} />
+      <Stack.Screen name="safe-date" options={{ title: 'Safe Date', ...pushed }} />
       <Stack.Screen name="prompts" options={{ title: 'Prompts', ...pushed }} />
       <Stack.Screen name="onboarding/[step]" options={{ title: 'Setting Up', ...pushed }} />
       {/* Photos slide sideways here, so going back is the edge swipe, the back button, or a swipe down. */}

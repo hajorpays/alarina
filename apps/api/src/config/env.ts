@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   DEFAULT_MATCH_WEIGHTS,
   MATCH_DIMENSIONS,
+  normalizeEmail,
   parseAllowedPairings,
   type GenderPairing,
   type MatchWeights,
@@ -338,6 +339,12 @@ const EnvSchema = z
     REPORT_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(365),
     /** ADR 0053: closed help requests are deleted this many days after closing. */
     HELP_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(180),
+    /** Safe First Date (ADR 0078): "Home safe?" this many hours after the start. */
+    SAFE_DATE_CHECKIN_HOURS: z.coerce.number().min(1).max(12).default(3),
+    /** Asked again this long after the first ask with no answer. */
+    SAFE_DATE_GRACE_MINUTES: z.coerce.number().int().min(5).max(180).default(45),
+    /** The safety friend is nudged this long after the second ask. */
+    SAFE_DATE_FRIEND_AFTER_MINUTES: z.coerce.number().int().min(5).max(180).default(15),
     REPORTS_PER_DAY: z.coerce.number().int().min(1).max(50).default(5),
     ACCOUNT_TOMBSTONE_DAYS: z.coerce.number().int().min(30).max(3650).default(365),
     PRIVACY_DETAILS_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(90),
@@ -655,6 +662,7 @@ export interface AppConfig {
     closedConversationRetentionDays: number;
     reportRetentionDays: number;
     helpRetentionDays: number;
+    safeDate: { checkInHours: number; graceMinutes: number; friendAfterMinutes: number };
     reportsPerDay: number;
     accountTombstoneDays: number;
     privacyDetailsRetentionDays: number;
@@ -753,7 +761,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       resendSeconds: e.OTP_RESEND_SECONDS,
       maxPerHour: e.OTP_MAX_PER_HOUR,
       maxPerDay: e.OTP_MAX_PER_DAY,
-      review: e.APP_REVIEW_EMAIL && e.APP_REVIEW_CODE ? { email: e.APP_REVIEW_EMAIL.trim().toLowerCase(), code: e.APP_REVIEW_CODE } : null,
+      review: e.APP_REVIEW_EMAIL && e.APP_REVIEW_CODE ? { email: normalizeEmail(e.APP_REVIEW_EMAIL) ?? e.APP_REVIEW_EMAIL.trim().toLowerCase(), code: e.APP_REVIEW_CODE } : null,
     },
     webBaseUrl: e.WEB_BASE_URL.replace(/\/+$/, ''),
     redisUrl: e.REDIS_URL,
@@ -846,6 +854,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       closedConversationRetentionDays: e.CLOSED_CONVERSATION_RETENTION_DAYS,
       reportRetentionDays: e.REPORT_RETENTION_DAYS,
       helpRetentionDays: e.HELP_RETENTION_DAYS,
+      safeDate: { checkInHours: e.SAFE_DATE_CHECKIN_HOURS, graceMinutes: e.SAFE_DATE_GRACE_MINUTES, friendAfterMinutes: e.SAFE_DATE_FRIEND_AFTER_MINUTES },
       reportsPerDay: e.REPORTS_PER_DAY,
       accountTombstoneDays: e.ACCOUNT_TOMBSTONE_DAYS,
       privacyDetailsRetentionDays: e.PRIVACY_DETAILS_RETENTION_DAYS,

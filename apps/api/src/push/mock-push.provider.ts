@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { PushDeliveryError, type PushProvider, type PushSendResult, type PushTarget } from './push-provider';
+import { PushDeliveryError, type PushMessage, type PushProvider, type PushSendResult, type PushTarget } from './push-provider';
 
 export interface PushOutboxEntry {
   deviceId: string;
   token: string;
   title: string;
   body: string;
+  url?: string;
+  category?: string;
   sentAt: string;
 }
 
@@ -19,7 +21,7 @@ export class MockPushProvider implements PushProvider {
   private readonly outbox: PushOutboxEntry[] = [];
   private failNext = false;
 
-  send(targets: PushTarget[], message: { title: string; body: string }): Promise<PushSendResult> {
+  send(targets: PushTarget[], message: PushMessage): Promise<PushSendResult> {
     if (this.failNext) {
       this.failNext = false;
       return Promise.reject(new PushDeliveryError(this.name));

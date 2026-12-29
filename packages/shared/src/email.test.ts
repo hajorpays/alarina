@@ -3,8 +3,21 @@ import { invitationEmail } from './nominations';
 import { isEmailContact, maskEmail, normalizeEmail } from './email';
 
 describe('normalizeEmail', () => {
+  it('maps every alias of one inbox to the same address', () => {
+    for (const v of ['saliu+admin@gmail.com', 's.a.liu@gmail.com', 'Saliu+x.y@GoogleMail.com', 'saliu@gmail.com']) {
+      expect(normalizeEmail(v)).toBe('saliu@gmail.com');
+    }
+    expect(normalizeEmail('tolu+work@outlook.com')).toBe('tolu@outlook.com');
+    expect(normalizeEmail('tolu+a@icloud.com')).toBe('tolu@icloud.com');
+    // Dots only matter at Gmail.
+    expect(normalizeEmail('tolu.ade@outlook.com')).toBe('tolu.ade@outlook.com');
+    // Unknown domains keep their "+": it may be a different mailbox there.
+    expect(normalizeEmail('tolu+ops@aysynclabs.com')).toBe('tolu+ops@aysynclabs.com');
+    // Nothing left before the "+" is not an address.
+    expect(normalizeEmail('+x@gmail.com')).toBeNull();
+  });
   it('trims and lower-cases valid addresses', () => {
-    expect(normalizeEmail('  Tolu.Ade@Gmail.COM ')).toBe('tolu.ade@gmail.com');
+    expect(normalizeEmail('  Tolu.Ade@Gmail.COM ')).toBe('toluade@gmail.com');
     expect(normalizeEmail('a@b.co')).toBe('a@b.co');
   });
   it('rejects things that are not addresses', () => {

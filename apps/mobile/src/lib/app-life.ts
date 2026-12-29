@@ -2,12 +2,22 @@ import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
-import type { ConversationSummary, DiscoverView, LikesSummary } from '@alarina/shared';
+import type { ConversationSummary, DiscoverView, LikesSummary, SafeDateHome } from '@alarina/shared';
 import { api, apiImageBase64 } from './api';
 import { scheduleComeback } from './comeback';
 import { syncPassActivity } from './pass-activity';
 import { writeWidget } from './widget';
 import { wordStreak } from './word-streak';
+
+const SAFE_DATE_CATEGORY = 'safeDateCheckIn';
+
+/** Answers every plan that's waiting for a check-in, from the notification's own buttons. */
+async function answerSafeDate(safe: boolean): Promise<void> {
+  const home = await api<SafeDateHome>('/date-plans/home').catch(() => null);
+  for (const p of home?.checkIns.filter((x) => x.state === 'ASKED') ?? []) {
+    await api(`/date-plans/${p.planId}/check-in`, { method: 'POST', body: { safe } }).catch(() => undefined);
+  }
+}
 
 const EVERY_MS = 60_000;
 
@@ -29,9 +39,20 @@ export function useAppLife() {
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') run();
     });
-    // A reminder tapped: straight to Discover.
+    // Safe Date (ADR 0078): "How did tonight go?" carries two buttons. The notification names
+    // no plan, so "I'm home safe" checks in every plan that's asking.
+    void Notifications.setNotificationCategoryAsync(SAFE_DATE_CATEGORY, [
+      { identifier: 'safe', buttonTitle: 'I’m home safe', options: { opensAppToForeground: true } },
+      { identifier: 'later', buttonTitle: 'Still out', options: { opensAppToForeground: true } },
+    ]).catch(() => undefined);
+    // A notification tapped: Discover for reminders, Safe Date for its own.
     const tap = Notifications.addNotificationResponseReceivedListener((r) => {
-      if (r.notification.request.content.data?.url === '/discover') router.navigate('/discover');
+      const url = r.notification.request.content.data?.url;
+      if (url === '/discover') router.navigate('/discover');
+      if (url !== '/safe-date') return;
+      const action = r.actionIdentifier;
+      if (action === 'safe' || action === 'later') void answerSafeDate(action === 'safe');
+      router.navigate('/safe-date');
     });
     return () => {
       sub.remove();

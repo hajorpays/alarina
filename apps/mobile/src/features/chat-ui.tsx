@@ -44,6 +44,8 @@ export function describe(m: { kind: MessageKind; text: string | null; deleted: b
       return 'Voice note';
     case 'STICKER':
       return STICKERS[m.text as StickerKey] ?? 'Sticker';
+    case 'DATE_PLAN':
+      return 'Date plan';
     case 'TIMER': {
       const secs = Number(m.text) as DisappearSeconds;
       const who = m.mine ? 'You' : (senderName ?? 'They');
@@ -57,7 +59,7 @@ export function describe(m: { kind: MessageKind; text: string | null; deleted: b
   }
 }
 
-const KIND_ICON: Partial<Record<MessageKind, IconName>> = { PHOTO: 'photo', VIDEO: 'video', VOICE: 'mic' };
+const KIND_ICON: Partial<Record<MessageKind, IconName>> = { PHOTO: 'photo', VIDEO: 'video', VOICE: 'mic', DATE_PLAN: 'calendar' };
 export const kindIcon = (k: MessageKind) => KIND_ICON[k];
 
 /** "Amaka turned on disappearing messages": a centred line, not a bubble. */

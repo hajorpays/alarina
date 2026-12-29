@@ -27,6 +27,10 @@ const SKIP = [
  * 400. Keyed by "METHOD /path".
  */
 const BODIES: Record<string, object> = {
+  // ADR 0078: Safe First Date.
+  'POST /api/v1/conversations/:id/date-plans': { startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), place: 'Nok by Alara' },
+  'POST /api/v1/date-plans/:id/share': { friendId: '{SELF}' },
+  'POST /api/v1/date-plans/:id/check-in': { safe: true },
   // ADR 0057: snap-style chat.
   'PATCH /api/v1/conversations/:id/messages/:messageId': { text: 'Edited' },
   'POST /api/v1/conversations/:id/stickers': { sticker: 'heart' },
