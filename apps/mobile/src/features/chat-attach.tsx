@@ -504,8 +504,17 @@ export function ChatPanel({
   const lift = useSharedValue(0);
   const from = useSharedValue(0);
 
+  /**
+   * Fully put away: hidden, not just moved below the screen. Otherwise a browser can scroll to it
+   * (closing a sheet hands focus back to "Plan a Date" inside it) and it peeks under the tab bar.
+   */
+  const [away, setAway] = useState(!mode);
+  if (mode && away) setAway(false);
+  // Without motion there's no slide to wait for.
+  const hidden = reduce ? !mode : away;
   useEffect(() => {
-    slide.set(reduce ? (mode ? 1 : 0) : withTiming(mode ? 1 : 0, SLIDE));
+    if (reduce) slide.set(mode ? 1 : 0);
+    else slide.set(withTiming(mode ? 1 : 0, SLIDE, (done) => done && !mode && scheduleOnRN(setAway, true)));
     if (!mode) lift.set(0);
   }, [mode, reduce, slide, lift]);
   // Closed: next time it opens small, on Photos, with HD off.
@@ -621,7 +630,11 @@ export function ChatPanel({
   if (!shown) return null;
 
   return (
-    <Animated.View pointerEvents={mode ? 'box-none' : 'none'} style={[{ position: 'absolute', left: INSET, right: INSET, bottom: INSET }, card]}>
+    <Animated.View
+      pointerEvents={mode ? 'box-none' : 'none'}
+      aria-hidden={hidden}
+      style={[{ position: 'absolute', left: INSET, right: INSET, bottom: INSET }, hidden ? { display: 'none' } : null, card]}
+    >
       <GestureDetector gesture={dragCard}>
         <View
           style={{

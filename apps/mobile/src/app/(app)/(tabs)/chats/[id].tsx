@@ -60,6 +60,10 @@ const TYPING_PAUSE_MS = 3_000;
 // Room for the tab bar under the message box. iOS's floating tab bar sits low, so the box only
 // needs a little above it (it was 50, which left a gap).
 const SYSTEM = new Set(['TIMER']);
+/** On the web, let go of the focused button before a sheet opens, so closing it doesn't scroll back to it. */
+const blurWeb = () => {
+  if (IS_WEB) (globalThis.document?.activeElement as { blur?: () => void } | null | undefined)?.blur?.();
+};
 /** Chats where a date can be planned (ADR 0078): match and circle chats. */
 const DATE_KINDS = new Set(['MATCH', 'CIRCLE']);
 const SENDABLE = new Set(['TEXT', 'PHOTO', 'VIDEO', 'VOICE', 'STICKER']);
@@ -880,7 +884,7 @@ export default function Conversation() {
           options={[
             ...(IS_WEB ? [] : [{ key: 'camera', icon: 'camera' as const, label: 'Camera', color: c.label, onPress: () => photosOpen() && void pick('camera') }]),
             { key: 'stickers', icon: 'smileyFill' as const, label: 'Stickers', color: '#F4B400', onPress: () => setPanel('stickers') },
-            ...(DATE_KINDS.has(view.kind) ? [{ key: 'date', icon: 'calendar' as const, label: 'Plan a Date', color: c.tint, onPress: () => { setPanel(null); setPlanSheet({ editing: null }); } }] : []),
+            ...(DATE_KINDS.has(view.kind) ? [{ key: 'date', icon: 'calendar' as const, label: 'Plan a Date', color: c.tint, onPress: () => { blurWeb(); setPanel(null); setPlanSheet({ editing: null }); } }] : []),
           ]}
         />
       ) : null}
