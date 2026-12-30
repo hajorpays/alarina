@@ -31,5 +31,5 @@ talking stages, shaped the questions.
 6. Every statistic shown is real and sourced; nothing claims a match before one exists. A
    "your people are here" screen with real, rounded counts is left for later (it needs a
    rate-limited count with small numbers hidden).
-7. Look (editorial): a small line drawing per question that draws itself in (coral marks what we do for you), a heavy tight headline with its last words in coral, answers as chips, a "03 / 10" counter, a one-line reply, the app's coral button; follows light and dark. Motion follows `docs/motion.md`.
+7. Look: a conversation. Alárinà ("matchmaker"; the companion is not known before sign-up) types, asks one question at a time and answers what you said; you tap a quick reply and it lands on the right in coral; how it works and your plan arrive as cards in the chat. Dark over a warm blur, frosted bubbles, a thin coral progress line. Motion follows `docs/motion.md`.
    button, one coral accent, no gradients, sparkles or emoji. Motion follows `docs/motion.md`.

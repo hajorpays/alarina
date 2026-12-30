@@ -14,12 +14,8 @@ export interface Choice {
   reply?: string;
 }
 
-/** The small line drawing above each question (start.tsx draws them). */
-export type Art = 'for' | 'looking' | 'lately' | 'introduce' | 'meet' | 'safe' | 'matters' | 'knows';
-
 export interface Question {
   key: string;
-  art: Art;
   title: string;
   /** The words set in coral, at the end of the title. */
   accent: string;
@@ -35,7 +31,6 @@ export interface Question {
 export const QUESTIONS: Question[] = [
   {
     key: 'for',
-    art: 'for',
     title: 'Who are you here for?',
     accent: 'here for?',
     choices: [
@@ -45,7 +40,6 @@ export const QUESTIONS: Question[] = [
   },
   {
     key: 'looking',
-    art: 'looking',
     title: 'What are you looking for?',
     accent: 'looking for?',
     self: true,
@@ -57,7 +51,6 @@ export const QUESTIONS: Question[] = [
   },
   {
     key: 'lately',
-    art: 'lately',
     title: 'Be honest. How’s dating been lately?',
     accent: 'lately?',
     hint: 'Pick any.',
@@ -75,7 +68,6 @@ export const QUESTIONS: Question[] = [
   },
   {
     key: 'introduce',
-    art: 'introduce',
     title: '“When are you introducing someone to us?”',
     accent: 'someone to us?”',
     hint: 'How often do you hear it?',
@@ -89,7 +81,6 @@ export const QUESTIONS: Question[] = [
   },
   {
     key: 'meet',
-    art: 'meet',
     title: 'Where would you rather meet your person?',
     accent: 'your person?',
     self: true,
@@ -103,7 +94,6 @@ export const QUESTIONS: Question[] = [
   },
   {
     key: 'safe',
-    art: 'safe',
     title: 'What would make you feel safe?',
     accent: 'safe?',
     hint: 'Meeting someone new. Pick any.',
@@ -119,7 +109,6 @@ export const QUESTIONS: Question[] = [
   },
   {
     key: 'matters',
-    art: 'matters',
     title: 'What matters most in a partner?',
     accent: 'a partner?',
     hint: 'Pick up to 3.',
@@ -139,7 +128,6 @@ export const QUESTIONS: Question[] = [
   },
   {
     key: 'knows',
-    art: 'knows',
     title: 'Who knows you best?',
     accent: 'best?',
     reply: 'They’re your best vouch. Once you’re in, they can bring you into their circle.',
