@@ -1,0 +1,225 @@
+import type { RelationshipIntention } from '@alarina/shared';
+import { prefs } from '@/lib/storage';
+
+/**
+ * Questions before sign-up (ADR 0082). One per screen, each with a short reply that answers it.
+ * Answers stay on this phone; after sign-up only "what you're looking for" pre-fills setup.
+ */
+
+export interface Choice {
+  key: string;
+  label: string;
+  /** The reply shown once this is picked (the most specific pick wins on multi-choice). */
+  reply?: string;
+  /** Safety question: this is already how the app works. */
+  builtIn?: boolean;
+}
+
+export interface Question {
+  key: string;
+  title: string;
+  /** The word set in coral. */
+  accent: string;
+  hint?: string;
+  multi?: number;
+  choices: Choice[];
+  /** Shown when nothing more specific applies. */
+  reply?: string;
+  /** Only for people looking for themselves. */
+  self?: boolean;
+}
+
+export const QUESTIONS: Question[] = [
+  {
+    key: 'for',
+    title: 'Who are you here for?',
+    accent: 'here for?',
+    choices: [
+      { key: 'me', label: 'Me', reply: 'Good. Let’s find your person, the private way.' },
+      { key: 'friend', label: 'A friend. I’m married or taken', reply: 'Lovely. Matchmakers are the heart of this place.' },
+    ],
+  },
+  {
+    key: 'looking',
+    title: 'What are you looking for?',
+    accent: 'looking for?',
+    self: true,
+    choices: [
+      { key: 'MARRIAGE_ORIENTED', label: 'Someone to marry', reply: 'Then you’ll only meet people who want marriage too. No guessing.' },
+      { key: 'SERIOUS_RELATIONSHIP', label: 'Something serious', reply: 'Serious, with room to grow. Same page from day one.' },
+      { key: 'OPEN_TO_EXPLORING', label: 'Not sure, but done wasting time', reply: 'Fair. Clarity comes faster when everyone here is intentional.' },
+    ],
+  },
+  {
+    key: 'lately',
+    title: 'Be honest. How’s dating been lately?',
+    accent: 'lately?',
+    hint: 'Pick any.',
+    multi: 6,
+    self: true,
+    reply: 'We hear you. It doesn’t have to feel like that.',
+    choices: [
+      { key: 'talking', label: 'Talking stages, going nowhere', reply: 'Here, people say what they want before you even say hello.' },
+      { key: 'situationship', label: 'Situationships, no title', reply: 'Here, people say what they want before you even say hello.' },
+      { key: 'fake', label: 'Fake profiles and catfish', reply: 'Here, everyone is vouched for by someone who actually knows them.' },
+      { key: 'money', label: 'Money talk too soon', reply: 'People come through friends, so they come with manners.' },
+      { key: 'notSerious', label: '“Serious” people who aren’t', reply: 'Intentions are asked up front. We only match people who want the same thing.' },
+      { key: 'none', label: 'I haven’t been dating', reply: 'Then you’re starting fresh, the right way.' },
+    ],
+  },
+  {
+    key: 'rice',
+    title: 'How often do you hear “When are we eating your rice?”',
+    accent: 'your rice?”',
+    self: true,
+    choices: [
+      { key: 'family', label: 'At every family gathering', reply: 'You’re not behind. You’re choosing well.' },
+      { key: 'mum', label: 'Mostly from my mum', reply: 'She means well. And you’re choosing well.' },
+      { key: 'weddings', label: 'At every wedding I attend', reply: 'You’re not behind. You’re choosing well.' },
+      { key: 'rarely', label: 'Thankfully, rarely', reply: 'Love that. No pressure here either. You set the pace.' },
+    ],
+  },
+  {
+    key: 'meet',
+    title: 'Where would you rather meet your person?',
+    accent: 'your person?',
+    self: true,
+    reply: '4 in 10 Nigerians met their partner through friends or events. That’s exactly how this works.',
+    choices: [
+      { key: 'friend', label: 'Through a friend who knows us both' },
+      { key: 'faith', label: 'At church, mosque or fellowship' },
+      { key: 'event', label: 'At an event or a wedding' },
+      { key: 'anywhere', label: 'Anywhere, as long as they’re real' },
+    ],
+  },
+  {
+    key: 'safe',
+    title: 'What would make you feel safe?',
+    accent: 'safe?',
+    hint: 'Meeting someone new. Pick any.',
+    multi: 4,
+    self: true,
+    reply: 'All of it comes standard. Nothing to pay, nothing to switch on.',
+    choices: [
+      { key: 'vouch', label: 'A friend vouches for them', builtIn: true },
+      { key: 'id', label: 'Their ID is verified', builtIn: true },
+      { key: 'private', label: 'Nobody I know can find me', builtIn: true },
+      { key: 'date', label: 'A friend knows where I am', builtIn: true },
+    ],
+  },
+  {
+    key: 'matters',
+    title: 'What matters most in a partner?',
+    accent: 'a partner?',
+    hint: 'Pick up to 3.',
+    multi: 3,
+    self: true,
+    reply: 'Noted. We’ll show you why each person fits.',
+    choices: [
+      { key: 'kind', label: 'Kindness' },
+      { key: 'god', label: 'Fear of God' },
+      { key: 'family', label: 'Family values' },
+      { key: 'ambition', label: 'Ambition' },
+      { key: 'mature', label: 'Emotional maturity' },
+      { key: 'talk', label: 'Good communication' },
+      { key: 'humour', label: 'A sense of humour' },
+      { key: 'money', label: 'Financially responsible' },
+    ],
+  },
+  {
+    key: 'knows',
+    title: 'Who knows you best?',
+    accent: 'best?',
+    reply: 'They’re your best vouch. Once you’re in, they can bring you into their circle.',
+    choices: [
+      { key: 'best', label: 'My best friend' },
+      { key: 'sibling', label: 'A sibling or cousin' },
+      { key: 'work', label: 'Someone from school or work' },
+      { key: 'faith', label: 'Someone from church or mosque' },
+    ],
+  },
+];
+
+export type Answers = Record<string, string[]>;
+
+/** The questions this person sees: friends-of skip the dating ones. */
+export function questionsFor(a: Answers): Question[] {
+  const friend = a.for?.[0] === 'friend';
+  return QUESTIONS.filter((q) => !friend || !q.self);
+}
+
+/** The reply for what's picked: the first picked choice with its own reply, else the question's. */
+export function replyFor(q: Question, picked: string[]): string | null {
+  if (!picked.length) return null;
+  const order = q.choices.filter((c) => picked.includes(c.key));
+  // "I haven't been dating" only speaks when it's the one answer.
+  const specific = order.find((c) => c.reply && (c.key !== 'none' || order.length === 1));
+  return specific?.reply ?? q.reply ?? null;
+}
+
+export interface PlanLine {
+  title: string;
+  detail: string;
+}
+
+const MATTERS: Record<string, string> = {
+  kind: 'Kind',
+  god: 'God-fearing',
+  family: 'Family-minded',
+  ambition: 'Ambitious',
+  mature: 'Emotionally mature',
+  talk: 'Good at talking things through',
+  humour: 'Funny',
+  money: 'Financially responsible',
+};
+
+/** "Your plan": only lines that follow from what they said. */
+export function planFor(a: Answers): PlanLine[] {
+  if (a.for?.[0] === 'friend') {
+    return [
+      { title: 'Vouch for the singles you know', detail: 'Your word is what makes this place trusted' },
+      { title: 'Start a circle of your friends', detail: 'They meet people who fit, privately' },
+      { title: 'Match two friends', detail: 'They each say yes first. Nobody sees a no' },
+    ];
+  }
+  const lines: PlanLine[] = [];
+  const looking = a.looking?.[0];
+  if (looking === 'MARRIAGE_ORIENTED') lines.push({ title: 'Only people who want marriage', detail: 'No guessing games' });
+  else if (looking === 'SERIOUS_RELATIONSHIP') lines.push({ title: 'Only people who want something serious', detail: 'Same page from day one' });
+  else lines.push({ title: 'Only people who are intentional', detail: 'Nobody here is just passing time' });
+  const lately = a.lately ?? [];
+  lines.push({
+    title: 'Vouched for by people who know them',
+    detail: lately.includes('fake') ? 'No catfish, no fake profiles' : lately.some((x) => x === 'talking' || x === 'situationship') ? 'No endless talking stages' : 'Real people, real friends behind them',
+  });
+  const matters = (a.matters ?? []).map((k) => MATTERS[k]).filter(Boolean);
+  if (matters.length) {
+    const words = matters.length > 1 ? `${matters.slice(0, -1).join(', ')} and ${matters.at(-1)!.toLowerCase()}` : matters[0]!;
+    lines.push({ title: words, detail: 'We’ll show you why each person fits' });
+  }
+  const safe = a.safe ?? [];
+  lines.push(
+    safe.includes('date')
+      ? { title: 'A friend has your back on dates', detail: 'Share your plan with one friend, for safety' }
+      : { title: 'Completely private', detail: 'Nobody at work can find you' },
+  );
+  return lines.slice(0, 4);
+}
+
+const KEY = 'startAnswers';
+
+export async function saveAnswers(a: Answers): Promise<void> {
+  await prefs.set(KEY, JSON.stringify(a)).catch(() => undefined);
+}
+
+/** What they said they're looking for, to pre-fill setup (they still confirm it there). */
+export async function startIntention(): Promise<RelationshipIntention | null> {
+  try {
+    const raw = await prefs.get(KEY);
+    const a = raw ? (JSON.parse(raw) as Answers) : null;
+    const v = a?.looking?.[0];
+    return v === 'MARRIAGE_ORIENTED' || v === 'SERIOUS_RELATIONSHIP' || v === 'OPEN_TO_EXPLORING' ? v : null;
+  } catch {
+    return null;
+  }
+}

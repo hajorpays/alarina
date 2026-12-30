@@ -70,6 +70,7 @@ function RootStack() {
         {/* Signed-out and signed-in screens never mix (route guards). */}
         <Stack.Protected guard={status === 'signedOut'}>
           <Stack.Screen name="sign-in" />
+          <Stack.Screen name="start" />
         </Stack.Protected>
         {/* Locked: the app stays mounted underneath the lock screen. */}
         <Stack.Protected guard={status === 'signedIn' || status === 'locked'}>

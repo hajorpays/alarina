@@ -4,6 +4,7 @@ import * as Device from 'expo-device';
 import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, TextInput, View, type TextInputProps } from 'react-native';
 import Animated, { cancelAnimation, FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
@@ -70,6 +71,9 @@ export default function SignIn() {
   const { height, width } = useScreen();
   /** The welcome screen first; Sign in and Create account open the forms. */
   const [landing, setLanding] = useState(true);
+  // Back from the questions before sign-up (ADR 0082): show the sign-in buttons straight away.
+  const ready = useLocalSearchParams<{ ready?: string }>().ready === '1';
+  const [signingIn, setSigningIn] = useState(ready);
   const { completeSignIn } = useSession();
   const [step, setStep] = useState<Step>('start');
   const [email, setEmail] = useState('');
@@ -424,15 +428,24 @@ export default function SignIn() {
                 maxFontSizeMultiplier={1.3}
                 style={{ color: '#FFFFFF', fontSize: 34, lineHeight: 39, fontWeight: '800', letterSpacing: -1.1, textAlign: 'center' }}
               >
-                {'Love finds you\nthrough '}
-                <Coral>your people.</Coral>
+                {ready ? 'Last step.\nMake it ' : 'Love finds you\nthrough '}
+                <Coral>{ready ? 'yours.' : 'your people.'}</Coral>
               </RNText>
               <Text variant="callout" align="center" style={{ color: WHITE_70, lineHeight: 22, maxWidth: 300 }}>
-                Meet singles your friends vouch for. Nothing is ever public.
+                {ready ? 'Your answers stay on this phone. Sign in to save your plan.' : 'Meet singles your friends vouch for. Nothing is ever public.'}
               </Text>
             </Animated.View>
 
-            <Animated.View entering={reduce ? undefined : FadeInDown.delay(300).duration(700)} style={{ gap: space.md }}>
+            {!signingIn ? (
+              <Animated.View entering={reduce ? undefined : FadeInDown.delay(300).duration(700)} style={{ gap: space.md }}>
+                <AuthButton kind="white" title="Get Started" arrow onPress={() => router.push('/start' as Href)} />
+                <View style={{ alignItems: 'center' }}>
+                  <TextLink label="I have an account" onPress={() => setSigningIn(true)} />
+                </View>
+                {legal}
+              </Animated.View>
+            ) : (
+            <Animated.View entering={reduce ? undefined : FadeInDown.duration(320)} style={{ gap: space.md }}>
               {error ? <Banner message={error} /> : null}
               {primary}
               {google ? <AuthButton kind="glass" title="Continue with Google" onPress={() => void continueWithGoogle()} disabled={busy} leading={<GoogleBadge />} /> : null}
@@ -442,6 +455,7 @@ export default function SignIn() {
               </View>
               {legal}
             </Animated.View>
+            )}
           </View>
         </View>
       </ForceScheme>

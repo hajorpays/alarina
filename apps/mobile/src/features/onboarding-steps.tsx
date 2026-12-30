@@ -1,3 +1,4 @@
+import { startIntention } from '@/features/start-flow';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Image } from 'expo-image';
 import { Platform, Pressable, View } from 'react-native';
@@ -292,6 +293,11 @@ export function IntentionStep({ view, onSaved, editing }: StepProps) {
   const [timeline, setTimeline] = useState<MarriageTimeline | null>(cur?.marriageTimeline ?? null);
   const [available, setAvailable] = useState(cur?.availableToMeet ?? true);
   const { busy, error, setError, run } = useSubmit(onSaved);
+  // Pre-filled from the questions before sign-up (ADR 0082); they still confirm it here.
+  useEffect(() => {
+    if (cur?.intention) return;
+    void startIntention().then((v) => v && setIntention((x) => x ?? v));
+  }, [cur?.intention]);
 
   return (
     <Shell
