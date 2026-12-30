@@ -16,13 +16,14 @@ talking stages, shaped the questions.
 
 1. The welcome screen keeps the couple video. **Get Started** opens a new flow; **I have an
    account** shows the sign-in buttons as before.
-2. **How it works**: one screen, a short loop with fictional people (stock models): a friend
-   vouches, two people who fit meet, "Matched through Kemi", a first message.
-3. **One question per screen**, before any account, each with a short reply that answers it:
+2. **How it works**: a card in the conversation with fictional people (stock models): two people
+   who both want marriage, "Matched through Kemi".
+3. **One question at a time** in the conversation, before any account, each answered with a short
+   reply (sometimes a card: a real statistic, the safety checklist, the qualities you chose):
    who you're here for (yourself, or a friend: then the matchmaker path); what you're looking for;
    how dating has been (talking stages, situationships, fake profiles, money talk too soon, people
    who say serious but aren't); "when are you introducing someone to us?" (how often they hear it); where you'd rather
-   meet; what would make you feel safe (each answer marked "Built in"); what matters in a partner
+   meet; what would make you feel safe (all of it built in); what matters in a partner
    (up to 3); who knows you best.
 4. **Your plan**: a numbered list built only from their answers, then sign-up.
 5. Answers stay **on the phone** until sign-up; afterwards only "what you're looking for"
@@ -32,4 +33,3 @@ talking stages, shaped the questions.
    "your people are here" screen with real, rounded counts is left for later (it needs a
    rate-limited count with small numbers hidden).
 7. Look: a native iOS Messages conversation. Alárinà ("matchmaker"; the companion is not known before sign-up) in grey bubbles, your replies in coral, tails on the last bubble of a group, a frosted header with her avatar and a thin coral progress line, a timestamp, a tapback when she reads you and "Read" under your latest message; quick replies are tinted pills in the bottom bar with a round send button where you pick several; how it works is a link-preview card, your plan a card. Plain white or black background, following light and dark. Motion follows `docs/motion.md`.
-   button, one coral accent, no gradients, sparkles or emoji. Motion follows `docs/motion.md`.
