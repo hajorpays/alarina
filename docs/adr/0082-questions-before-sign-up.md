@@ -21,7 +21,7 @@ talking stages, shaped the questions.
 3. **One question per screen**, before any account, each with a short reply that answers it:
    who you're here for (yourself, or a friend: then the matchmaker path); what you're looking for;
    how dating has been (talking stages, situationships, fake profiles, money talk too soon, people
-   who say serious but aren't); the "when are we eating your rice?" question; where you'd rather
+   who say serious but aren't); "when are you introducing someone to us?" (how often they hear it); where you'd rather
    meet; what would make you feel safe (each answer marked "Built in"); what matters in a partner
    (up to 3); who knows you best.
 4. **Your plan**: a numbered list built only from their answers, then sign-up.
@@ -31,5 +31,5 @@ talking stages, shaped the questions.
 6. Every statistic shown is real and sourced; nothing claims a match before one exists. A
    "your people are here" screen with real, rounded counts is left for later (it needs a
    rate-limited count with small numbers hidden).
-7. Look: system font, heavy tight headlines, hairline rows that invert when picked, a black main
+7. Look (editorial): a small line drawing per question that draws itself in (coral marks what we do for you), a heavy tight headline with its last words in coral, answers as chips, a "03 / 10" counter, a one-line reply, the app's coral button; follows light and dark. Motion follows `docs/motion.md`.
    button, one coral accent, no gradients, sparkles or emoji. Motion follows `docs/motion.md`.
