@@ -8,17 +8,20 @@ import { prefs } from '@/lib/storage';
 
 export interface Choice {
   key: string;
+  /** Short: answers are chips. */
   label: string;
   /** The reply shown once this is picked (the most specific pick wins on multi-choice). */
   reply?: string;
-  /** Safety question: this is already how the app works. */
-  builtIn?: boolean;
 }
+
+/** The small line drawing above each question (start.tsx draws them). */
+export type Art = 'for' | 'looking' | 'lately' | 'introduce' | 'meet' | 'safe' | 'matters' | 'knows';
 
 export interface Question {
   key: string;
+  art: Art;
   title: string;
-  /** The word set in coral. */
+  /** The words set in coral, at the end of the title. */
   accent: string;
   hint?: string;
   multi?: number;
@@ -32,26 +35,29 @@ export interface Question {
 export const QUESTIONS: Question[] = [
   {
     key: 'for',
+    art: 'for',
     title: 'Who are you here for?',
     accent: 'here for?',
     choices: [
-      { key: 'me', label: 'Me', reply: 'Good. Let’s find your person, the private way.' },
-      { key: 'friend', label: 'A friend. I’m married or taken', reply: 'Lovely. Matchmakers are the heart of this place.' },
+      { key: 'me', label: 'Myself', reply: 'Good. Let’s find your person, the private way.' },
+      { key: 'friend', label: 'A friend. I’m taken', reply: 'Lovely. Matchmakers are the heart of this place.' },
     ],
   },
   {
     key: 'looking',
+    art: 'looking',
     title: 'What are you looking for?',
     accent: 'looking for?',
     self: true,
     choices: [
-      { key: 'MARRIAGE_ORIENTED', label: 'Someone to marry', reply: 'Then you’ll only meet people who want marriage too. No guessing.' },
+      { key: 'MARRIAGE_ORIENTED', label: 'Marriage', reply: 'Then you’ll only meet people who want marriage too. No guessing.' },
       { key: 'SERIOUS_RELATIONSHIP', label: 'Something serious', reply: 'Serious, with room to grow. Same page from day one.' },
-      { key: 'OPEN_TO_EXPLORING', label: 'Not sure, but done wasting time', reply: 'Fair. Clarity comes faster when everyone here is intentional.' },
+      { key: 'OPEN_TO_EXPLORING', label: 'Not sure yet, but intentional', reply: 'Fair. Clarity comes faster when everyone here is intentional.' },
     ],
   },
   {
     key: 'lately',
+    art: 'lately',
     title: 'Be honest. How’s dating been lately?',
     accent: 'lately?',
     hint: 'Pick any.',
@@ -59,56 +65,61 @@ export const QUESTIONS: Question[] = [
     self: true,
     reply: 'We hear you. It doesn’t have to feel like that.',
     choices: [
-      { key: 'talking', label: 'Talking stages, going nowhere', reply: 'Here, people say what they want before you even say hello.' },
-      { key: 'situationship', label: 'Situationships, no title', reply: 'Here, people say what they want before you even say hello.' },
-      { key: 'fake', label: 'Fake profiles and catfish', reply: 'Here, everyone is vouched for by someone who actually knows them.' },
+      { key: 'talking', label: 'Talking stages', reply: 'Here, people say what they want before you even say hello.' },
+      { key: 'situationship', label: 'Situationships', reply: 'Here, people say what they want before you even say hello.' },
+      { key: 'fake', label: 'Catfish', reply: 'Here, everyone is vouched for by someone who actually knows them.' },
       { key: 'money', label: 'Money talk too soon', reply: 'People come through friends, so they come with manners.' },
-      { key: 'notSerious', label: '“Serious” people who aren’t', reply: 'Intentions are asked up front. We only match people who want the same thing.' },
-      { key: 'none', label: 'I haven’t been dating', reply: 'Then you’re starting fresh, the right way.' },
+      { key: 'notSerious', label: '“Serious” but not', reply: 'Intentions are asked up front. We only match people who want the same thing.' },
+      { key: 'none', label: 'Not dating', reply: 'Then you’re starting fresh, the right way.' },
     ],
   },
   {
-    key: 'rice',
-    title: 'How often do you hear “When are we eating your rice?”',
-    accent: 'your rice?”',
+    key: 'introduce',
+    art: 'introduce',
+    title: '“When are you introducing someone to us?”',
+    accent: 'someone to us?”',
+    hint: 'How often do you hear it?',
     self: true,
     choices: [
-      { key: 'family', label: 'At every family gathering', reply: 'You’re not behind. You’re choosing well.' },
-      { key: 'mum', label: 'Mostly from my mum', reply: 'She means well. And you’re choosing well.' },
-      { key: 'weddings', label: 'At every wedding I attend', reply: 'You’re not behind. You’re choosing well.' },
+      { key: 'family', label: 'Every family gathering', reply: 'They just want to see you happy. You’ll know when it’s right.' },
+      { key: 'mum', label: 'Mostly my mum', reply: 'She means well. And when you bring someone home, they’ll be worth it.' },
+      { key: 'weddings', label: 'At every wedding', reply: 'Your turn is coming, with someone worth the wait.' },
       { key: 'rarely', label: 'Thankfully, rarely', reply: 'Love that. No pressure here either. You set the pace.' },
     ],
   },
   {
     key: 'meet',
+    art: 'meet',
     title: 'Where would you rather meet your person?',
     accent: 'your person?',
     self: true,
     reply: '4 in 10 Nigerians met their partner through friends or events. That’s exactly how this works.',
     choices: [
-      { key: 'friend', label: 'Through a friend who knows us both' },
-      { key: 'faith', label: 'At church, mosque or fellowship' },
-      { key: 'event', label: 'At an event or a wedding' },
-      { key: 'anywhere', label: 'Anywhere, as long as they’re real' },
+      { key: 'friend', label: 'Through a friend' },
+      { key: 'faith', label: 'Church or mosque' },
+      { key: 'event', label: 'At an event' },
+      { key: 'anywhere', label: 'Anywhere, if they’re real' },
     ],
   },
   {
     key: 'safe',
+    art: 'safe',
     title: 'What would make you feel safe?',
     accent: 'safe?',
     hint: 'Meeting someone new. Pick any.',
     multi: 4,
     self: true,
-    reply: 'All of it comes standard. Nothing to pay, nothing to switch on.',
+    reply: 'All of it is built in. Nothing to pay, nothing to switch on.',
     choices: [
-      { key: 'vouch', label: 'A friend vouches for them', builtIn: true },
-      { key: 'id', label: 'Their ID is verified', builtIn: true },
-      { key: 'private', label: 'Nobody I know can find me', builtIn: true },
-      { key: 'date', label: 'A friend knows where I am', builtIn: true },
+      { key: 'vouch', label: 'A friend vouches' },
+      { key: 'id', label: 'Verified ID' },
+      { key: 'private', label: 'Staying private' },
+      { key: 'date', label: 'Date check-ins' },
     ],
   },
   {
     key: 'matters',
+    art: 'matters',
     title: 'What matters most in a partner?',
     accent: 'a partner?',
     hint: 'Pick up to 3.',
@@ -121,20 +132,21 @@ export const QUESTIONS: Question[] = [
       { key: 'family', label: 'Family values' },
       { key: 'ambition', label: 'Ambition' },
       { key: 'mature', label: 'Emotional maturity' },
-      { key: 'talk', label: 'Good communication' },
-      { key: 'humour', label: 'A sense of humour' },
-      { key: 'money', label: 'Financially responsible' },
+      { key: 'talk', label: 'Communication' },
+      { key: 'humour', label: 'Humour' },
+      { key: 'money', label: 'Good with money' },
     ],
   },
   {
     key: 'knows',
+    art: 'knows',
     title: 'Who knows you best?',
     accent: 'best?',
     reply: 'They’re your best vouch. Once you’re in, they can bring you into their circle.',
     choices: [
       { key: 'best', label: 'My best friend' },
       { key: 'sibling', label: 'A sibling or cousin' },
-      { key: 'work', label: 'Someone from school or work' },
+      { key: 'work', label: 'A school or work friend' },
       { key: 'faith', label: 'Someone from church or mosque' },
     ],
   },
