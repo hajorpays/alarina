@@ -4,19 +4,34 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text as RNText, View } from 'react-native';
-import Animated, { Easing, FadeIn, FadeInDown, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  ZoomIn,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthButton } from '@/features/auth-ui';
 import { planFor, questionsFor, replyFor, saveAnswers, type Answers, type PlanLine, type Question } from '@/features/start-flow';
+import { WelcomeBlur } from '@/features/welcome-video';
 import { ForceScheme } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
 import { DUR, EASE_IN, exitMs, stagger } from '@/ui/motion';
 import { haptic } from '@/ui/primitives';
 
 /**
- * Before sign-up (ADR 0082), as a conversation: Alárinà ("matchmaker") explains how it works, asks
- * one question at a time, answers what you said, and ends with your plan. You tap a reply; it
- * lands on the right in coral. Dark, over a warm blur, like the welcome video before it.
+ * Before sign-up (ADR 0082), as a conversation with Alárinà ("matchmaker"). The welcome couple
+ * carries on behind it, blurred. She types, asks one question at a time, reacts to what you send
+ * and answers it, sometimes with a picture card (a real statistic, the safety checklist, your
+ * qualities), and ends with your plan. You tap a quick reply; it lands on the right in coral.
  */
 
 const PEOPLE = {
@@ -24,21 +39,28 @@ const PEOPLE = {
   tunde: require('../../assets/images/people/m-tunde.jpg'),
   kemi: require('../../assets/images/people/w-kemi.jpg'),
 };
-const WALL = require('../../assets/images/words/warm-blur.jpg');
 
 const CORAL = '#FF4F55';
 const INK = '#0A0A0D';
-const BUBBLE = 'rgba(255,255,255,0.11)';
+const GREEN = '#34D399';
+const BUBBLE = 'rgba(255,255,255,0.1)';
+const EDGE = 'rgba(255,255,255,0.09)';
 const HAIR = 'rgba(255,255,255,0.16)';
-const W70 = 'rgba(255,255,255,0.7)';
+const W70 = 'rgba(255,255,255,0.72)';
 const W50 = 'rgba(255,255,255,0.5)';
 
+type Card = 'hello' | 'how' | 'stat' | 'safe';
 type Msg =
   | { id: number; from: 'her'; text: string; big?: boolean; hint?: string }
-  | { id: number; from: 'me'; text: string }
-  | { id: number; from: 'her'; card: 'how' }
+  | { id: number; from: 'me'; text: string; liked?: boolean }
+  | { id: number; from: 'her'; card: Card; picked?: string[] }
+  | { id: number; from: 'her'; tags: string[] }
   | { id: number; from: 'her'; plan: PlanLine[] };
-type Said = { from: 'her'; text: string; big?: boolean; hint?: string } | { from: 'her'; card: 'how' } | { from: 'her'; plan: PlanLine[] };
+type Said =
+  | { from: 'her'; text: string; big?: boolean; hint?: string }
+  | { from: 'her'; card: Card; picked?: string[] }
+  | { from: 'her'; tags: string[] }
+  | { from: 'her'; plan: PlanLine[] };
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -62,21 +84,27 @@ export default function Start() {
     };
   }, []);
 
+  const push = useCallback((m: Said | { from: 'me'; text: string }) => {
+    const id = nextId.current++;
+    setLog((l) => [...l, { ...m, id } as Msg]);
+    return id;
+  }, []);
+
   /** She types, then each line lands, one after another, like a friend texting. */
   const say = useCallback(
     async (lines: Said[]) => {
       for (const line of lines) {
         if (!alive.current) return;
         setTyping(true);
-        const length = 'text' in line ? line.text.length : 60;
-        await wait(reduce ? 120 : Math.min(1100, 380 + length * 11));
+        const length = 'text' in line ? line.text.length : 70;
+        await wait(reduce ? 120 : Math.min(1150, 420 + length * 11));
         if (!alive.current) return;
         setTyping(false);
-        setLog((l) => [...l, { ...line, id: nextId.current++ }]);
-        await wait(reduce ? 60 : 260);
+        push(line);
+        await wait(reduce ? 60 : 280);
       }
     },
-    [reduce],
+    [reduce, push],
   );
 
   const ask = useCallback(
@@ -87,14 +115,15 @@ export default function Start() {
     [say],
   );
 
-  // Hello, how it works, then the first question.
+  // Her card, hello, how it works, then the first question.
   useEffect(() => {
     void (async () => {
-      await wait(reduce ? 0 : 350);
+      push({ from: 'her', card: 'hello' });
+      await wait(reduce ? 0 : 500);
       await say([
         { from: 'her', text: 'Hi, I’m Alárinà. It means matchmaker.' },
         { from: 'her', card: 'how' },
-        { from: 'her', text: 'A few quick questions, then I’ll show you your plan.' },
+        { from: 'her', text: 'A few quick questions, then I’ll show you your plan. It takes a minute.' },
       ]);
       const first = questionsFor({})[0];
       if (first) await ask(first);
@@ -111,10 +140,22 @@ export default function Start() {
     setAnswers(next);
     setAsking(null);
     setPicked([]);
-    setLog((l) => [...l, { id: nextId.current++, from: 'me', text: labels.join(', ') }]);
-    await wait(reduce ? 0 : 300);
+    const mine = push({ from: 'me', text: labels.join(', ') });
+    // She "reads" it and reacts, like a tapback.
+    await wait(reduce ? 0 : 520);
+    if (!alive.current) return;
+    setLog((l) => l.map((m) => (m.id === mine && m.from === 'me' ? { ...m, liked: true } : m)));
+    haptic.tap();
+    await wait(reduce ? 0 : 260);
+
     const reply = replyFor(q, keys);
-    if (reply) await say([{ from: 'her', text: reply }]);
+    const extra: Said[] = [];
+    if (q.key === 'meet') extra.push({ from: 'her', card: 'stat' });
+    if (q.key === 'safe') extra.push({ from: 'her', card: 'safe', picked: keys });
+    if (q.key === 'matters') extra.push({ from: 'her', tags: labels });
+    // The statistic speaks for itself; the reply text is what follows it.
+    await say(q.key === 'meet' ? [...extra, ...(reply ? [{ from: 'her' as const, text: 'That’s exactly how this works.' }] : [])] : [...(reply ? [{ from: 'her' as const, text: reply }] : []), ...extra]);
+
     const list = questionsFor(next);
     const after = list[list.findIndex((x) => x.key === q.key) + 1];
     if (after) return ask(after);
@@ -153,25 +194,24 @@ export default function Start() {
     <ForceScheme scheme="dark">
       <View style={{ flex: 1, backgroundColor: INK }}>
         <StatusBar style="light" />
-        <Image source={WALL} contentFit="cover" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: 0.55 }} accessible={false} />
-        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(10,10,13,0.45)' }} />
+        <WelcomeBlur />
 
-        <Header top={insets.top} progress={progress} />
+        <Header top={insets.top} progress={progress} typing={typing} />
 
         <ScrollView
           ref={scroll}
           style={{ flex: 1 }}
-          contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12, gap: 6 }}
+          contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 6 }}
           onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: !reduce })}
           showsVerticalScrollIndicator={false}
         >
           {log.map((m, i) => (
-            <Line key={m.id} m={m} gapAbove={i > 0 && log[i - 1]!.from !== m.from} />
+            <Line key={m.id} m={m} first={i === 0 || log[i - 1]!.from !== m.from} typing={typing} />
           ))}
           {typing ? <TypingDots /> : null}
         </ScrollView>
 
-        <View style={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 12, paddingTop: 6, minHeight: 72 }}>
+        <View style={{ paddingHorizontal: 14, paddingBottom: insets.bottom + 10, paddingTop: 4, minHeight: 64 }}>
           {asking === 'done' ? (
             <Animated.View entering={reduce ? undefined : FadeInDown.duration(DUR.slow).easing(EASE_IN)}>
               <AuthButton kind="white" title="Create My Account" arrow onPress={() => void finish()} />
@@ -187,7 +227,7 @@ export default function Start() {
 
 /* ─────────────────────────── Header ─────────────────────────── */
 
-function Header({ top, progress }: { top: number; progress: number }) {
+function Header({ top, progress, typing }: { top: number; progress: number; typing: boolean }) {
   const reduce = useReducedMotion();
   const fill = useSharedValue(progress);
   useEffect(() => {
@@ -195,47 +235,65 @@ function Header({ top, progress }: { top: number; progress: number }) {
   }, [progress, reduce, fill]);
   const bar = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }));
   return (
-    <BlurView intensity={40} tint="dark" style={{ paddingTop: top + 4 }}>
-      <View style={{ height: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12 }}>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => ({ width: 34, height: 34, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}>
+    <View style={{ paddingTop: top + 2 }}>
+      <View style={{ height: 50, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10 }}>
+        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}>
           <Icon name="back" size={18} color="#FFFFFF" />
         </Pressable>
-        <Avatar size={36} />
+        <Avatar size={34} live={typing} />
         <View style={{ flex: 1 }}>
           <RNText style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700', letterSpacing: -0.3 }}>Alárinà</RNText>
-          <RNText style={{ color: W50, fontSize: 12, marginTop: 1 }}>Your matchmaker</RNText>
+          <RNText style={{ color: typing ? CORAL : W50, fontSize: 12, marginTop: 1 }}>{typing ? 'typing…' : 'Your matchmaker'}</RNText>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 26, paddingHorizontal: 10, borderRadius: 13, borderWidth: 0.5, borderColor: HAIR }}>
+          <Icon name="lockLine" size={11} color={W70} />
+          <RNText style={{ color: W70, fontSize: 11.5, fontWeight: '600' }}>Private</RNText>
         </View>
       </View>
-      <View style={{ height: 2, backgroundColor: 'rgba(255,255,255,0.08)' }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}>
-        <Animated.View style={[{ height: 2, backgroundColor: CORAL }, bar]} />
+      <View style={{ height: 2, marginHorizontal: 14, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}>
+        <Animated.View style={[{ height: 2, borderRadius: 1, backgroundColor: CORAL }, bar]} />
       </View>
-    </BlurView>
+    </View>
   );
 }
 
-/** Alárinà: a coral disc with her initial. */
-function Avatar({ size }: { size: number }) {
+/** Alárinà: a coral disc with her initial; a soft halo breathes while she types. */
+function Avatar({ size, live }: { size: number; live?: boolean }) {
+  const reduce = useReducedMotion();
+  const halo = useSharedValue(0);
+  useEffect(() => {
+    if (reduce || !live) {
+      halo.value = withTiming(0, { duration: DUR.base });
+      return;
+    }
+    halo.value = withRepeat(withSequence(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.sin) }), withTiming(0.25, { duration: 900, easing: Easing.inOut(Easing.sin) })), -1);
+  }, [live, reduce, halo]);
+  const ring = useAnimatedStyle(() => ({ opacity: halo.value * 0.55, transform: [{ scale: 1 + halo.value * 0.28 }] }));
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: CORAL, alignItems: 'center', justifyContent: 'center' }}>
-      <RNText style={{ color: '#FFFFFF', fontWeight: '800', fontSize: size * 0.46, letterSpacing: -0.5 }}>A</RNText>
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.View style={[{ position: 'absolute', width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: CORAL }, ring]} />
+      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: CORAL, alignItems: 'center', justifyContent: 'center' }}>
+        <RNText style={{ color: '#FFFFFF', fontWeight: '800', fontSize: size * 0.46, letterSpacing: -0.5 }}>A</RNText>
+      </View>
     </View>
   );
 }
 
 /* ─────────────────────────── Messages ─────────────────────────── */
 
-function Line({ m, gapAbove }: { m: Msg; gapAbove: boolean }) {
+function Line({ m, first, typing }: { m: Msg; first: boolean; typing: boolean }) {
   const reduce = useReducedMotion();
-  const enter = reduce ? undefined : FadeInDown.duration(DUR.base).easing(EASE_IN);
+  const enter = reduce ? undefined : m.from === 'me' ? FadeInDown.duration(DUR.base).easing(EASE_IN) : FadeInDown.duration(DUR.slow).easing(EASE_IN);
+  if ('card' in m && m.card === 'hello') return <Hello typing={typing} />;
   return (
-    <Animated.View entering={enter} style={{ marginTop: gapAbove ? 10 : 0 }}>
+    <Animated.View entering={enter} style={{ marginTop: first ? 10 : 0 }}>
       {m.from === 'me' ? (
-        <View style={{ alignSelf: 'flex-end', maxWidth: '80%', backgroundColor: CORAL, borderRadius: 22, borderBottomRightRadius: 7, borderCurve: 'continuous', paddingHorizontal: 15, paddingVertical: 10 }}>
-          <RNText style={{ color: '#FFFFFF', fontSize: 16.5, lineHeight: 22, fontWeight: '600', letterSpacing: -0.25 }}>{m.text}</RNText>
-        </View>
+        <Mine text={m.text} liked={!!m.liked} />
       ) : 'card' in m ? (
+        <Her wide>{m.card === 'how' ? <HowCard /> : m.card === 'stat' ? <StatCard /> : <SafeCard picked={m.picked ?? []} />}</Her>
+      ) : 'tags' in m ? (
         <Her wide>
-          <HowCard />
+          <TagsCard tags={m.tags} />
         </Her>
       ) : 'plan' in m ? (
         <Her wide>
@@ -243,28 +301,63 @@ function Line({ m, gapAbove }: { m: Msg; gapAbove: boolean }) {
         </Her>
       ) : (
         <Her>
-          <RNText style={m.big ? { color: '#FFFFFF', fontSize: 22, lineHeight: 27, fontWeight: '800', letterSpacing: -0.6 } : { color: '#FFFFFF', fontSize: 16.5, lineHeight: 22, letterSpacing: -0.25 }}>{m.text}</RNText>
-          {m.big && m.hint ? <RNText style={{ color: W50, fontSize: 13.5, marginTop: 4 }}>{m.hint}</RNText> : null}
+          <RNText style={m.big ? { color: '#FFFFFF', fontSize: 23, lineHeight: 28, fontWeight: '800', letterSpacing: -0.7 } : { color: '#FFFFFF', fontSize: 16.5, lineHeight: 22, letterSpacing: -0.25 }}>{m.text}</RNText>
+          {m.big && m.hint ? <RNText style={{ color: W50, fontSize: 13.5, marginTop: 5 }}>{m.hint}</RNText> : null}
         </Her>
       )}
     </Animated.View>
   );
 }
 
-/** Her bubble, on the left: frosted glass over the warm wall. */
+/** Her contact card, at the top of the chat, the way a new conversation opens. */
+function Hello({ typing }: { typing: boolean }) {
+  const reduce = useReducedMotion();
+  return (
+    <Animated.View entering={reduce ? undefined : FadeIn.duration(DUR.slow)} style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 18, gap: 10 }}>
+      <Avatar size={72} live={typing} />
+      <View style={{ alignItems: 'center', gap: 3 }}>
+        <RNText style={{ color: '#FFFFFF', fontSize: 22, fontWeight: '800', letterSpacing: -0.6 }}>Alárinà</RNText>
+        <RNText style={{ color: W50, fontSize: 13.5 }}>Your matchmaker · about a minute</RNText>
+      </View>
+    </Animated.View>
+  );
+}
+
+/** Her bubble, on the left: frosted glass over the blurred couple. */
 function Her({ children, wide }: { children: ReactNode; wide?: boolean }) {
   return (
-    <View style={{ alignSelf: 'flex-start', maxWidth: wide ? '88%' : '82%', borderRadius: 22, borderBottomLeftRadius: 7, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: BUBBLE, borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.08)' }}>
-      <BlurView intensity={30} tint="dark" style={{ paddingHorizontal: wide ? 12 : 15, paddingVertical: wide ? 12 : 10 }}>
+    <View style={{ alignSelf: 'flex-start', maxWidth: wide ? '90%' : '84%', borderRadius: 22, borderBottomLeftRadius: 7, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: BUBBLE, borderWidth: 0.5, borderColor: EDGE }}>
+      <BlurView intensity={24} tint="dark" style={{ paddingHorizontal: wide ? 12 : 15, paddingVertical: wide ? 12 : 10 }}>
         {children}
       </BlurView>
     </View>
   );
 }
 
+/** Your answer, on the right in coral, with her reaction once she's read it. */
+function Mine({ text, liked }: { text: string; liked: boolean }) {
+  const reduce = useReducedMotion();
+  return (
+    <View style={{ alignSelf: 'flex-end', maxWidth: '80%', marginTop: liked ? 4 : 0 }}>
+      <View style={{ backgroundColor: CORAL, borderRadius: 22, borderBottomRightRadius: 7, borderCurve: 'continuous', paddingHorizontal: 15, paddingVertical: 10 }}>
+        <RNText style={{ color: '#FFFFFF', fontSize: 16.5, lineHeight: 22, fontWeight: '600', letterSpacing: -0.25 }}>{text}</RNText>
+      </View>
+      {liked ? (
+        <Animated.View
+          entering={reduce ? undefined : ZoomIn.duration(DUR.base).easing(EASE_IN)}
+          accessibilityLabel="Alárinà liked this"
+          style={{ position: 'absolute', top: -10, left: -10, width: 26, height: 26, borderRadius: 13, backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Icon name="heart" size={12} color={CORAL} />
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
 function TypingDots() {
   return (
-    <Animated.View entering={FadeIn.duration(DUR.fast)} exiting={FadeOut.duration(exitMs(DUR.fast))} style={{ alignSelf: 'flex-start', marginTop: 4, flexDirection: 'row', gap: 5, paddingHorizontal: 16, height: 40, alignItems: 'center', borderRadius: 20, borderBottomLeftRadius: 7, backgroundColor: BUBBLE }}>
+    <Animated.View entering={FadeIn.duration(DUR.fast)} exiting={FadeOut.duration(exitMs(DUR.fast))} style={{ alignSelf: 'flex-start', marginTop: 4, flexDirection: 'row', gap: 5, paddingHorizontal: 16, height: 40, alignItems: 'center', borderRadius: 20, borderBottomLeftRadius: 7, backgroundColor: BUBBLE, borderWidth: 0.5, borderColor: EDGE }}>
       {[0, 1, 2].map((i) => (
         <Bounce key={i} i={i} />
       ))}
@@ -283,39 +376,109 @@ function Bounce({ i }: { i: number }) {
   return <Animated.View style={[{ width: 7, height: 7, borderRadius: 4, backgroundColor: W70 }, style]} />;
 }
 
+/* ─────────────────────────── Cards in the chat ─────────────────────────── */
+
 /** How it works, in one picture: two people who fit, matched through the friend who knows them. */
 function HowCard() {
   const reduce = useReducedMotion();
-  const photo = { width: 96, height: 124, borderRadius: 18, borderCurve: 'continuous' as const, overflow: 'hidden' as const };
+  const photo = { width: 100, height: 130, borderRadius: 18, borderCurve: 'continuous' as const, overflow: 'hidden' as const };
   return (
-    <View style={{ width: 252, gap: 12 }}>
-      <View style={{ height: 150, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: 262, gap: 12 }}>
+      <View style={{ height: 158, alignItems: 'center', justifyContent: 'center' }}>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Animated.View entering={reduce ? undefined : FadeInDown.duration(DUR.slow).delay(120).easing(EASE_IN)} style={[photo, { transform: [{ rotate: '-5deg' }] }]}>
             <Image source={PEOPLE.adaeze} contentFit="cover" style={{ flex: 1 }} accessible={false} />
-            <Tag text="Wants marriage" />
+            <PhotoTag text="Wants marriage" />
           </Animated.View>
-          <Animated.View entering={reduce ? undefined : FadeInDown.duration(DUR.slow).delay(220).easing(EASE_IN)} style={[photo, { transform: [{ rotate: '5deg' }] }]}>
+          <Animated.View entering={reduce ? undefined : FadeInDown.duration(DUR.slow).delay(240).easing(EASE_IN)} style={[photo, { transform: [{ rotate: '5deg' }] }]}>
             <Image source={PEOPLE.tunde} contentFit="cover" style={{ flex: 1 }} accessible={false} />
-            <Tag text="Wants marriage" />
+            <PhotoTag text="Wants marriage" />
           </Animated.View>
         </View>
-        <Animated.View entering={reduce ? undefined : FadeIn.duration(DUR.slow).delay(520)} style={{ position: 'absolute', bottom: -2, flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingLeft: 3, paddingRight: 11, borderRadius: 15, backgroundColor: '#FFFFFF' }}>
+        <Animated.View entering={reduce ? undefined : ZoomIn.duration(DUR.slow).delay(560).easing(EASE_IN)} style={{ position: 'absolute', bottom: -2, flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingLeft: 3, paddingRight: 11, borderRadius: 15, backgroundColor: '#FFFFFF' }}>
           <Image source={PEOPLE.kemi} contentFit="cover" style={{ width: 24, height: 24, borderRadius: 12 }} accessible={false} />
           <RNText style={{ color: INK, fontSize: 12.5, fontWeight: '700', letterSpacing: -0.2 }}>Matched through Kemi</RNText>
         </Animated.View>
       </View>
       <RNText style={{ color: '#FFFFFF', fontSize: 15.5, lineHeight: 21, letterSpacing: -0.2, paddingHorizontal: 3 }}>
-        Here, friends vouch for each other. You meet people who want what you want, through someone you both trust.
+        Friends vouch for each other here. You meet people who want what you want, through someone you both trust.
       </RNText>
     </View>
   );
 }
 
-function Tag({ text }: { text: string }) {
+function PhotoTag({ text }: { text: string }) {
   return (
     <View style={{ position: 'absolute', top: 7, left: 7, height: 19, paddingHorizontal: 7, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.9)', justifyContent: 'center' }}>
       <RNText style={{ color: INK, fontSize: 9.5, fontWeight: '700' }}>{text}</RNText>
+    </View>
+  );
+}
+
+/** A real number, big: where Nigerians actually meet (Zikoko State of Love 2026, 10,000+ people). */
+function StatCard() {
+  const reduce = useReducedMotion();
+  return (
+    <View style={{ width: 262, paddingHorizontal: 4, paddingVertical: 2, gap: 10 }}>
+      <View style={{ flexDirection: 'row', gap: 6 }} accessible={false}>
+        {Array.from({ length: 10 }, (_, i) => (
+          <Animated.View key={i} entering={reduce ? undefined : ZoomIn.duration(DUR.base).delay(120 + i * 50).easing(EASE_IN)}>
+            <Icon name="person" size={19} color={i < 4 ? CORAL : 'rgba(255,255,255,0.22)'} />
+          </Animated.View>
+        ))}
+      </View>
+      <RNText style={{ color: '#FFFFFF', fontSize: 40, lineHeight: 42, fontWeight: '800', letterSpacing: -1.6 }}>
+        4 <RNText style={{ color: W50, fontSize: 26, fontWeight: '700' }}>in</RNText> 10
+      </RNText>
+      <RNText style={{ color: '#FFFFFF', fontSize: 15.5, lineHeight: 21, letterSpacing: -0.2 }}>Nigerians met their partner through friends or events. Only 1 in 10 on an app.</RNText>
+      <RNText style={{ color: W50, fontSize: 12 }}>Zikoko State of Love 2026</RNText>
+    </View>
+  );
+}
+
+const SAFETY: { key: string; title: string; detail: string }[] = [
+  { key: 'vouch', title: 'A friend vouches', detail: 'Everyone comes through someone' },
+  { key: 'id', title: 'Verified ID', detail: 'Checked before anyone sees you' },
+  { key: 'private', title: 'Staying private', detail: 'Nothing public, nothing searchable' },
+  { key: 'date', title: 'Date check-ins', detail: 'A friend knows, and checks you’re home' },
+];
+
+/** The safety checklist: every line is already on. */
+function SafeCard({ picked }: { picked: string[] }) {
+  const reduce = useReducedMotion();
+  return (
+    <View style={{ width: 268, paddingHorizontal: 4 }}>
+      <RNText style={{ color: GREEN, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.2, marginBottom: 2 }}>Built in, for everyone</RNText>
+      {SAFETY.map((s, i) => (
+        <Animated.View
+          key={s.key}
+          entering={reduce ? undefined : FadeInDown.duration(DUR.base).delay(160 + i * 110).easing(EASE_IN)}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: i < SAFETY.length - 1 ? 0.5 : 0, borderBottomColor: HAIR }}
+        >
+          <Icon name="checkCircle" size={20} color={GREEN} />
+          <View style={{ flex: 1 }}>
+            <RNText style={{ color: '#FFFFFF', fontSize: 15.5, fontWeight: picked.includes(s.key) ? '800' : '600', letterSpacing: -0.3 }}>{s.title}</RNText>
+            <RNText style={{ color: W50, fontSize: 13, marginTop: 1 }}>{s.detail}</RNText>
+          </View>
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
+/** What you said matters, set as tags she'll match on. */
+function TagsCard({ tags }: { tags: string[] }) {
+  const reduce = useReducedMotion();
+  return (
+    <View style={{ maxWidth: 268, paddingHorizontal: 4, gap: 10 }}>
+      <RNText style={{ color: CORAL, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.2 }}>What I’ll look for</RNText>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
+        {tags.map((t, i) => (
+          <Animated.View key={t} entering={reduce ? undefined : ZoomIn.duration(DUR.base).delay(140 + i * 90).easing(EASE_IN)} style={{ height: 32, paddingHorizontal: 13, borderRadius: 16, borderWidth: 1, borderColor: CORAL, justifyContent: 'center' }}>
+            <RNText style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '700', letterSpacing: -0.2 }}>{t}</RNText>
+          </Animated.View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -324,8 +487,11 @@ function Tag({ text }: { text: string }) {
 function PlanCard({ lines }: { lines: PlanLine[] }) {
   const reduce = useReducedMotion();
   return (
-    <View style={{ width: 268, paddingHorizontal: 4 }}>
-      <RNText style={{ color: CORAL, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.2, marginBottom: 2 }}>Your plan</RNText>
+    <View style={{ width: 272, paddingHorizontal: 4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
+        <RNText style={{ color: CORAL, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.2 }}>Your plan</RNText>
+        <RNText style={{ color: W50, fontSize: 12 }}>Made for you</RNText>
+      </View>
       {lines.map((l, i) => (
         <Animated.View
           key={l.title}
@@ -348,6 +514,7 @@ function PlanCard({ lines }: { lines: PlanLine[] }) {
 /** Quick replies, right-aligned like the next thing you'd send. Pick several where it says so. */
 function Replies({ q, picked, onTap, onSend }: { q: Question; picked: string[]; onTap: (key: string) => void; onSend: () => void }) {
   const reduce = useReducedMotion();
+  const count = picked.length;
   return (
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 }} accessibilityRole={q.multi ? undefined : 'radiogroup'}>
@@ -360,17 +527,21 @@ function Replies({ q, picked, onTap, onSend }: { q: Question; picked: string[]; 
                 accessibilityRole={q.multi ? 'checkbox' : 'button'}
                 accessibilityState={q.multi ? { checked: on } : undefined}
                 style={({ pressed }) => ({
-                  height: 42,
-                  paddingHorizontal: 16,
-                  borderRadius: 21,
+                  height: 44,
+                  paddingLeft: ch.icon ? 13 : 17,
+                  paddingRight: 17,
+                  borderRadius: 22,
                   borderCurve: 'continuous',
                   borderWidth: 1,
                   borderColor: on ? CORAL : HAIR,
-                  backgroundColor: on ? CORAL : pressed ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.05)',
-                  justifyContent: 'center',
+                  backgroundColor: on ? CORAL : pressed ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.07)',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 7,
                   transform: [{ scale: pressed ? 0.96 : 1 }],
                 })}
               >
+                {ch.icon ? <Icon name={ch.icon} size={15} color={on ? '#FFFFFF' : W70} /> : null}
                 <RNText style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '600', letterSpacing: -0.25 }}>{ch.label}</RNText>
               </Pressable>
             </Animated.View>
@@ -379,9 +550,10 @@ function Replies({ q, picked, onTap, onSend }: { q: Question; picked: string[]; 
       </View>
       {q.multi ? (
         <Animated.View entering={reduce ? undefined : FadeIn.duration(DUR.base).delay(stagger(q.choices.length))}>
-          <AuthButton kind="white" title={picked.length ? 'Send' : 'Pick any that fit'} disabled={!picked.length} onPress={onSend} />
+          <AuthButton kind="white" title={count ? `Send${q.multi < 6 ? ` · ${count} of ${q.multi}` : ''}` : 'Pick any that fit'} disabled={!count} onPress={onSend} />
         </Animated.View>
       ) : null}
     </View>
   );
 }
+

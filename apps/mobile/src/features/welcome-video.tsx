@@ -1,3 +1,4 @@
+import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -52,4 +53,20 @@ function Clip() {
     player.play();
   }, [player]);
   return <VideoView player={player} style={Platform.OS === 'web' ? WEB_FILL : StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} playsInline />;
+}
+
+/**
+ * The same couple, carried on behind the questions before sign-up (ADR 0082): full screen, deeply
+ * blurred and darkened, so Get Started feels like walking further into the welcome, not a new page.
+ */
+export function WelcomeBlur() {
+  const reduce = useReducedMotion();
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: INK }]} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
+      <Image source={STILL} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={Platform.OS === 'web' ? 0 : 40} />
+      {reduce ? null : <Clip />}
+      <BlurView intensity={90} tint="dark" style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['rgba(10,10,13,0.35)', 'rgba(10,10,13,0.55)', 'rgba(10,10,13,0.88)']} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
+    </View>
+  );
 }

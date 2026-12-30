@@ -1,5 +1,6 @@
 import type { RelationshipIntention } from '@alarina/shared';
 import { prefs } from '@/lib/storage';
+import type { IconName } from '@/ui/icon';
 
 /**
  * Questions before sign-up (ADR 0082). One per screen, each with a short reply that answers it.
@@ -12,6 +13,8 @@ export interface Choice {
   label: string;
   /** The reply shown once this is picked (the most specific pick wins on multi-choice). */
   reply?: string;
+  /** A small icon on the quick reply. */
+  icon?: IconName;
 }
 
 export interface Question {
@@ -34,8 +37,8 @@ export const QUESTIONS: Question[] = [
     title: 'Who are you here for?',
     accent: 'here for?',
     choices: [
-      { key: 'me', label: 'Myself', reply: 'Good. Let’s find your person, the private way.' },
-      { key: 'friend', label: 'A friend. I’m taken', reply: 'Lovely. Matchmakers are the heart of this place.' },
+      { key: 'me', label: 'Myself', icon: 'person', reply: 'Good. Let’s find your person, the private way.' },
+      { key: 'friend', label: 'A friend. I’m taken', icon: 'people', reply: 'Lovely. Matchmakers are the heart of this place.' },
     ],
   },
   {
@@ -44,9 +47,9 @@ export const QUESTIONS: Question[] = [
     accent: 'looking for?',
     self: true,
     choices: [
-      { key: 'MARRIAGE_ORIENTED', label: 'Marriage', reply: 'Then you’ll only meet people who want marriage too. No guessing.' },
-      { key: 'SERIOUS_RELATIONSHIP', label: 'Something serious', reply: 'Serious, with room to grow. Same page from day one.' },
-      { key: 'OPEN_TO_EXPLORING', label: 'Not sure yet, but intentional', reply: 'Fair. Clarity comes faster when everyone here is intentional.' },
+      { key: 'MARRIAGE_ORIENTED', label: 'Marriage', icon: 'heartLine', reply: 'Then you’ll only meet people who want marriage too. No guessing.' },
+      { key: 'SERIOUS_RELATIONSHIP', label: 'Something serious', icon: 'starOutline', reply: 'Serious, with room to grow. Same page from day one.' },
+      { key: 'OPEN_TO_EXPLORING', label: 'Not sure yet, but intentional', icon: 'leafLine', reply: 'Fair. Clarity comes faster when everyone here is intentional.' },
     ],
   },
   {
@@ -58,12 +61,12 @@ export const QUESTIONS: Question[] = [
     self: true,
     reply: 'We hear you. It doesn’t have to feel like that.',
     choices: [
-      { key: 'talking', label: 'Talking stages', reply: 'Here, people say what they want before you even say hello.' },
-      { key: 'situationship', label: 'Situationships', reply: 'Here, people say what they want before you even say hello.' },
-      { key: 'fake', label: 'Catfish', reply: 'Here, everyone is vouched for by someone who actually knows them.' },
-      { key: 'money', label: 'Money talk too soon', reply: 'People come through friends, so they come with manners.' },
-      { key: 'notSerious', label: '“Serious” but not', reply: 'Intentions are asked up front. We only match people who want the same thing.' },
-      { key: 'none', label: 'Not dating', reply: 'Then you’re starting fresh, the right way.' },
+      { key: 'talking', label: 'Talking stages', icon: 'bubbleLine', reply: 'Here, people say what they want before you even say hello.' },
+      { key: 'situationship', label: 'Situationships', icon: 'circleDashed', reply: 'Here, people say what they want before you even say hello.' },
+      { key: 'fake', label: 'Catfish', icon: 'eyeSlash', reply: 'Here, everyone is vouched for by someone who actually knows them.' },
+      { key: 'money', label: 'Money talk too soon', icon: 'ticketOutline', reply: 'People come through friends, so they come with manners.' },
+      { key: 'notSerious', label: '“Serious” but not', icon: 'hourglass', reply: 'Intentions are asked up front. We only match people who want the same thing.' },
+      { key: 'none', label: 'Not dating', icon: 'sun', reply: 'Then you’re starting fresh, the right way.' },
     ],
   },
   {
@@ -73,10 +76,10 @@ export const QUESTIONS: Question[] = [
     hint: 'How often do you hear it?',
     self: true,
     choices: [
-      { key: 'family', label: 'Every family gathering', reply: 'They just want to see you happy. You’ll know when it’s right.' },
-      { key: 'mum', label: 'Mostly my mum', reply: 'She means well. And when you bring someone home, they’ll be worth it.' },
-      { key: 'weddings', label: 'At every wedding', reply: 'Your turn is coming, with someone worth the wait.' },
-      { key: 'rarely', label: 'Thankfully, rarely', reply: 'Love that. No pressure here either. You set the pace.' },
+      { key: 'family', label: 'Every family gathering', icon: 'people', reply: 'They just want to see you happy. You’ll know when it’s right.' },
+      { key: 'mum', label: 'Mostly my mum', icon: 'heartLine', reply: 'She means well. And when you bring someone home, they’ll be worth it.' },
+      { key: 'weddings', label: 'At every wedding', icon: 'calendar', reply: 'Your turn is coming, with someone worth the wait.' },
+      { key: 'rarely', label: 'Thankfully, rarely', icon: 'sun', reply: 'Love that. No pressure here either. You set the pace.' },
     ],
   },
   {
@@ -86,10 +89,10 @@ export const QUESTIONS: Question[] = [
     self: true,
     reply: '4 in 10 Nigerians met their partner through friends or events. That’s exactly how this works.',
     choices: [
-      { key: 'friend', label: 'Through a friend' },
+      { key: 'friend', label: 'Through a friend', icon: 'peopleLine' },
       { key: 'faith', label: 'Church or mosque' },
-      { key: 'event', label: 'At an event' },
-      { key: 'anywhere', label: 'Anywhere, if they’re real' },
+      { key: 'event', label: 'At an event', icon: 'ticket' },
+      { key: 'anywhere', label: 'Anywhere, if they’re real', icon: 'globe' },
     ],
   },
   {
@@ -101,10 +104,10 @@ export const QUESTIONS: Question[] = [
     self: true,
     reply: 'All of it is built in. Nothing to pay, nothing to switch on.',
     choices: [
-      { key: 'vouch', label: 'A friend vouches' },
-      { key: 'id', label: 'Verified ID' },
-      { key: 'private', label: 'Staying private' },
-      { key: 'date', label: 'Date check-ins' },
+      { key: 'vouch', label: 'A friend vouches', icon: 'peopleLine' },
+      { key: 'id', label: 'Verified ID', icon: 'faceId' },
+      { key: 'private', label: 'Staying private', icon: 'lockLine' },
+      { key: 'date', label: 'Date check-ins', icon: 'location' },
     ],
   },
   {
@@ -132,9 +135,9 @@ export const QUESTIONS: Question[] = [
     accent: 'best?',
     reply: 'They’re your best vouch. Once you’re in, they can bring you into their circle.',
     choices: [
-      { key: 'best', label: 'My best friend' },
-      { key: 'sibling', label: 'A sibling or cousin' },
-      { key: 'work', label: 'A school or work friend' },
+      { key: 'best', label: 'My best friend', icon: 'heartLine' },
+      { key: 'sibling', label: 'A sibling or cousin', icon: 'people' },
+      { key: 'work', label: 'A school or work friend', icon: 'bubbleLine' },
       { key: 'faith', label: 'Someone from church or mosque' },
     ],
   },
