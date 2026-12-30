@@ -315,6 +315,17 @@ export default function Discover() {
             </Glass>
           </View>
         ) : null}
+        {/* "Active recently" (ADR 0081): two coarse steps, never a live dot or a time. */}
+        {p.active ? (
+          <View style={{ position: 'absolute', top: space.xl + (p.intention ? 38 : 0), right: space.lg }} pointerEvents="none">
+            <Glass onPhoto style={{ borderRadius: radius.capsule, paddingHorizontal: 12, height: 30, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {p.active === 'TODAY' ? <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#34D399' }} /> : null}
+              <Text variant="footnote" weight="700" style={{ color: '#FFFFFF' }}>
+                {p.active === 'TODAY' ? 'Active today' : 'Active this week'}
+              </Text>
+            </Glass>
+          </View>
+        ) : null}
       </>
     );
   };

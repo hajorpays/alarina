@@ -113,6 +113,8 @@ model User {
   /// App Store review only (docs/app-store-submission.md): Apple's reviewer and fictional demo
   /// people. They only ever see each other, never a real member, and real members never see them.
   reviewDemo            Boolean                   @default(false) @map("review_demo")
+  /// "Active recently" in Discover (ADR 0081): show mine, and see others'. Two-way, on by default.
+  showActivity          Boolean                   @default(true) @map("show_activity")
   safetyDecisions       SafetyIncident[]          @relation("IncidentReviewer")
   privacyRequests       PrivacyRequest[]          @relation("PrivacyRequester")
   privacyHandled        PrivacyRequest[]          @relation("PrivacyHandler")
@@ -330,6 +332,7 @@ model Session {
   pushDevices PushDevice[]
 
   @@index([userId])
+  @@index([userId, lastSeenAt])
   @@map("sessions")
 }
 

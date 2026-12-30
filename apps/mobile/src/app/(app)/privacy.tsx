@@ -14,6 +14,7 @@ import {
   PRIVACY_REQUEST_STATUS_LABELS,
   PRIVACY_REQUEST_TYPES,
   REPORT_CATEGORIES,
+  type ActivitySettings,
   type NotificationPreferencesView,
   type PrivacyRequestView,
   type ReportReceipt,
@@ -59,13 +60,14 @@ export default function Privacy() {
   const { signOut } = useSession();
   const push = usePush();
   const { data, setData, error, setError, reload, refreshing, refresh } = useLoad(async () => {
-    const [consents, requests, reports, prefs] = await Promise.all([
+    const [consents, requests, reports, prefs, activity] = await Promise.all([
       api<ConsentRow[]>('/privacy/consents'),
       api<PrivacyRequestView[]>('/privacy/requests'),
       api<ReportReceipt[]>('/reports/mine'),
       api<NotificationPreferencesView>('/notifications/preferences'),
+      api<ActivitySettings>('/discover/activity'),
     ]);
-    return { consents, requests, reports, prefs };
+    return { consents, requests, reports, prefs, activity };
   });
   const [busy, setBusy] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -232,6 +234,19 @@ export default function Privacy() {
             </Row>
           );
         })}
+        <SwitchRow
+          icon="clock"
+          label="Show when you’re active"
+          hint="“Active today” or “this week” in Discover, never a time. Turn it off and you won’t see others’ either."
+          value={data.activity.show}
+          onChange={(show) => {
+            setData({ ...data, activity: { show } });
+            void api<ActivitySettings>('/discover/activity', { method: 'PUT', body: { show } }).catch((e) => {
+              setData({ ...data, activity: { show: !show } });
+              setError(errorMessage(e));
+            });
+          }}
+        />
         <Row icon="hand" label="Blocked people" hint="Never suggested to you, and they can’t see you" onPress={() => router.push('/blocked')} />
         {analyticsAvailable ? (
           <SwitchRow

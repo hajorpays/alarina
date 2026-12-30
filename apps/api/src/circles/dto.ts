@@ -252,6 +252,12 @@ export class DirectoryQueryDto {
   state?: NigerianState;
 }
 
+export class ActivitySettingsDto {
+  @ApiProperty({ description: 'Show "Active recently" on your card, and see it on others.' })
+  @IsBoolean()
+  show!: boolean;
+}
+
 export class DiscoverActionDto {
   /** The circle the card came from; leave out for an open single (ADR 0034). */
   @ApiPropertyOptional()

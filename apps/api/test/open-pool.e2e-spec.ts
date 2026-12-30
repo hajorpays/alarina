@@ -102,6 +102,31 @@ describe('Open singles', () => {
     await ctx.http().get(`/api/v1/people/${m.id}/photos/1`).set(H).set('Cookie', w.cookie).expect(404);
   });
 
+  it('"Active recently" is coarse, two-way and can be hidden (ADR 0081)', async () => {
+    const w = await single(W, 'WOMAN');
+    const m = await single(M, 'MAN');
+    type Card = { userId: string; active?: string | null };
+    const card = async (who: Who) => ((await who.a.get('/discover').expect(200)).body.cards as Card[])[0]!;
+    // Both just used the app.
+    expect((await card(w)).active).toBe('TODAY');
+    // Never a time or a timestamp on the card.
+    expect(JSON.stringify(await card(w))).not.toMatch(/lastSeen|\d{4}-\d{2}-\d{2}T/);
+
+    // Hiding yours hides it from others, and theirs from you.
+    expect((await w.a.get('/discover/activity').expect(200)).body).toEqual({ show: true });
+    await w.a.put('/discover/activity', { show: false }).expect(200);
+    expect((await card(m)).active ?? null).toBeNull();
+    expect((await card(w)).active ?? null).toBeNull();
+    await w.a.put('/discover/activity', { show: true }).expect(200);
+    expect((await card(m)).active).toBe('TODAY');
+
+    // Three days ago: "this week"; ten days ago: nothing (their session ends, so they aren't used after this).
+    await ctx.prisma.session.updateMany({ where: { userId: m.id }, data: { lastSeenAt: new Date(Date.now() - 3 * 86_400_000) } });
+    expect((await card(w)).active).toBe('WEEK');
+    await ctx.prisma.session.updateMany({ where: { userId: m.id }, data: { lastSeenAt: new Date(Date.now() - 10 * 86_400_000) } });
+    expect((await card(w)).active ?? null).toBeNull();
+  });
+
   it('is two-way: closed people neither see nor are seen, and non-fits never appear', async () => {
     const w = await single(W, 'WOMAN');
     const closed = await single(M2, 'MAN', false);

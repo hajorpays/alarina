@@ -40,6 +40,7 @@ import {
   type MembershipView,
   type MyCircleView,
   type OwnedCircleSummary,
+  type ActivitySettings,
   type PersonCard,
   PASS_OFFER_DAYS,
   PASS_OFFER_OPEN_DAYS,
@@ -1883,6 +1884,7 @@ export class CirclesService {
     if (!circles.length) {
       if (view.open) view.cards = await this.openCards(userId, new Set(), now);
       if (!opts.peek) view.cards = await this.withLikesAndSecondLooks(userId, view.cards, [], view.open, null, now);
+      if (!opts.peek) view.cards = await this.withActivity(userId, view.cards, now);
       if (!opts.peek) void this.plusStats.recordViews(view.cards.map((c) => c.userId), now).catch(() => undefined);
       return view;
     }
@@ -1964,8 +1966,47 @@ export class CirclesService {
         .map((m) => ({ userId: m.userId, circleId: m.circleId, vouch: m.vouch, ownerName: ownerName.get(m.circleId)! }));
       view.cards = await this.withLikesAndSecondLooks(userId, view.cards, reachable, view.open, view.circleId, now);
     }
+    if (!opts.peek) view.cards = await this.withActivity(userId, view.cards, now);
     if (!opts.peek) void this.plusStats.recordViews(view.cards.map((c) => c.userId), now).catch(() => undefined);
     return view;
+  }
+
+  // ─── Active recently (ADR 0081) ───────────────────────────────────────────
+
+  async activitySettings(userId: string): Promise<ActivitySettings> {
+    const u = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { showActivity: true } });
+    return { show: u.showActivity };
+  }
+
+  async setActivitySettings(userId: string, show: boolean): Promise<ActivitySettings> {
+    await this.prisma.user.update({ where: { id: userId }, data: { showActivity: show } });
+    return { show };
+  }
+
+  /**
+   * "Active today" (last 24 hours) or "Active this week" (last 7 days) on cards already in front of
+   * this viewer, from when each person last used the app. Two-way: nothing if either hides it.
+   * Never a live dot, never a time.
+   */
+  private async withActivity(viewerId: string, cards: PersonCard[], now: Date): Promise<PersonCard[]> {
+    if (!cards.length) return cards;
+    const me = await this.prisma.user.findUnique({ where: { id: viewerId }, select: { showActivity: true } });
+    if (!me?.showActivity) return cards.map((c) => ({ ...c, active: null }));
+    const ids = cards.map((c) => c.userId);
+    const shown = new Set(
+      (await this.prisma.user.findMany({ where: { id: { in: ids }, showActivity: true }, select: { id: true } })).map((u) => u.id),
+    );
+    const weekAgo = new Date(now.getTime() - 7 * DAY);
+    const last = await this.prisma.session.groupBy({
+      by: ['userId'],
+      where: { userId: { in: [...shown] }, lastSeenAt: { gt: weekAgo } },
+      _max: { lastSeenAt: true },
+    });
+    const seen = new Map(last.map((r) => [r.userId, r._max.lastSeenAt]));
+    return cards.map((c) => {
+      const at = seen.get(c.userId);
+      return { ...c, active: !at ? null : at.getTime() > now.getTime() - DAY ? 'TODAY' : 'WEEK' };
+    });
   }
 
   /**

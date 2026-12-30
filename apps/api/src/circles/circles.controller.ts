@@ -19,6 +19,7 @@ import {
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type {
+  ActivitySettings,
   LikesSummary,
   IncomingPassOffer,
   SisterOption,
@@ -57,6 +58,7 @@ import { CompanionService } from './companion.service';
 import { ProfileDraftsService } from './profile-drafts.service';
 import { SendsEmail } from '../common/throttle';
 import {
+  ActivitySettingsDto,
   DecideRequestDto,
   DirectoryQueryDto,
   DiscoverActionDto,
@@ -521,6 +523,18 @@ export class DiscoverController {
   @ApiOperation({ summary: 'Something worth a check-in from your companion, or null (ADR 0044). The app decides how often.' })
   checkIn(@CurrentAuth() auth: AuthContext): Promise<CompanionCheckInResponse> {
     return this.companion.checkIn(auth.userId);
+  }
+
+  @Get('discover/activity')
+  @ApiOperation({ summary: 'Your "Active recently" setting (ADR 0081).' })
+  activity(@CurrentAuth() auth: AuthContext): Promise<ActivitySettings> {
+    return this.circles.activitySettings(auth.userId);
+  }
+
+  @Put('discover/activity')
+  @ApiOperation({ summary: 'Show or hide "Active recently": hiding yours also hides everyone else\'s from you.' })
+  setActivity(@CurrentAuth() auth: AuthContext, @Body() dto: ActivitySettingsDto): Promise<ActivitySettings> {
+    return this.circles.setActivitySettings(auth.userId, dto.show);
   }
 
   @Get('discover')

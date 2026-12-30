@@ -132,6 +132,16 @@ export interface PersonCard {
   setUpBy: string | null;
   /** Plus (ADR 0065): someone you said "Not now" to a while ago, back once. Only the viewer sees this. */
   secondLook?: boolean;
+  /** "Active today" / "Active this week" in Discover (ADR 0081): never a live dot or a time; null if hidden either way. */
+  active?: ActiveRecently | null;
+}
+
+/** How recently someone used the app, in two coarse steps (ADR 0081). */
+export type ActiveRecently = 'TODAY' | 'WEEK';
+
+/** Your "Active recently" setting: show yours, and see others'. */
+export interface ActivitySettings {
+  show: boolean;
 }
 
 /**
