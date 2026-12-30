@@ -44,8 +44,8 @@ function useChat() {
   return useMemo(
     () =>
       dark
-        ? { dark, bg: '#000000', her: '#262629', herText: '#FFFFFF', me: c.tint, sub: '#8E8E93', hair: 'rgba(84,84,88,0.6)', pill: 'rgba(255,79,85,0.16)', tint: c.tint, card: '#1C1C1E', green: '#30D158' }
-        : { dark, bg: '#FFFFFF', her: '#E9E9EB', herText: '#000000', me: c.tint, sub: '#8E8E93', hair: 'rgba(60,60,67,0.18)', pill: 'rgba(242,69,75,0.1)', tint: c.tint, card: '#F2F2F7', green: '#34C759' },
+        ? { dark, bg: '#000000', her: '#262629', herText: '#FFFFFF', me: c.tint, sub: '#8E8E93', hair: 'rgba(84,84,88,0.6)', pill: 'rgba(255,79,85,0.16)', tint: c.tint, card: '#1C1C1E', row: '#2C2C2E', green: '#30D158' }
+        : { dark, bg: '#FFFFFF', her: '#E9E9EB', herText: '#000000', me: c.tint, sub: '#8E8E93', hair: 'rgba(60,60,67,0.18)', pill: 'rgba(242,69,75,0.1)', tint: c.tint, card: '#F2F2F7', row: '#FFFFFF', green: '#34C759' },
     [dark, c.tint],
   );
 }
@@ -53,7 +53,7 @@ function useChat() {
 type Card = 'how' | 'stat' | 'safe';
 type Msg =
   | { id: number; from: 'her'; text: string; strong?: boolean }
-  | { id: number; from: 'me'; text: string; liked?: boolean }
+  | { id: number; from: 'me'; text: string; seen?: boolean }
   | { id: number; from: 'her'; card: Card; picked?: string[] }
   | { id: number; from: 'her'; tags: string[] }
   | { id: number; from: 'her'; plan: PlanLine[] };
@@ -113,7 +113,9 @@ export default function Start() {
 
   const ask = useCallback(
     async (q: Question) => {
-      await say([{ from: 'her', text: q.title, strong: true }, ...(q.hint ? [{ from: 'her' as const, text: q.hint }] : [])]);
+      // "Pick any." belongs on the answer panel; any context before it stays in the chat.
+      const context = (q.hint ?? '').replace(/\s*Pick (any|up to \d+)\.?$/, '').trim();
+      await say([{ from: 'her', text: q.title, strong: true }, ...(context ? [{ from: 'her' as const, text: context }] : [])]);
       if (alive.current) setAsking(q);
     },
     [say],
@@ -144,10 +146,10 @@ export default function Start() {
     setAsking(null);
     setPicked([]);
     const mine = push({ from: 'me', text: labels.join(', ') });
-    // She reads it and reacts, like a tapback.
+    // She reads it: "Read" appears under your message.
     await wait(reduce ? 0 : 560);
     if (!alive.current) return;
-    setLog((l) => l.map((m) => (m.id === mine && m.from === 'me' ? { ...m, liked: true } : m)));
+    setLog((l) => l.map((m) => (m.id === mine && m.from === 'me' ? { ...m, seen: true } : m)));
     haptic.tap();
     await wait(reduce ? 0 : 240);
 
@@ -183,7 +185,13 @@ export default function Start() {
   }
 
   function tap(q: Question, key: string) {
-    if (!q.multi) return void answer(q, [key]);
+    if (!q.multi) {
+      if (picked.length) return;
+      haptic.tap();
+      setPicked([key]);
+      void wait(reduce ? 0 : 220).then(() => answer(q, [key]));
+      return;
+    }
     haptic.tap();
     const max = q.multi;
     setPicked((cur) => {
@@ -207,6 +215,8 @@ export default function Start() {
         style={{ flex: 1 }}
         contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', paddingTop: insets.top + HEADER + 8, paddingHorizontal: 16, paddingBottom: 12 }}
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: !reduce })}
+        // The answer panel makes this shorter: keep her question in view above it.
+        onLayout={() => scroll.current?.scrollToEnd({ animated: !reduce })}
         showsVerticalScrollIndicator={false}
       >
         <RNText style={{ alignSelf: 'center', color: k.sub, fontSize: 12, fontWeight: '500', marginBottom: 14 }}>
@@ -216,22 +226,22 @@ export default function Start() {
           const next = log[i + 1];
           const tail = next ? next.from !== m.from : !(typing && m.from === 'her');
           const first = i === 0 || log[i - 1]!.from !== m.from;
-          return <Line key={m.id} m={m} tail={tail} first={first} read={m.id === lastMine && m.from === 'me' && !!m.liked} />;
+          return <Line key={m.id} m={m} tail={tail} first={first} read={m.id === lastMine && m.from === 'me' && !!m.seen} />;
         })}
         {typing ? <TypingBubble first={!log.length || log[log.length - 1]!.from !== 'her'} /> : null}
       </ScrollView>
 
       <Header top={insets.top} progress={progress} typing={typing} />
 
-      <BottomBar inset={insets.bottom}>
-        {asking === 'done' ? (
-          <Animated.View entering={reduce ? undefined : FadeInDown.duration(DUR.slow).easing(EASE_IN)}>
-            <Button title="Create My Account" size="large" onPress={() => void finish()} />
-          </Animated.View>
-        ) : asking ? (
-          <Replies key={asking.key} q={asking} picked={picked} onTap={(x) => tap(asking, x)} onSend={() => void answer(asking, picked)} />
-        ) : null}
-      </BottomBar>
+      {asking === 'done' ? (
+        <Animated.View entering={reduce ? undefined : FadeInDown.duration(DUR.slow).easing(EASE_IN)} style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: insets.bottom + 12 }}>
+          <Button title="Create My Account" size="large" onPress={() => void finish()} />
+        </Animated.View>
+      ) : asking ? (
+        <AnswerPanel key={asking.key} q={asking} picked={picked} inset={insets.bottom} onTap={(x) => tap(asking, x)} onSend={() => void answer(asking, picked)} />
+      ) : (
+        <View style={{ height: insets.bottom + 12 }} />
+      )}
     </View>
   );
 }
@@ -285,16 +295,6 @@ function Frost({ children, style }: { children: ReactNode; style?: object }) {
   );
 }
 
-function BottomBar({ inset, children }: { inset: number; children: ReactNode }) {
-  const k = useChat();
-  return (
-    <Frost>
-      <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: k.hair }} />
-      <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: inset + 10, minHeight: 64 + inset }}>{children}</View>
-    </Frost>
-  );
-}
-
 /** Alárinà: a contact monogram in coral. */
 function Avatar({ size }: { size: number }) {
   const k = useChat();
@@ -337,11 +337,10 @@ function Line({ m, tail, first, read }: { m: Msg; tail: boolean; first: boolean;
     <Animated.View entering={enter} style={{ marginTop: first ? 10 : 2 }}>
       {m.from === 'me' ? (
         <View style={{ alignItems: 'flex-end' }}>
-          <View style={{ maxWidth: '78%', marginTop: m.liked ? 12 : 0 }}>
+          <View style={{ maxWidth: '78%' }}>
             <Bubble side="me" tail={tail} maxWidth="100%">
               <RNText style={[body, { color: '#FFFFFF' }]}>{m.text}</RNText>
             </Bubble>
-            {m.liked ? <Tapback /> : null}
           </View>
           {read ? (
             <Animated.Text entering={reduce ? undefined : FadeIn.duration(DUR.base)} style={{ color: k.sub, fontSize: 11, fontWeight: '500', marginTop: 3, marginRight: 4 }}>
@@ -366,21 +365,6 @@ function Line({ m, tail, first, read }: { m: Msg; tail: boolean; first: boolean;
           <RNText style={[body, { color: k.herText, fontWeight: m.strong ? '600' : '400' }]}>{m.text}</RNText>
         </Bubble>
       )}
-    </Animated.View>
-  );
-}
-
-/** Her reaction on your message: a heart in a small bubble, top left, the Messages way. */
-function Tapback() {
-  const k = useChat();
-  const reduce = useReducedMotion();
-  return (
-    <Animated.View
-      entering={reduce ? undefined : ZoomIn.duration(DUR.base).easing(EASE_IN)}
-      accessibilityLabel="Alárinà loved this"
-      style={{ position: 'absolute', top: -14, left: -12, width: 30, height: 30, borderRadius: 15, backgroundColor: k.her, borderWidth: 2, borderColor: k.bg, alignItems: 'center', justifyContent: 'center' }}
-    >
-      <Icon name="heart" size={13} color={k.tint} />
     </Animated.View>
   );
 }
@@ -415,44 +399,50 @@ function Bounce({ i }: { i: number }) {
 
 /* ─────────────────────────── Cards in the chat ─────────────────────────── */
 
-/** How it works, as a link preview: the picture on top, a title strip below. */
+/** How it works: the friend who knows you both, then three plain steps. */
 function HowCard() {
   const k = useChat();
   const reduce = useReducedMotion();
-  const photo = { width: 96, height: 124, borderRadius: 16, borderCurve: 'continuous' as const, overflow: 'hidden' as const };
+  const face = (size: number) => ({ width: size, height: size, borderRadius: size / 2, overflow: 'hidden' as const });
+  const steps = [
+    { title: 'Your friends vouch for you', detail: 'No strangers, no fake profiles' },
+    { title: 'You meet people who fit', detail: 'Same intentions, private circles' },
+    { title: 'You both say yes first', detail: 'Then you chat. A no stays private' },
+  ];
   return (
-    <View style={{ width: 264 }}>
-      <View style={{ height: 176, alignItems: 'center', justifyContent: 'center', backgroundColor: k.dark ? '#151517' : '#DADADF' }}>
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: -12 }}>
-          <Animated.View entering={reduce ? undefined : FadeInDown.duration(DUR.slow).delay(120).easing(EASE_IN)} style={[photo, { transform: [{ rotate: '-5deg' }] }]}>
+    <View style={{ width: 272, padding: 14, gap: 14 }}>
+      <RNText style={{ color: k.herText, fontSize: 17, fontWeight: '600', letterSpacing: -0.4 }}>How MyAlárinà works</RNText>
+      <View style={{ alignItems: 'center', gap: 8 }} accessible accessibilityLabel="Adaeze and Tunde, matched through their friend Kemi">
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Animated.View entering={reduce ? undefined : ZoomIn.duration(DUR.slow).delay(100).easing(EASE_IN)} style={face(70)}>
             <Image source={PEOPLE.adaeze} contentFit="cover" style={{ flex: 1 }} accessible={false} />
-            <PhotoTag text="Wants marriage" />
           </Animated.View>
-          <Animated.View entering={reduce ? undefined : FadeInDown.duration(DUR.slow).delay(240).easing(EASE_IN)} style={[photo, { transform: [{ rotate: '5deg' }] }]}>
+          <Animated.View entering={reduce ? undefined : ZoomIn.duration(DUR.slow).delay(420).easing(EASE_IN)} style={{ marginHorizontal: -12, zIndex: 2, padding: 3, borderRadius: 30, backgroundColor: k.her }}>
+            <View style={[face(48), { borderWidth: 2.5, borderColor: k.tint }]}>
+              <Image source={PEOPLE.kemi} contentFit="cover" style={{ flex: 1 }} accessible={false} />
+            </View>
+          </Animated.View>
+          <Animated.View entering={reduce ? undefined : ZoomIn.duration(DUR.slow).delay(220).easing(EASE_IN)} style={face(70)}>
             <Image source={PEOPLE.tunde} contentFit="cover" style={{ flex: 1 }} accessible={false} />
-            <PhotoTag text="Wants marriage" />
           </Animated.View>
         </View>
-        <Animated.View
-          entering={reduce ? undefined : ZoomIn.duration(DUR.slow).delay(560).easing(EASE_IN)}
-          style={{ position: 'absolute', bottom: 12, flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingLeft: 3, paddingRight: 11, borderRadius: 15, backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}
-        >
-          <Image source={PEOPLE.kemi} contentFit="cover" style={{ width: 24, height: 24, borderRadius: 12 }} accessible={false} />
-          <RNText style={{ color: '#000000', fontSize: 12.5, fontWeight: '600', letterSpacing: -0.2 }}>Matched through Kemi</RNText>
-        </Animated.View>
+        <RNText style={{ color: k.sub, fontSize: 13 }}>
+          <RNText style={{ color: k.tint, fontWeight: '600' }}>Kemi</RNText> knows them both
+        </RNText>
       </View>
-      <View style={{ paddingHorizontal: 13, paddingVertical: 10, gap: 2 }}>
-        <RNText style={{ color: k.herText, fontSize: 15, fontWeight: '600', letterSpacing: -0.3 }}>How MyAlárinà works</RNText>
-        <RNText style={{ color: k.sub, fontSize: 13, lineHeight: 17 }}>Friends vouch for each other. You meet people who want what you want, through someone you both trust.</RNText>
+      <View style={{ gap: 12 }}>
+        {steps.map((st, i) => (
+          <Animated.View key={st.title} entering={reduce ? undefined : FadeInDown.duration(DUR.base).delay(600 + i * 140).easing(EASE_IN)} style={{ flexDirection: 'row', gap: 11 }}>
+            <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: k.tint, alignItems: 'center', justifyContent: 'center' }}>
+              <RNText style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>{i + 1}</RNText>
+            </View>
+            <View style={{ flex: 1 }}>
+              <RNText style={{ color: k.herText, fontSize: 15, fontWeight: '600', letterSpacing: -0.3 }}>{st.title}</RNText>
+              <RNText style={{ color: k.sub, fontSize: 13, marginTop: 1 }}>{st.detail}</RNText>
+            </View>
+          </Animated.View>
+        ))}
       </View>
-    </View>
-  );
-}
-
-function PhotoTag({ text }: { text: string }) {
-  return (
-    <View style={{ position: 'absolute', top: 7, left: 7, height: 19, paddingHorizontal: 7, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.92)', justifyContent: 'center' }}>
-      <RNText style={{ color: '#000000', fontSize: 9.5, fontWeight: '700' }}>{text}</RNText>
     </View>
   );
 }
@@ -516,7 +506,7 @@ function TagsCard({ tags }: { tags: string[] }) {
   const reduce = useReducedMotion();
   return (
     <View style={{ maxWidth: 260, paddingVertical: 2, gap: 8 }}>
-      <RNText style={{ color: k.herText, fontSize: 17, letterSpacing: -0.4 }}>Noted. Here’s what I’ll look for:</RNText>
+      <RNText style={{ color: k.herText, fontSize: 17, letterSpacing: -0.4 }}>Here’s what I’ll look for:</RNText>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {tags.map((t, i) => (
           <Animated.View key={t} entering={reduce ? undefined : ZoomIn.duration(DUR.base).delay(140 + i * 90).easing(EASE_IN)} style={{ height: 28, paddingHorizontal: 11, borderRadius: 14, backgroundColor: k.tint, justifyContent: 'center' }}>
@@ -562,55 +552,95 @@ function PlanCard({ lines }: { lines: PlanLine[] }) {
 /* ─────────────────────────── Your replies ─────────────────────────── */
 
 /**
- * Quick replies in the bar at the bottom, iOS tinted pills. One tap sends; where you can pick
- * several, pick them, then the round send button, like Messages.
+ * Your answer: a raised panel under her question, so it's clear she's waiting for you. Each answer
+ * is a full row with a tick; many answers sit in two columns. One tap answers; where you can pick
+ * several, pick them, then Send.
  */
-function Replies({ q, picked, onTap, onSend }: { q: Question; picked: string[]; onTap: (key: string) => void; onSend: () => void }) {
+function AnswerPanel({ q, picked, inset, onTap, onSend }: { q: Question; picked: string[]; inset: number; onTap: (key: string) => void; onSend: () => void }) {
   const k = useChat();
   const reduce = useReducedMotion();
   const count = picked.length;
+  const grid = q.choices.length > 4;
+  const rule = !q.multi ? 'Pick one' : q.multi >= q.choices.length ? 'Pick any' : `Pick up to ${q.multi}`;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
-      <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: q.multi ? 'flex-start' : 'flex-end', gap: 7 }} accessibilityRole={q.multi ? undefined : 'radiogroup'}>
+    <Animated.View
+      entering={reduce ? undefined : FadeInDown.duration(DUR.slow).easing(EASE_IN)}
+      style={{
+        backgroundColor: k.card,
+        borderTopLeftRadius: 26,
+        borderTopRightRadius: 26,
+        borderCurve: 'continuous',
+        paddingTop: 16,
+        paddingHorizontal: 14,
+        paddingBottom: inset + 12,
+        gap: 12,
+        shadowColor: '#000',
+        shadowOpacity: k.dark ? 0.5 : 0.08,
+        shadowRadius: 18,
+        shadowOffset: { width: 0, height: -4 },
+        elevation: 12,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+          <Icon name="reply" size={14} color={k.tint} />
+          <RNText style={{ color: k.herText, fontSize: 15, fontWeight: '700', letterSpacing: -0.3 }}>Your answer</RNText>
+        </View>
+        <RNText style={{ color: k.sub, fontSize: 13, fontWeight: '500' }}>{rule}</RNText>
+      </View>
+      <View style={{ flexDirection: grid ? 'row' : 'column', flexWrap: grid ? 'wrap' : 'nowrap', gap: 8 }} accessibilityRole={q.multi ? undefined : 'radiogroup'}>
         {q.choices.map((ch, i) => {
           const on = picked.includes(ch.key);
           return (
-            <Animated.View key={ch.key} entering={reduce ? undefined : FadeInDown.duration(DUR.base).delay(stagger(i)).easing(EASE_IN)}>
+            <Animated.View key={ch.key} entering={reduce ? undefined : FadeInDown.duration(DUR.base).delay(120 + stagger(i)).easing(EASE_IN)} style={grid ? { width: '48.8%' } : undefined}>
               <Pressable
                 onPress={() => onTap(ch.key)}
-                accessibilityRole={q.multi ? 'checkbox' : 'button'}
-                accessibilityState={q.multi ? { checked: on } : undefined}
+                accessibilityRole={q.multi ? 'checkbox' : 'radio'}
+                accessibilityState={q.multi ? { checked: on } : { selected: on }}
                 style={({ pressed }) => ({
-                  height: 38,
-                  paddingLeft: ch.icon ? 11 : 15,
-                  paddingRight: 15,
-                  borderRadius: 19,
+                  // Two side by side share a height, even when one label wraps.
+                  flexGrow: grid ? 1 : 0,
+                  minHeight: grid ? 48 : 52,
+                  paddingVertical: 10,
+                  paddingLeft: 14,
+                  paddingRight: 12,
+                  borderRadius: 14,
                   borderCurve: 'continuous',
-                  backgroundColor: on ? k.tint : k.pill,
+                  borderWidth: 1,
+                  borderColor: on ? k.tint : k.hair,
+                  backgroundColor: on ? k.tint : k.row,
                   flexDirection: 'row',
                   alignItems: 'center',
-                  gap: 6,
-                  opacity: pressed ? 0.6 : 1,
+                  gap: 10,
+                  transform: [{ scale: pressed ? 0.98 : 1 }],
                 })}
               >
-                {ch.icon ? <Icon name={ch.icon} size={14} color={on ? '#FFFFFF' : k.tint} /> : null}
-                <RNText style={{ color: on ? '#FFFFFF' : k.tint, fontSize: 15, fontWeight: '600', letterSpacing: -0.25 }}>{ch.label}</RNText>
+                {ch.icon ? <Icon name={ch.icon} size={17} color={on ? '#FFFFFF' : k.tint} /> : null}
+                <RNText numberOfLines={2} style={{ flex: 1, color: on ? '#FFFFFF' : k.herText, fontSize: grid ? 14.5 : 16, fontWeight: '600', letterSpacing: -0.3 }}>
+                  {ch.label}
+                </RNText>
+                <View
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: q.multi ? 7 : 11,
+                    borderWidth: on ? 0 : 1.5,
+                    borderColor: k.dark ? 'rgba(255,255,255,0.3)' : 'rgba(60,60,67,0.3)',
+                    backgroundColor: on ? '#FFFFFF' : 'transparent',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {on ? <Icon name="check" size={12} color={k.tint} weight="bold" /> : null}
+                </View>
               </Pressable>
             </Animated.View>
           );
         })}
       </View>
       {q.multi ? (
-        <Pressable
-          onPress={onSend}
-          disabled={!count}
-          accessibilityRole="button"
-          accessibilityLabel={count ? `Send ${count} answers` : 'Pick an answer first'}
-          style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 17, backgroundColor: count ? k.tint : k.dark ? '#3A3A3C' : '#D1D1D6', alignItems: 'center', justifyContent: 'center', marginBottom: 2, transform: [{ scale: pressed && count ? 0.9 : 1 }] })}
-        >
-          <Icon name="send" size={17} color="#FFFFFF" weight="bold" />
-        </Pressable>
+        <Button title={count ? `Send ${count === 1 ? '1 answer' : `${count} answers`}` : 'Pick at least one'} size="large" disabled={!count} onPress={onSend} />
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
