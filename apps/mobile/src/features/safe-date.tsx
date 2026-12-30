@@ -27,6 +27,8 @@ import {
 } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { timeOfDay } from '@/lib/format';
+import { LocationRefused, startSharingLocation, stopSharingLocation } from '@/lib/safe-date-location';
+import { track } from '@/lib/telemetry';
 import { space } from '@/theme/tokens';
 import { useColors, useIsDark } from '@/theme/use-theme';
 import { BottomSheet } from '@/ui/bottom-sheet';
@@ -304,6 +306,7 @@ export function DatePlanCard({
               </Text>
               <Icon name="chevron" size={13} color={c.tertiaryLabel} />
             </Pressable>
+            {plan.sharedWith ? <LocationRow plan={plan} canAct={canAct} onChanged={onChanged} /> : null}
             {plan.otherShared ? (
               <Text
                 variant="caption1"
@@ -321,6 +324,72 @@ export function DatePlanCard({
           </Animated.View>
         ) : null}
       </Glass>
+    </Animated.View>
+  );
+}
+
+/**
+ * Location for your safety friend only (ADR 0080): from 2 hours before the start until you're
+ * home safe, while the app is open. Never your date, never the chat.
+ */
+function LocationRow({ plan, canAct, onChanged }: { plan: DatePlanView; canAct: boolean; onChanged: (next?: DatePlanView) => void }) {
+  const c = useColors();
+  const reduce = useReducedMotion();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const friend = plan.sharedWith?.name.split(' ')[0] ?? 'your friend';
+  const on = !!plan.location.sharedAt;
+  if (plan.checkIn?.state === 'SAFE') return null;
+
+  async function toggle() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      if (on) {
+        await stopSharingLocation(plan.id);
+        onChanged({ ...plan, location: { ...plan.location, sharedAt: null } });
+      } else {
+        const next = await startSharingLocation(plan.id);
+        haptic.success();
+        track('location_shared');
+        onChanged(next);
+      }
+    } catch (e) {
+      setError(e instanceof LocationRefused ? e.message : errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!plan.location.canShare && !on) {
+    return (
+      <Text variant="caption1" color="tertiaryLabel">
+        {`From 2 hours before, you can share your location with ${friend}.`}
+      </Text>
+    );
+  }
+  return (
+    <Animated.View entering={reduce ? undefined : FadeIn.duration(DUR.fast)} style={{ gap: space.xs }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
+        <Icon name="location" size={18} color={on ? c.green : c.tint} />
+        <View style={{ flex: 1 }}>
+          <Text variant="headline" style={{ color: on ? c.label : c.tint }}>
+            {on ? `${friend} can see where you are` : `Share my location with ${friend}`}
+          </Text>
+          <Text variant="caption1" color="tertiaryLabel">
+            {on ? `Updated ${timeOfDay(plan.location.sharedAt!)} · while the app is open` : 'Only them, until you’re home safe.'}
+          </Text>
+        </View>
+        <Button
+          title={on ? 'Stop' : 'Share'}
+          kind={on ? 'plain' : 'tinted'}
+          size="small"
+          busy={busy}
+          disabled={busy || (!on && !canAct)}
+          onPress={() => void toggle()}
+        />
+      </View>
+      {error ? <Banner message={error} inline /> : null}
     </Animated.View>
   );
 }

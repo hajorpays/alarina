@@ -31,6 +31,9 @@ const BODIES: Record<string, object> = {
   'POST /api/v1/conversations/:id/date-plans': { startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), place: 'Nok by Alara' },
   'POST /api/v1/date-plans/:id/share': { friendId: '{SELF}' },
   'POST /api/v1/date-plans/:id/check-in': { safe: true },
+  'POST /api/v1/date-plans/:id/location': { lat: 6.4281, lng: 3.4219, accuracy: 20 },
+  'POST /api/v1/conversations/:id/introductions': { friendId: '{SELF}' },
+  'POST /api/v1/friend-introductions/:id/respond': { sure: true },
   // ADR 0057: snap-style chat.
   'PATCH /api/v1/conversations/:id/messages/:messageId': { text: 'Edited' },
   'POST /api/v1/conversations/:id/stickers': { sticker: 'heart' },

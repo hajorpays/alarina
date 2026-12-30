@@ -25,3 +25,4 @@ export * from './plus';
 export * from './identity';
 export * from './love-profile';
 export * from './date-plans';
+export * from './friend-introductions';

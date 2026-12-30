@@ -6,8 +6,8 @@ export const MAX_MESSAGE_LENGTH = 2000;
 
 // ─── Rich chats (ADR 0052) ───────────────────────────────────────────────────
 
-/** DATE_PLAN: a Safe First Date card (ADR 0078); its text is the plan's id. */
-export type MessageKind = 'TEXT' | 'PHOTO' | 'VIDEO' | 'VOICE' | 'TIMER' | 'STICKER' | 'DATE_PLAN';
+/** DATE_PLAN: a Safe First Date card (ADR 0078); its text is the plan's id. INTRODUCTION: an Introduce a Friend card (ADR 0080); its text is the introduction's id. */
+export type MessageKind = 'TEXT' | 'PHOTO' | 'VIDEO' | 'VOICE' | 'TIMER' | 'STICKER' | 'DATE_PLAN' | 'INTRODUCTION';
 
 // ─── WhatsApp-style chat (ADR 0067, replacing 0057's Snapchat behaviours) ────
 

@@ -603,6 +603,8 @@ export interface FriendRequestView {
   mutualFriends: number;
   /** When they joined MyAlárinà: the first of that month only (ISO date). */
   memberSince: string;
+  /** A mutual friend who introduced you (ADR 0080): their first name. */
+  introducedBy: string | null;
 }
 
 /** A friend you could bring into a circle you're in. Never says whether they're single. */

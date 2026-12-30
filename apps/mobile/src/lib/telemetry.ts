@@ -33,7 +33,9 @@ export type TrackEvent =
   | 'message_sent'
   | 'invite_shared'
   | 'date_planned'
-  | 'safe_check_in';
+  | 'safe_check_in'
+  | 'friend_introduced'
+  | 'location_shared';
 type Props = Record<string, string | number | boolean>;
 
 if (sentryOn) {

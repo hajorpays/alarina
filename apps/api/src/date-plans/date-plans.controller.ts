@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { IsBoolean, IsISO8601, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsBoolean, IsISO8601, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { DATE_PLACE_MAX, type DatePlanView, type SafeDateHome, type WatchView } from '@alarina/shared';
 import { CurrentAuth } from '../auth/decorators';
 import type { AuthContext } from '../common/request-context';
@@ -30,6 +30,23 @@ export class CheckInDto {
   @ApiProperty({ description: "true: I'm home safe. false: still out, ask again in an hour." })
   @IsBoolean()
   safe!: boolean;
+}
+
+export class LocationDto {
+  @ApiProperty({ example: 6.4281 })
+  @IsLatitude()
+  lat!: number;
+
+  @ApiProperty({ example: 3.4219 })
+  @IsLongitude()
+  lng!: number;
+
+  @ApiProperty({ required: false, description: 'Metres, as the phone reported it.' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100_000)
+  accuracy?: number;
 }
 
 /** Safe First Date (ADR 0078). Every route acts as the signed-in person; nobody else's id is trusted. */
@@ -94,5 +111,19 @@ export class DatePlansController {
   @ApiOperation({ summary: '"I\'m home safe", or "Still out (+1 hour)".' })
   checkIn(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Body() dto: CheckInDto): Promise<DatePlanView> {
     return this.plans.checkIn(auth.userId, id, dto.safe);
+  }
+
+  @Post('date-plans/:id/location')
+  @Throttle({ default: { limit: 120, ttl: 3_600_000 } })
+  @ApiOperation({ summary: 'Send your location to your safety friend only (ADR 0080).' })
+  shareLocation(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Body() dto: LocationDto): Promise<DatePlanView> {
+    return this.plans.shareLocation(auth.userId, id, dto.lat, dto.lng, dto.accuracy ?? null);
+  }
+
+  @Delete('date-plans/:id/location')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Stop sharing your location; it is deleted at once.' })
+  stopLocation(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string): Promise<void> {
+    return this.plans.stopLocation(auth.userId, id);
   }
 }

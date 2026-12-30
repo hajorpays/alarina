@@ -1,4 +1,5 @@
 import { DatePlansService } from '../date-plans/date-plans.service';
+import { FriendIntroductionsService } from '../friend-introductions/friend-introductions.service';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Worker, type Job } from 'bullmq';
 import { APP_CONFIG, type AppConfig } from '../config/env';
@@ -34,6 +35,7 @@ export class WorkersService implements OnModuleInit, OnModuleDestroy {
     private readonly delivery: InvitationDeliveryService,
     private readonly maintenance: MaintenanceService,
     private readonly datePlans: DatePlansService,
+    private readonly introductions: FriendIntroductionsService,
     private readonly matching: MatchingService,
     private readonly notifications: NotificationsService,
     private readonly referrals: ReferralsService,
@@ -80,6 +82,7 @@ export class WorkersService implements OnModuleInit, OnModuleDestroy {
     const outbox = new Worker(QUEUE.outbox, async () => {
       const result = await this.notifications.sweep();
       await this.datePlans.sweep();
+      await this.introductions.sweep();
       return result;
     }, {
       ...opts,

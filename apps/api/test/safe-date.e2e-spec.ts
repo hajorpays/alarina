@@ -1,4 +1,4 @@
-import { pairKey } from '@alarina/shared';
+﻿import { pairKey } from '@alarina/shared';
 import { api, createTestApp, H, resetDb, signInByEmail, signInNamed, type TestContext } from './helpers';
 import { DatePlansService } from '../src/date-plans/date-plans.service';
 import { MockPushProvider } from '../src/push/mock-push.provider';
@@ -294,5 +294,61 @@ describe('Safe First Date', () => {
     await ctx.prisma.datePlan.update({ where: { id: plan.id }, data: { endedAt: new Date(Date.now() - 8 * 24 * HOUR) } });
     await plans.sweep();
     expect(await ctx.prisma.datePlan.count()).toBe(0);
+  });
+
+  it('location goes to the safety friend only, inside its window, and is deleted when home safe', async () => {
+    const { t, d, a, s, convId } = await setup();
+    const plan = (await t.a.post(`/conversations/${convId}/date-plans`, { startsAt: inHours(5), place: 'Nok by Alara, VI' }).expect(201)).body;
+    await d.a.post(`/date-plans/${plan.id}/confirm`).expect(201);
+    const point = { lat: 6.4281, lng: 3.4219, accuracy: 25 };
+    // Not before sharing with a friend, and not more than 2 hours before the start.
+    await t.a.post(`/date-plans/${plan.id}/location`, point).expect(404);
+    const shared = (await t.a.post(`/date-plans/${plan.id}/share`, { friendId: a.id }).expect(201)).body;
+    expect(shared.location).toEqual({ canShare: false, sharedAt: null });
+    await t.a.post(`/date-plans/${plan.id}/location`, point).expect(409);
+
+    // An hour before: open.
+    await ctx.prisma.datePlan.update({ where: { id: plan.id }, data: { startsAt: new Date(Date.now() + HOUR) } });
+    await t.a.post(`/date-plans/${plan.id}/location`, { lat: 200, lng: 3 }).expect(400);
+    const on = (await t.a.post(`/date-plans/${plan.id}/location`, point).expect(201)).body;
+    expect(on.location.canShare).toBe(true);
+    expect(on.location.sharedAt).toEqual(expect.any(String));
+    const row = await ctx.prisma.datePlanShare.findFirstOrThrow({ where: { planId: plan.id } });
+    expect(row.locationEncrypted).not.toContain('6.42');
+
+    // Ada sees it; Dayo (the date) and Segun never do.
+    const share = row.id;
+    const watched = (await a.a.get(`/date-plans/watching/${share}`).expect(200)).body;
+    expect(watched.location).toMatchObject({ lat: 6.4281, lng: 3.4219, accuracy: 25 });
+    await d.a.get(`/date-plans/watching/${share}`).expect(404);
+    await s.a.get(`/date-plans/watching/${share}`).expect(404);
+    const datesView = (await d.a.get(`/conversations/${convId}/date-plans`).expect(200)).body[0];
+    expect(JSON.stringify(datesView)).not.toContain('6.4281');
+    // Dayo can't send a location for Tolu's share.
+    await d.a.post(`/date-plans/${plan.id}/location`, point).expect(404);
+
+    // Home safe: the point is deleted at once and can't be sent again.
+    await t.a.post(`/date-plans/${plan.id}/check-in`, { safe: true }).expect(201);
+    const after = await ctx.prisma.datePlanShare.findFirstOrThrow({ where: { planId: plan.id } });
+    expect(after.locationEncrypted).toBeNull();
+    expect(after.locationAt).toBeNull();
+    await t.a.post(`/date-plans/${plan.id}/location`, point).expect(409);
+  });
+
+  it('Stop deletes the location, and the sweep clears it once the plan is over', async () => {
+    const { t, d, a, convId } = await setup();
+    const plan = (await t.a.post(`/conversations/${convId}/date-plans`, { startsAt: inHours(1), place: 'Terra Kulture' }).expect(201)).body;
+    await d.a.post(`/date-plans/${plan.id}/confirm`).expect(201);
+    await t.a.post(`/date-plans/${plan.id}/share`, { friendId: a.id }).expect(201);
+    const point = { lat: 6.45, lng: 3.39 };
+    await t.a.post(`/date-plans/${plan.id}/location`, point).expect(201);
+    await t.a.del(`/date-plans/${plan.id}/location`).expect(204);
+    expect((await ctx.prisma.datePlanShare.findFirstOrThrow({ where: { planId: plan.id } })).locationEncrypted).toBeNull();
+
+    await t.a.post(`/date-plans/${plan.id}/location`, point).expect(201);
+    await startedAgo(plan.id, 25);
+    await plans.sweep();
+    const row = await ctx.prisma.datePlanShare.findFirst({ where: { planId: plan.id } });
+    expect(row?.locationEncrypted ?? null).toBeNull();
   });
 });

@@ -42,6 +42,8 @@ export interface DatePlanView {
   canShare: boolean;
   /** Your own check-in, once you've shared it. */
   checkIn: { state: SafeCheckIn; askAt: string } | null;
+  /** Location for your safety friend (ADR 0080): you may share it now, and when you last did (null = off). */
+  location: { canShare: boolean; sharedAt: string | null };
 }
 
 /** What the safety friend sees: never the chat, never the date's profile. */
@@ -60,6 +62,17 @@ export interface WatchView {
   } | null;
   /** The friend chat with the sharer, for "Message". */
   conversationId: string | null;
+  /** Their location, only while they share it with you (ADR 0080). */
+  location: SafeDateLocation | null;
+}
+
+/** A point a Safe Date sharer sent their safety friend (ADR 0080). */
+export interface SafeDateLocation {
+  lat: number;
+  lng: number;
+  /** Metres, as the phone reported it. */
+  accuracy: number | null;
+  at: string;
 }
 
 /** Everything Safe Date for you right now: your own check-ins and the friends you're backing up. */
@@ -131,3 +144,8 @@ export function safeDateEmail(kind: 'shared' | 'ask' | 'late', name: string, url
     }),
   };
 }
+
+/** Location for your safety friend opens this long before the start (ADR 0080). */
+export const SAFE_DATE_LOCATION_LEAD_MS = 2 * 60 * 60_000;
+/** The app sends a fresh point this often while it's open and sharing. */
+export const SAFE_DATE_LOCATION_EVERY_MS = 2 * 60_000;

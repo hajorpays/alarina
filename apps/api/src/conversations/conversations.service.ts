@@ -427,7 +427,7 @@ export class ConversationsService {
         ...this.extras(me),
         lastMessage: last
           ? {
-              text: last.deletedAt || last.kind !== 'TEXT' ? (last.kind === 'TIMER' || last.kind === 'STICKER' || last.kind === 'DATE_PLAN' ? this.crypto.decrypt(last.bodyEncrypted) : '') : this.crypto.decrypt(last.bodyEncrypted),
+              text: last.deletedAt || last.kind !== 'TEXT' ? (last.kind === 'TIMER' || last.kind === 'STICKER' || last.kind === 'DATE_PLAN' || last.kind === 'INTRODUCTION' ? this.crypto.decrypt(last.bodyEncrypted) : '') : this.crypto.decrypt(last.bodyEncrypted),
               kind: last.kind,
               deleted: !!last.deletedAt,
               mine: last.senderId === userId,
@@ -562,7 +562,7 @@ export class ConversationsService {
       id: m.id,
       mine,
       kind: m.kind,
-      text: deleted || (m.kind !== 'TEXT' && m.kind !== 'TIMER' && m.kind !== 'STICKER' && m.kind !== 'DATE_PLAN') ? '' : this.crypto.decrypt(m.bodyEncrypted),
+      text: deleted || (m.kind !== 'TEXT' && m.kind !== 'TIMER' && m.kind !== 'STICKER' && m.kind !== 'DATE_PLAN' && m.kind !== 'INTRODUCTION') ? '' : this.crypto.decrypt(m.bodyEncrypted),
       sentAt: m.createdAt.toISOString(),
       read: mine && !!theirLastRead && theirLastRead >= m.createdAt,
       ...(names ? { senderName: mine ? null : (names.get(m.senderId) ?? FALLBACK_FIRST) } : {}),

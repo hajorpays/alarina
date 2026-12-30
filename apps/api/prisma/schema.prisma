@@ -66,99 +66,103 @@ model User {
   createdAt            DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  roles                UserRole[]                @relation("UserRoles")
-  granted              UserRole[]                @relation("RoleGrants")
-  sessions             Session[]
-  staffTotp            StaffTotp?
-  pushDevices          PushDevice[]
-  consents             ConsentRecord[]
-  nominations          Nomination[]              @relation("Nominator")
-  acceptedInvitations  Invitation[]              @relation("AcceptedBy")
-  participantProfile   ParticipantProfile?
-  trustedMatchmakers   TrustedCircleMember[]     @relation("TrustGiver")
-  trustedBy            TrustedCircleMember[]     @relation("TrustHolder")
-  trustInvites         TrustInvite[]             @relation("TrustInviter")
-  trustInvitesUsed     TrustInvite[]             @relation("TrustInviteAcceptor")
-  verifications        VerificationRecord[]      @relation("Verified")
-  verificationReviews  VerificationRecord[]      @relation("VerificationReviewer")
-  recommendationsGot   Recommendation[]          @relation("Recommended")
-  recommendationsGave  Recommendation[]          @relation("Recommender")
-  candidatesA          MatchCandidate[]          @relation("CandidateA")
-  candidatesB          MatchCandidate[]          @relation("CandidateB")
-  introductionParties  IntroductionParty[]
-  facilitations        IntroductionFacilitator[]
-  referralsSent        NetworkReferral[]         @relation("Referrer")
-  referralsReceived    NetworkReferral[]         @relation("ReferralRecipient")
-  referralsAbout       NetworkReferral[]         @relation("ReferralSubject")
-  blocksMade           Block[]                   @relation("Blocker")
-  blocksReceived       Block[]                   @relation("Blocked")
-  conversations        ConversationMember[]
-  checkInInvites       CheckInInvite[]
-  datePlansProposed    DatePlan[]                @relation("DatePlansProposed")
-  datePlanShares       DatePlanShare[]           @relation("DatePlanSharesMine")
-  datePlansWatching    DatePlanShare[]           @relation("DatePlanSharesWatching")
-  messagesSent         Message[]
-  messageOpens         MessageOpen[]
-  messageHides         MessageHide[]
-  messageStars         MessageStar[]
-  messageReactions     MessageReaction[]
-  reportsFiled         Report[]                  @relation("Reporter")
-  reportsAgainst       Report[]                  @relation("Reported")
-  safetyIncidents      SafetyIncident[]          @relation("IncidentSubject")
-  safetyFlags          SafetyFlag[]              @relation("FlagSubject")
+  roles                 UserRole[]                @relation("UserRoles")
+  granted               UserRole[]                @relation("RoleGrants")
+  sessions              Session[]
+  staffTotp             StaffTotp?
+  pushDevices           PushDevice[]
+  consents              ConsentRecord[]
+  nominations           Nomination[]              @relation("Nominator")
+  acceptedInvitations   Invitation[]              @relation("AcceptedBy")
+  participantProfile    ParticipantProfile?
+  trustedMatchmakers    TrustedCircleMember[]     @relation("TrustGiver")
+  trustedBy             TrustedCircleMember[]     @relation("TrustHolder")
+  trustInvites          TrustInvite[]             @relation("TrustInviter")
+  trustInvitesUsed      TrustInvite[]             @relation("TrustInviteAcceptor")
+  verifications         VerificationRecord[]      @relation("Verified")
+  verificationReviews   VerificationRecord[]      @relation("VerificationReviewer")
+  recommendationsGot    Recommendation[]          @relation("Recommended")
+  recommendationsGave   Recommendation[]          @relation("Recommender")
+  candidatesA           MatchCandidate[]          @relation("CandidateA")
+  candidatesB           MatchCandidate[]          @relation("CandidateB")
+  introductionParties   IntroductionParty[]
+  facilitations         IntroductionFacilitator[]
+  referralsSent         NetworkReferral[]         @relation("Referrer")
+  referralsReceived     NetworkReferral[]         @relation("ReferralRecipient")
+  referralsAbout        NetworkReferral[]         @relation("ReferralSubject")
+  blocksMade            Block[]                   @relation("Blocker")
+  blocksReceived        Block[]                   @relation("Blocked")
+  conversations         ConversationMember[]
+  checkInInvites        CheckInInvite[]
+  datePlansProposed     DatePlan[]                @relation("DatePlansProposed")
+  datePlanShares        DatePlanShare[]           @relation("DatePlanSharesMine")
+  datePlansWatching     DatePlanShare[]           @relation("DatePlanSharesWatching")
+  introductionsMade     FriendIntroduction[]      @relation("IntroductionsMade")
+  introductionsToMe     FriendIntroduction[]      @relation("IntroductionsTo")
+  introductionsOfMe     FriendIntroduction[]      @relation("IntroductionsOf")
+  friendshipsIntroduced Friendship[]              @relation("FriendIntroducer")
+  messagesSent          Message[]
+  messageOpens          MessageOpen[]
+  messageHides          MessageHide[]
+  messageStars          MessageStar[]
+  messageReactions      MessageReaction[]
+  reportsFiled          Report[]                  @relation("Reporter")
+  reportsAgainst        Report[]                  @relation("Reported")
+  safetyIncidents       SafetyIncident[]          @relation("IncidentSubject")
+  safetyFlags           SafetyFlag[]              @relation("FlagSubject")
   /// App Store review only (docs/app-store-submission.md): Apple's reviewer and fictional demo
   /// people. They only ever see each other, never a real member, and real members never see them.
-  reviewDemo           Boolean                   @default(false) @map("review_demo")
-  safetyDecisions      SafetyIncident[]          @relation("IncidentReviewer")
-  privacyRequests      PrivacyRequest[]          @relation("PrivacyRequester")
-  privacyHandled       PrivacyRequest[]          @relation("PrivacyHandler")
-  notifications        Notification[]
-  notificationPrefs    NotificationPreference?
-  appeals              SafetyAppeal[]            @relation("Appellant")
-  appealsDecided       SafetyAppeal[]            @relation("AppealReviewer")
-  feedback             Feedback[]
-  helpRequests         HelpRequest[]
-  circles              Circle[]                  @relation("CircleOwner")
-  circleMemberships    CircleMember[]
-  circlePasses         CirclePass[]              @relation("PassHolder")
-  interestsSent        Interest[]                @relation("InterestFrom")
-  interestsReceived    Interest[]                @relation("InterestTo")
-  spotlights           Spotlight[]               @relation("SpotlightSeeker")
-  circleLinks          CircleLink[]
+  reviewDemo            Boolean                   @default(false) @map("review_demo")
+  safetyDecisions       SafetyIncident[]          @relation("IncidentReviewer")
+  privacyRequests       PrivacyRequest[]          @relation("PrivacyRequester")
+  privacyHandled        PrivacyRequest[]          @relation("PrivacyHandler")
+  notifications         Notification[]
+  notificationPrefs     NotificationPreference?
+  appeals               SafetyAppeal[]            @relation("Appellant")
+  appealsDecided        SafetyAppeal[]            @relation("AppealReviewer")
+  feedback              Feedback[]
+  helpRequests          HelpRequest[]
+  circles               Circle[]                  @relation("CircleOwner")
+  circleMemberships     CircleMember[]
+  circlePasses          CirclePass[]              @relation("PassHolder")
+  interestsSent         Interest[]                @relation("InterestFrom")
+  interestsReceived     Interest[]                @relation("InterestTo")
+  spotlights            Spotlight[]               @relation("SpotlightSeeker")
+  circleLinks           CircleLink[]
   /// A short private code a person can share to be added as a friend (ADR 0032). Never searchable.
-  friendCode           String?                   @unique @map("friend_code") @db.VarChar(16)
+  friendCode            String?                   @unique @map("friend_code") @db.VarChar(16)
   /// Friends can see my photos and basics: name, age, area, bio, interests (ADR 0032). Never
   /// what I'm looking for. Off unless I turn it on.
-  shareWithFriends     Boolean                   @default(false) @map("share_with_friends")
+  shareWithFriends      Boolean                   @default(false) @map("share_with_friends")
   /// Extra Interested earned by bringing a friend (ADR 0071): spent only after the day's own run out.
-  bonusInterests       Int                       @default(0) @map("bonus_interests")
+  bonusInterests        Int                       @default(0) @map("bonus_interests")
   /// The optional Love profile (ADR 0072): a few playful answers, yours only, never shown to others.
-  loveProfile          Json?                     @map("love_profile")
-  inviteBonuses        InviteBonus[]
+  loveProfile           Json?                     @map("love_profile")
+  inviteBonuses         InviteBonus[]
   /// The person's own answer (ADR 0048). Anything but SINGLE makes the account recommender-only:
   /// never in matchmaking, circles or Discover. Never shown to anyone else.
-  relationshipStatus   RelationshipStatus?       @map("relationship_status")
-  passOffers           CirclePassOffer[]         @relation("PassOffers")
-  passLinksUsed        CirclePassLink[]          @relation("PassLinksUsed")
-  relationshipStatusAt DateTime?                 @map("relationship_status_at") @db.Timestamptz(3)
-  friendshipsLow       Friendship[]              @relation("FriendLow")
-  friendshipsHigh      Friendship[]              @relation("FriendHigh")
-  friendshipsAsked     Friendship[]              @relation("FriendAsker")
-  broughtIntoCircles   CircleMember[]            @relation("CircleBroughtBy")
-  circleVisits         CircleVisitRequest[]      @relation("VisitSeeker")
+  relationshipStatus    RelationshipStatus?       @map("relationship_status")
+  passOffers            CirclePassOffer[]         @relation("PassOffers")
+  passLinksUsed         CirclePassLink[]          @relation("PassLinksUsed")
+  relationshipStatusAt  DateTime?                 @map("relationship_status_at") @db.Timestamptz(3)
+  friendshipsLow        Friendship[]              @relation("FriendLow")
+  friendshipsHigh       Friendship[]              @relation("FriendHigh")
+  friendshipsAsked      Friendship[]              @relation("FriendAsker")
+  broughtIntoCircles    CircleMember[]            @relation("CircleBroughtBy")
+  circleVisits          CircleVisitRequest[]      @relation("VisitSeeker")
   /// A profile a friend set up and this person agreed to show by email, before they signed up
   /// (ADR 0055). No session has ever been started. Cleared on their first sign-in.
-  hostedAt             DateTime?                 @map("hosted_at") @db.Timestamptz(3)
-  profileDraftsMade    ProfileDraft[]            @relation("DraftCoordinator")
-  hostedBy             ProfileDraft?             @relation("DraftHosted")
+  hostedAt              DateTime?                 @map("hosted_at") @db.Timestamptz(3)
+  profileDraftsMade     ProfileDraft[]            @relation("DraftCoordinator")
+  hostedBy              ProfileDraft?             @relation("DraftHosted")
   /// Approval to run circles and recommend friends (ADR 0064). Null: never applied.
-  recommenderApproval  RecommenderApproval?      @relation("RecommenderApplicant")
-  plusEntitlements     Entitlement[]
-  plusSettings         PlusSettings?
-  bestFitsFor          DailyBestFit[]            @relation("BestFitFor")
-  bestFitsAs           DailyBestFit[]            @relation("BestFitSubject")
-  cardViewDays         CardViewDay[]
-  recommenderDecisions RecommenderApproval[]     @relation("RecommenderDecider")
+  recommenderApproval   RecommenderApproval?      @relation("RecommenderApplicant")
+  plusEntitlements      Entitlement[]
+  plusSettings          PlusSettings?
+  bestFitsFor           DailyBestFit[]            @relation("BestFitFor")
+  bestFitsAs            DailyBestFit[]            @relation("BestFitSubject")
+  cardViewDays          CardViewDay[]
+  recommenderDecisions  RecommenderApproval[]     @relation("RecommenderDecider")
 
   @@map("users")
 }
@@ -212,23 +216,28 @@ enum FriendshipSource {
   REQUEST
   /// Carried over from the first circles model (recommender and member).
   CIRCLE
+  /// A mutual friend introduced them in a friend chat (ADR 0080).
+  INTRODUCTION
 }
 
 /// Two people who both agreed they know each other (ADR 0032). Stored once per pair, with the
 /// lower user id first.
 model Friendship {
-  id         String           @id @default(uuid()) @db.Uuid
-  lowId      String           @map("low_id") @db.Uuid
-  highId     String           @map("high_id") @db.Uuid
-  askedById  String           @map("asked_by_id") @db.Uuid
-  status     FriendshipStatus @default(PENDING)
-  source     FriendshipSource
-  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  acceptedAt DateTime?        @map("accepted_at") @db.Timestamptz(3)
+  id             String           @id @default(uuid()) @db.Uuid
+  lowId          String           @map("low_id") @db.Uuid
+  highId         String           @map("high_id") @db.Uuid
+  askedById      String           @map("asked_by_id") @db.Uuid
+  status         FriendshipStatus @default(PENDING)
+  source         FriendshipSource
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  acceptedAt     DateTime?        @map("accepted_at") @db.Timestamptz(3)
+  /// Who introduced them (ADR 0080), shown on the request as "Introduced by …".
+  introducedById String?          @map("introduced_by_id") @db.Uuid
 
-  low   User @relation("FriendLow", fields: [lowId], references: [id], onDelete: Cascade)
-  high  User @relation("FriendHigh", fields: [highId], references: [id], onDelete: Cascade)
-  asker User @relation("FriendAsker", fields: [askedById], references: [id], onDelete: Cascade)
+  introducer User? @relation("FriendIntroducer", fields: [introducedById], references: [id], onDelete: SetNull)
+  low        User  @relation("FriendLow", fields: [lowId], references: [id], onDelete: Cascade)
+  high       User  @relation("FriendHigh", fields: [highId], references: [id], onDelete: Cascade)
+  asker      User  @relation("FriendAsker", fields: [askedById], references: [id], onDelete: Cascade)
 
   @@unique([lowId, highId])
   @@index([highId, status])
@@ -1275,6 +1284,7 @@ model Conversation {
   circle          Circle?               @relation(fields: [circleId], references: [id], onDelete: SetNull)
   checkInInvites  CheckInInvite[]
   datePlans       DatePlan[]
+  introductions   FriendIntroduction[]
   members         ConversationMember[]
   messages        Message[]
   reports         Report[]
@@ -1347,6 +1357,8 @@ enum MessageKind {
   STICKER
   /// A Safe First Date card (ADR 0078): body holds the plan's id.
   DATE_PLAN
+  /// "Introduce a Friend" card in a friend chat (ADR 0080): body holds the introduction's id.
+  INTRODUCTION
 }
 
 /// Text, media and chat events (ADRs 0010, 0052). Body is AES-256-GCM at the application level on
@@ -2489,21 +2501,24 @@ model DatePlan {
 
 /// One person sharing a plan with one friend, and their "Home safe?" check-in (ADR 0078).
 model DatePlanShare {
-  id              String    @id @default(uuid()) @db.Uuid
-  planId          String    @map("plan_id") @db.Uuid
+  id                String    @id @default(uuid()) @db.Uuid
+  planId            String    @map("plan_id") @db.Uuid
   /// Who shared it (one of the two in the chat).
-  userId          String    @map("user_id") @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
   /// Their safety friend.
-  friendId        String    @map("friend_id") @db.Uuid
+  friendId          String    @map("friend_id") @db.Uuid
   /// When to ask "Home safe?" (start + SAFE_DATE_CHECKIN_HOURS, later after "Still out").
-  askAt           DateTime  @map("ask_at") @db.Timestamptz(3)
-  askedAt         DateTime? @map("asked_at") @db.Timestamptz(3)
-  secondAskAt     DateTime? @map("second_ask_at") @db.Timestamptz(3)
-  friendAlertedAt DateTime? @map("friend_alerted_at") @db.Timestamptz(3)
-  safeAt          DateTime? @map("safe_at") @db.Timestamptz(3)
+  askAt             DateTime  @map("ask_at") @db.Timestamptz(3)
+  askedAt           DateTime? @map("asked_at") @db.Timestamptz(3)
+  secondAskAt       DateTime? @map("second_ask_at") @db.Timestamptz(3)
+  friendAlertedAt   DateTime? @map("friend_alerted_at") @db.Timestamptz(3)
+  safeAt            DateTime? @map("safe_at") @db.Timestamptz(3)
   /// "Still out (+1 hour)" taps, at most a few.
-  extensions      Int       @default(0)
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  extensions        Int       @default(0)
+  /// Location for the safety friend only (ADR 0080): encrypted "lat,lng,accuracy", deleted when it stops.
+  locationEncrypted String?   @map("location_encrypted")
+  locationAt        DateTime? @map("location_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   plan   DatePlan @relation(fields: [planId], references: [id], onDelete: Cascade)
   user   User     @relation("DatePlanSharesMine", fields: [userId], references: [id], onDelete: Cascade)
@@ -2513,4 +2528,39 @@ model DatePlanShare {
   @@index([friendId])
   @@index([safeAt, askAt])
   @@map("date_plan_shares")
+}
+
+enum FriendIntroductionStatus {
+  /// Waiting for the person in the chat to say Sure.
+  ASKED
+  /// They said Sure: a friend request went to the friend.
+  SENT
+  /// The friend accepted: they're friends.
+  ACCEPTED
+  /// No thanks, no answer within 14 days, withdrawn, or the request was declined. Reads the same to everyone.
+  ENDED
+}
+
+/// "Introduce a Friend" in a friend chat (ADR 0080). The person in the chat (to) agrees first;
+/// then the friend gets an ordinary friend request labelled with the introducer.
+model FriendIntroduction {
+  id             String                   @id @default(uuid()) @db.Uuid
+  conversationId String                   @map("conversation_id") @db.Uuid
+  introducerId   String                   @map("introducer_id") @db.Uuid
+  toId           String                   @map("to_id") @db.Uuid
+  friendId       String                   @map("friend_id") @db.Uuid
+  status         FriendIntroductionStatus @default(ASKED)
+  createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  answeredAt     DateTime?                @map("answered_at") @db.Timestamptz(3)
+  endsAt         DateTime                 @map("ends_at") @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  introducer   User         @relation("IntroductionsMade", fields: [introducerId], references: [id], onDelete: Cascade)
+  to           User         @relation("IntroductionsTo", fields: [toId], references: [id], onDelete: Cascade)
+  friend       User         @relation("IntroductionsOf", fields: [friendId], references: [id], onDelete: Cascade)
+
+  @@index([introducerId, status])
+  @@index([toId, friendId, status])
+  @@index([status, endsAt])
+  @@map("friend_introductions")
 }

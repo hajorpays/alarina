@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Platform, Pressable, View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition, useReducedMotion } from 'react-native-reanimated';
-import { EMERGENCY_NUMBER, type SafeDateHome, type WatchView } from '@alarina/shared';
+import { EMERGENCY_NUMBER, type SafeDateHome, type SafeDateLocation, type WatchView } from '@alarina/shared';
 import { callEmergency, planWhen } from '@/features/safe-date';
 import { api, errorMessage } from '@/lib/api';
+import { timeOfDay } from '@/lib/format';
 import { track } from '@/lib/telemetry';
 import { useLoad } from '@/lib/use-load';
 import { space } from '@/theme/tokens';
@@ -24,6 +25,13 @@ export default function SafeDate() {
     api<SafeDateHome>('/date-plans/home'),
   );
   const reduce = useReducedMotion();
+  // A friend sharing their location (ADR 0080): keep it fresh while this screen is open.
+  const live = !!data?.watching.some((w) => w.location);
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => void reload(), 60_000);
+    return () => clearInterval(t);
+  }, [live, reload]);
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
   const quiet = !data.checkIns.length && !data.watching.length;
   let i = 0;
@@ -207,6 +215,7 @@ function WatchCard({ watch }: { watch: WatchView }) {
           {safe ? `${first} is home. Thanks for having their back.` : 'The details are gone now.'}
         </Text>
       )}
+      {watch.location && !safe ? <LiveLocation name={first} at={watch.location} /> : null}
       {watch.conversationId && !safe ? (
         <Button
           title={`Message ${first}`}
@@ -216,6 +225,30 @@ function WatchCard({ watch }: { watch: WatchView }) {
         />
       ) : null}
     </Glass>
+  );
+}
+
+/** Opens the phone's maps at the point (never stored or sent anywhere else). */
+function openMaps(p: SafeDateLocation) {
+  const url = Platform.OS === 'ios' ? `https://maps.apple.com/?q=${p.lat},${p.lng}` : `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
+  void import('expo-linking').then((L) => L.openURL(url)).catch(() => undefined);
+}
+
+/** Where your friend is, while they share it with you (ADR 0080). */
+function LiveLocation({ name, at }: { name: string; at: SafeDateLocation }) {
+  const c = useColors();
+  return (
+    <View style={{ gap: space.sm }}>
+      <View style={{ height: 0.5, backgroundColor: c.separator }} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <Icon name="location" size={18} color={c.green} />
+        <View style={{ flex: 1 }}>
+          <Text variant="headline">{`${name}’s location`}</Text>
+          <Text variant="footnote" color="secondaryLabel">{`Updated ${timeOfDay(at.at)}${at.accuracy ? ` · within ${at.accuracy < 1000 ? `${Math.round(at.accuracy)} m` : `${(at.accuracy / 1000).toFixed(1)} km`}` : ''}`}</Text>
+        </View>
+      </View>
+      <Button title="Open in Maps" kind="gray" icon="location" onPress={() => openMaps(at)} />
+    </View>
   );
 }
 

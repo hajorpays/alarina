@@ -4,6 +4,7 @@ import {
   DATE_PLACE_MAX,
   DATE_PLAN_MAX_DAYS_AHEAD,
   DATE_PLANS_ACTIVE_MAX,
+  SAFE_DATE_LOCATION_LEAD_MS,
   SAFE_DATE_TEXT,
   pairKey,
   safeDateEmail,
@@ -11,6 +12,7 @@ import {
   type DatePlanView,
   type SafeCheckIn,
   type SafeDateHome,
+  type SafeDateLocation,
   type WatchStep,
   type WatchView,
 } from '@alarina/shared';
@@ -175,7 +177,7 @@ export class DatePlansService {
       if (existing) {
         await tx.datePlanShare.update({
           where: { id: existing.id },
-          data: changed ? { friendId, friendAlertedAt: null } : {},
+          data: changed ? { friendId, friendAlertedAt: null, locationEncrypted: null, locationAt: null } : {},
         });
       } else {
         await tx.datePlanShare.create({ data: { planId: plan.id, userId, friendId, askAt } });
@@ -199,6 +201,28 @@ export class DatePlansService {
     this.realtime.messagesChanged(plan.conversationId, await this.memberIds(this.prisma, plan.conversationId));
   }
 
+  // ─── Location for the safety friend (ADR 0080) ─────────────────────────
+
+  /**
+   * Send your current location to your safety friend. Only the sharer, only from 2 hours before
+   * the start until they check in, only while the plan runs. Each point replaces the last.
+   */
+  async shareLocation(userId: string, planId: string, lat: number, lng: number, accuracy: number | null): Promise<DatePlanView> {
+    const share = await this.prisma.datePlanShare.findUnique({ where: { planId_userId: { planId, userId } }, include: { plan: true } });
+    if (!share) throw notFound();
+    if (!this.locationWindow(share)) throw new AppError(HttpStatus.CONFLICT, 'LOCATION_CLOSED', 'You can share your location from 2 hours before the date until you’re home safe.');
+    const point = `${lat.toFixed(6)},${lng.toFixed(6)},${accuracy === null ? '' : Math.round(accuracy)}`;
+    await this.prisma.datePlanShare.update({ where: { id: share.id }, data: { locationEncrypted: this.crypto.encrypt(point), locationAt: new Date() } });
+    const plan = await this.prisma.datePlan.findUniqueOrThrow({ where: { id: planId }, include: PLAN_INCLUDE });
+    return this.view(plan, userId, await this.names([share.friendId]));
+  }
+
+  /** Stop sharing your location: the point is deleted at once. */
+  async stopLocation(userId: string, planId: string): Promise<void> {
+    const { count } = await this.prisma.datePlanShare.updateMany({ where: { planId, userId }, data: { locationEncrypted: null, locationAt: null } });
+    if (!count) throw notFound();
+  }
+
   // ─── Home safe? ───────────────────────────────────────────────────────────
 
   /** "I'm home safe", or "Still out (+1 hour)". */
@@ -208,7 +232,7 @@ export class DatePlansService {
     const now = new Date();
     if (!share.safeAt) {
       if (safe) {
-        await this.prisma.datePlanShare.update({ where: { id: share.id }, data: { safeAt: now } });
+        await this.prisma.datePlanShare.update({ where: { id: share.id }, data: { safeAt: now, locationEncrypted: null, locationAt: null } });
       } else {
         if (share.extensions >= MAX_EXTENSIONS) throw new AppError(HttpStatus.CONFLICT, 'EXTENSION_LIMIT', 'Tap “I’m home safe” when you’re back.');
         const from = Math.max(now.getTime(), share.askAt.getTime());
@@ -281,6 +305,7 @@ export class DatePlansService {
             }
           : null,
       conversationId: chat?.status === 'OPEN' ? chat.id : null,
+      location: (step === 'PLANNED' || step === 'OUT') && this.locationWindow(s) ? this.point(s) : null,
     };
   }
 
@@ -350,6 +375,19 @@ export class DatePlansService {
       where: { status: 'CONFIRMED', startsAt: { lte: new Date(now.getTime() - PLAN_LENGTH) } },
       data: { status: 'ENDED', endedAt: now },
     });
+    // Location stops the moment there's no reason for it (ADR 0080): home safe, or the plan is over or changed.
+    await this.prisma.datePlanShare.updateMany({
+      where: {
+        locationAt: { not: null },
+        OR: [
+          { safeAt: { not: null } },
+          { plan: { startsAt: { lte: new Date(now.getTime() - PLAN_LENGTH) } } },
+          { plan: { status: { in: ['REPLACED', 'PROPOSED', 'ENDED'] } } },
+          { plan: { status: 'CANCELLED', OR: [{ cancelledAt: null }, { cancelledAt: { lt: this.prisma.datePlan.fields.startsAt } }] } },
+        ],
+      },
+      data: { locationEncrypted: null, locationAt: null },
+    });
     const old = await this.prisma.datePlan.deleteMany({
       where: { endedAt: { lte: new Date(now.getTime() - KEEP_AFTER_END) } },
     });
@@ -417,6 +455,19 @@ export class DatePlansService {
     return new Map(users.map((u) => [u.id, firstName(u.preferredName)]));
   }
 
+  /** From 2 hours before the start until home safe, while the plan runs. */
+  private locationWindow(s: DatePlanShare & { plan: DatePlan }, now = new Date()): boolean {
+    if (s.safeAt) return false;
+    if (s.plan.startsAt.getTime() - SAFE_DATE_LOCATION_LEAD_MS > now.getTime()) return false;
+    return this.running(s.plan, now);
+  }
+
+  private point(s: DatePlanShare): SafeDateLocation | null {
+    if (!s.locationEncrypted || !s.locationAt) return null;
+    const [lat, lng, acc] = this.crypto.decrypt(s.locationEncrypted).split(',');
+    return { lat: Number(lat), lng: Number(lng), accuracy: acc ? Number(acc) : null, at: s.locationAt.toISOString() };
+  }
+
   private running(plan: DatePlan, now = new Date()): boolean {
     return planRunning(plan, now);
   }
@@ -458,6 +509,10 @@ export class DatePlansService {
       otherShared: plan.shares.some((s) => s.userId !== userId),
       canShare: live,
       checkIn: mineShare ? { state: this.checkInState(mineShare), askAt: mineShare.askAt.toISOString() } : null,
+      location: {
+        canShare: !!mineShare && this.locationWindow({ ...mineShare, plan }, now),
+        sharedAt: mineShare?.locationAt && !mineShare.safeAt ? mineShare.locationAt.toISOString() : null,
+      },
     };
   }
 }

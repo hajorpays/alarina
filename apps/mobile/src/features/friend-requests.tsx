@@ -13,7 +13,7 @@ import { Button, haptic, Text } from '@/ui/primitives';
 
 type Respond = (id: string, accept: boolean) => void;
 
-const mutualText = (r: FriendRequestView) => (r.mutualFriends ? `${r.mutualFriends} mutual friend${r.mutualFriends === 1 ? '' : 's'}` : 'Wants to be friends');
+const mutualText = (r: FriendRequestView) => (r.introducedBy ? `Introduced by ${r.introducedBy}` : r.mutualFriends ? `${r.mutualFriends} mutual friend${r.mutualFriends === 1 ? '' : 's'}` : 'Wants to be friends');
 const sinceText = (r: FriendRequestView) => `On MyAlárinà since ${new Date(`${r.memberSince}T12:00:00Z`).toLocaleDateString('en-NG', { month: 'short', year: 'numeric' })}`;
 
 /**
@@ -155,7 +155,8 @@ function RequestSheet({ r, busy, onClose, onRespond }: { r: FriendRequestView | 
             </Text>
           </View>
           <View style={{ alignSelf: 'stretch', gap: space.sm, paddingVertical: space.sm }}>
-            {r.mutualFriends ? <Fact icon="introductions" text={mutualText(r)} /> : null}
+            {r.introducedBy ? <Fact icon="introductions" text={`Introduced by ${r.introducedBy}`} /> : null}
+            {r.mutualFriends ? <Fact icon="people" text={`${r.mutualFriends} mutual friend${r.mutualFriends === 1 ? '' : 's'}`} /> : null}
             <Fact icon="calendar" text={sinceText(r)} />
           </View>
           <View style={{ alignSelf: 'stretch', gap: space.sm }}>
@@ -168,7 +169,7 @@ function RequestSheet({ r, busy, onClose, onRespond }: { r: FriendRequestView | 
   );
 }
 
-function Fact({ icon, text }: { icon: 'introductions' | 'calendar'; text: string }) {
+function Fact({ icon, text }: { icon: 'introductions' | 'calendar' | 'people'; text: string }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm }}>

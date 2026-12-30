@@ -5,6 +5,7 @@ import { TourProvider } from '@/features/tour';
 import { WordOfTheDay } from '@/features/word-of-the-day';
 import { CompanionCheckIn } from '@/features/companion-check-in';
 import { useAppLife } from '@/lib/app-life';
+import { useSafeDateLocation } from '@/lib/safe-date-location';
 import { takeCircleLink, takeFriendCode, takeInvite, takePassLink, takeReferral } from '@/lib/pending-link';
 import { installReferrer, markInstallReferrerUsed } from '@/lib/install-referrer';
 import { sharedLinkPath } from '@/features/get-app';
@@ -46,6 +47,7 @@ function MemberLayout() {
   // Everyone has a photo (ADR 0069): without one, nothing else until it's added.
   const { me } = useSession();
   useAppLife();
+  useSafeDateLocation();
   // A link opened before signing in (or passed through a Play Store install) opens now.
   useEffect(() => {
     void installReferrer.then(openWaiting);

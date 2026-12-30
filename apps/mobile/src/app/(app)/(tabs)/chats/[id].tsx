@@ -20,6 +20,7 @@ import {
   type MessageView,
   type MuteOption,
   type DatePlanView,
+  type FriendIntroductionView,
   type ReportCategory,
   type StickerKey,
 } from '@alarina/shared';
@@ -39,6 +40,7 @@ import { ChatPanel, PanelSpace, type PanelMode, type RecentItem } from '@/featur
 import { clipboard, hasAudio, mediaLibrary } from '@/lib/native';
 import { MessageMenu, type MenuAction } from '@/features/chat-menu';
 import { DatePlanCard, PlanSheet, SafetyFriendSheet } from '@/features/safe-date';
+import { IntroduceSheet, IntroductionCard } from '@/features/introduce-friend';
 import { toUploadJpeg } from '@/features/upload-jpeg';
 import { track } from '@/lib/telemetry';
 
@@ -129,6 +131,9 @@ export default function Conversation() {
   const [plans, setPlans] = useState<Map<string, DatePlanView>>(new Map());
   const [planSheet, setPlanSheet] = useState<{ editing: DatePlanView | null } | null>(null);
   const [sharing, setSharing] = useState<DatePlanView | null>(null);
+  // Introduce a Friend (ADR 0080): the introductions behind INTRODUCTION cards, and the picker.
+  const [intros, setIntros] = useState<Map<string, FriendIntroductionView>>(new Map());
+  const [introducing, setIntroducing] = useState(false);
   const list = useRef<FlatList<Row>>(null);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   if (view && !seen) setSeen(new Set(view.messages.map((m) => m.id)));
@@ -139,6 +144,11 @@ export default function Conversation() {
       if (DATE_KINDS.has(next.kind) && next.messages.some((m) => m.kind === 'DATE_PLAN')) {
         void api<DatePlanView[]>(`/conversations/${id}/date-plans`)
           .then((list) => setPlans(new Map(list.map((p) => [p.id, p]))))
+          .catch(() => undefined);
+      }
+      if (next.kind === 'FRIEND' && next.messages.some((m) => m.kind === 'INTRODUCTION')) {
+        void api<FriendIntroductionView[]>(`/conversations/${id}/introductions`)
+          .then((list) => setIntros(new Map(list.map((i) => [i.id, i]))))
           .catch(() => undefined);
       }
       // Keep any older pages already loaded (minus anything deleted or gone since).
@@ -582,6 +592,7 @@ export default function Conversation() {
       });
     const common = [
       ...(DATE_KINDS.has(view.kind) && view.state === 'OPEN' && view.canSend ? [{ label: 'Plan a Date', icon: 'calendar' as IconName, onPress: () => setPlanSheet({ editing: null }) }] : []),
+      ...(view.kind === 'FRIEND' && view.state === 'OPEN' && view.canSend ? [{ label: 'Introduce a Friend', icon: 'introductions' as IconName, onPress: () => setIntroducing(true) }] : []),
       { label: 'Starred Messages', onPress: () => router.push({ pathname: '/chats/starred', params: { conversation: id } }) },
       { label: 'Select Messages', onPress: () => setSelected(new Set()) },
       ...(view.state === 'OPEN' && view.canSend ? [{ label: `Disappearing Messages: ${DISAPPEAR_LABELS[(view.disappearSeconds || 0) as 0]}`, onPress: setTimer }] : []),
@@ -728,6 +739,12 @@ export default function Conversation() {
                 onChanged={(next) => (next ? setPlans((m) => new Map(m).set(next.id, next)) : void load())}
                 onEdit={(p) => setPlanSheet({ editing: p })}
                 onShare={(p) => setSharing(p)}
+              />
+            ) : item.m.kind === 'INTRODUCTION' && !item.m.deleted ? (
+              <IntroductionCard
+                intro={intros.get(item.m.text)}
+                canAct={open && canType}
+                onChanged={(next) => (next ? setIntros((m) => new Map(m).set(next.id, next)) : void load())}
               />
             ) : (
               <Bubble
@@ -885,6 +902,7 @@ export default function Conversation() {
             ...(IS_WEB ? [] : [{ key: 'camera', icon: 'camera' as const, label: 'Camera', color: c.label, onPress: () => photosOpen() && void pick('camera') }]),
             { key: 'stickers', icon: 'smileyFill' as const, label: 'Stickers', color: '#F4B400', onPress: () => setPanel('stickers') },
             ...(DATE_KINDS.has(view.kind) ? [{ key: 'date', icon: 'calendar' as const, label: 'Plan a Date', color: c.tint, onPress: () => { blurWeb(); setPanel(null); setPlanSheet({ editing: null }); } }] : []),
+            ...(view.kind === 'FRIEND' ? [{ key: 'introduce', icon: 'introductions' as const, label: 'Introduce', color: c.tint, onPress: () => { blurWeb(); setPanel(null); setIntroducing(true); } }] : []),
           ]}
         />
       ) : null}
@@ -991,6 +1009,20 @@ export default function Conversation() {
             }}
           />
         </>
+      ) : null}
+      {view.kind === 'FRIEND' ? (
+        <IntroduceSheet
+          visible={introducing}
+          conversationId={id}
+          otherName={first}
+          onClose={() => setIntroducing(false)}
+          onSent={(i) => {
+            track('friend_introduced');
+            setIntros((m) => new Map(m).set(i.id, i));
+            setIntroducing(false);
+            void load();
+          }}
+        />
       ) : null}
       {menu ? (
         <MessageMenu
