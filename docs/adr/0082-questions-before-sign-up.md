@@ -33,14 +33,12 @@ talking stages, shaped the questions.
 6. Every statistic shown is real and sourced; nothing claims a match before one exists. A
    "your people are here" screen with real, rounded counts is left for later (it needs a
    rate-limited count with small numbers hidden).
-7. Look (owner, 2026-12-31, after a reference video they shared): one scene throughout
-   (`apps/mobile/src/features/scene.tsx`). The app's own page, light or dark, with one big line of
-   type that comes in a word at a time; coral only for Obi and Phebe, the buttons and what you pick
-   (a deep coral background was tried and dropped: too much red). Each question comes on a sheet
-   that rises and falls to fit, with them holding its edge. They pop up from behind it, look about,
-   blink, wink, hop when you pick an answer or touch them, and duck before the next question; on a
-   short screen one of them sits beside the words. The answer brings their reply, in the open, with
-   a wave. Short replies move on by themselves (a tap goes sooner; never with reduced motion); the
-   statistic waits for Continue. The guided setup (ADR 0039) uses the same scene.
+7. Look (owner, 2026-12-31): type and a sheet, no pictures (`apps/mobile/src/features/scene.tsx`).
+   A deep coral scene and animated characters were each tried and dropped (too much red, then
+   childish). The app's own page, light or dark, with coral only for buttons, icons, progress and
+   what you pick. The question sits on the sheet's edge and moves with it as it rises and falls to
+   fit; our reply stands alone in the middle of the page. Words come in quickly one after another;
+   nothing bounces. Short replies move on by themselves (a tap goes sooner; never with reduced
+   motion); the statistic waits for Continue. The guided setup (ADR 0039) uses the same scene.
 8. No promise we can't keep: "Verified ID" is offered only while `ID_CHECK` is on, and nothing says
    "no fake profiles".

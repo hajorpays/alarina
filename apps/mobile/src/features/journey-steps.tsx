@@ -5,7 +5,6 @@ import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated'
 import {
   CITIES,
   citiesIn,
-  companionFor,
   DRINKING,
   GENDERS,
   GENOTYPES,
@@ -49,7 +48,6 @@ import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
 import { DUR, EASE_IN, stagger } from '@/ui/motion';
 import { confirmBeOpen } from '@/features/open-switch';
-import { mascotName, type MascotName } from '@/ui/mascot';
 import { RangeSlider, SelectField, TagCloud } from '@/ui/onboard';
 import { Button, haptic, Text } from '@/ui/primitives';
 import { confirm } from '@/ui/action-sheet';
@@ -59,17 +57,17 @@ import { track } from '@/lib/telemetry';
 type Goal = 'me' | 'friends' | 'both';
 type Way = 'open' | 'join' | 'create';
 type StepId =
-  | 'goal' | 'status' | 'name' | 'gender' | 'meet' | 'promise' | 'standards' | 'intention' | 'timeline' | 'seeking' | 'birthday' | 'place'
+  | 'goal' | 'status' | 'name' | 'gender' | 'promise' | 'standards' | 'intention' | 'timeline' | 'seeking' | 'birthday' | 'place'
   | 'ages' | 'kids' | 'wantKids' | 'smoke' | 'drink' | 'genotype' | 'interests' | 'photo' | 'bio' | 'how' | 'done';
 
 // "Find someone for me" (or "Both") already says you're single, so the dating path never asks
 // again: picking it saves SINGLE (ADR 0048). Only matchmakers are asked, since they may be either.
-const DATING: StepId[] = ['goal', 'name', 'gender', 'meet', 'promise', 'standards', 'intention', 'timeline', 'seeking', 'birthday', 'place', 'ages', 'kids', 'wantKids', 'smoke', 'drink', 'genotype', 'interests', 'photo', 'bio', 'how', 'done'];
-const FRIENDS_ONLY: StepId[] = ['goal', 'status', 'name', 'meet', 'done'];
+const DATING: StepId[] = ['goal', 'name', 'gender', 'promise', 'standards', 'intention', 'timeline', 'seeking', 'birthday', 'place', 'ages', 'kids', 'wantKids', 'smoke', 'drink', 'genotype', 'interests', 'photo', 'bio', 'how', 'done'];
+const FRIENDS_ONLY: StepId[] = ['goal', 'status', 'name', 'done'];
 
 /** The setup in four parts, so people can see how far along they are. */
 const CHAPTERS: { name: string; steps: StepId[] }[] = [
-  { name: 'About you', steps: ['goal', 'status', 'name', 'gender', 'meet', 'promise', 'standards'] },
+  { name: 'About you', steps: ['goal', 'status', 'name', 'gender', 'promise', 'standards'] },
   { name: 'What you want', steps: ['intention', 'timeline', 'seeking', 'birthday', 'place', 'ages'] },
   { name: 'Your life', steps: ['kids', 'wantKids', 'smoke', 'drink', 'genotype'] },
   { name: 'Your profile', steps: ['interests', 'photo', 'bio', 'how'] },
@@ -81,7 +79,6 @@ const ROWS: Record<Exclude<StepId, 'done'>, { name: string; icon: IconName }> = 
   status: { name: 'Your status', icon: 'personLine' },
   name: { name: 'Your name', icon: 'personLine' },
   gender: { name: 'You are', icon: 'personLine' },
-  meet: { name: 'Your guide', icon: 'sparkles' },
   promise: { name: 'Our promise', icon: 'lockLine' },
   standards: { name: 'Your promise', icon: 'shieldLine' },
   intention: { name: 'Hoping for', icon: 'heartLine' },
@@ -100,9 +97,6 @@ const ROWS: Record<Exclude<StepId, 'done'>, { name: string; icon: IconName }> = 
   bio: { name: 'About you', icon: 'pencil' },
   how: { name: 'Meeting people', icon: 'heartHand' },
 };
-
-/** Steps where what they say is a privacy promise, so it's never left out on a short screen. */
-const KEEP: StepId[] = ['promise', 'birthday', 'place', 'genotype', 'photo'];
 
 function stepsFor(goal: Goal | null, intention: RelationshipIntention | null, matchingDetails: boolean): StepId[] {
   if (goal === 'friends') return FRIENDS_ONLY;
@@ -182,7 +176,7 @@ function answered(step: StepId, v: ParticipantView): boolean {
   const p = v.preferences;
   const started = v.status !== 'NOT_STARTED';
   switch (step) {
-    case 'goal': case 'name': case 'meet': case 'promise': return started;
+    case 'goal': case 'name': case 'promise': return started;
     case 'status': return v.relationshipStatus !== null;
     case 'standards': return v.standardsAgreed;
     case 'gender': return started && (!v.matchingDetailsEnabled || !!v.gender);
@@ -204,7 +198,7 @@ function answered(step: StepId, v: ParticipantView): boolean {
 
 /**
  * The guided setup for someone new (ADR 0039), in the same scene as the questions before sign-up
- * (ADR 0082): your companion (Obi or Phebe) asks from the edge of a sheet, one thing at a time.
+ * (ADR 0082): one question at a time, above a sheet with the answers.
  * Answers save as you go, so leaving and coming back picks up where you stopped. Tap the progress
  * to see every answer and change any of them.
  */
@@ -245,12 +239,6 @@ export default function JourneySteps() {
 
   const steps = stepsFor(a?.goal ?? null, a?.intention ?? null, view?.matchingDetailsEnabled ?? true);
   const step = steps[Math.min(index, steps.length - 1)]!;
-  const companion = companionFor(a?.gender);
-  // The companion is the opposite gender to you (ADR 0039), so until you've said yours, both
-  // ask the first questions; Obi or Phebe takes over from "I'm …".
-  const early = step === 'goal' || step === 'status' || step === 'name' || step === 'gender';
-  const buddy = mascotName(companion.name);
-  const speakers: readonly MascotName[] = early && !a?.gender ? BOTH : [buddy];
   const first = a?.name.trim().split(/\s+/)[0] || 'friend';
   const age = a?.dob ? ageFrom(a.dob) : null;
 
@@ -385,7 +373,6 @@ export default function JourneySteps() {
     let skip: (() => void) | null = null;
     /** Ticks that must stay in view beside the button, however short the phone. */
     let ticks: ReactNode = null;
-    let mood: 'happy' | 'cheer' | 'calm' = 'happy';
 
     switch (step) {
       case 'goal':
@@ -423,7 +410,7 @@ export default function JourneySteps() {
         say = a.goal === 'friends'
           ? 'Your friends are lucky to have you.'
           : 'Love that. Let’s get you ready, it only takes a few minutes.';
-        title = 'What should I call you?';
+        title = 'What’s your first name?';
         hint = 'Your first name is how friends find you.';
         body = <Input value={a.name} onChange={(v) => set('name', v)} placeholder="First name" big autoFocus maxLength={60} />;
         cta = {
@@ -450,14 +437,8 @@ export default function JourneySteps() {
           </Options>
         );
         break;
-      case 'meet':
-        mood = 'cheer';
-        say = `${companion.meaning}. I’ll bring you a word each day, and a cheer when you ${a.goal === 'friends' ? 'bring a friend in' : 'make a move'}.`;
-        title = `Hello ${first}, I’m ${companion.name}.`;
-        cta = { label: 'Let’s Go', onPress: next };
-        break;
       case 'promise':
-        say = `Before we go on, here’s my promise to you, ${first}.`;
+        say = `Before we go on, here’s our promise to you, ${first}.`;
         title = 'Private by default';
         body = <Lines items={PROMISES} />;
         ticks = (
@@ -494,7 +475,7 @@ export default function JourneySteps() {
         };
         break;
       case 'intention': {
-        say = 'Only your answer counts. I never guess.';
+        say = 'Only your answer counts. We never guess.';
         title = 'What are you hoping to find?';
         hint = a.intention && !view.intention ? 'You told us this earlier. Tap to confirm, or pick another.' : undefined;
         const save = (ans: Answers) => putIntention(ans, ans.intention === 'OPEN_TO_EXPLORING' ? null : ans.timeline).then(saveV);
@@ -508,7 +489,7 @@ export default function JourneySteps() {
         break;
       }
       case 'timeline':
-        say = a.intention === 'MARRIAGE_ORIENTED' ? 'Marriage-minded. I love that.' : 'Something serious. Beautiful.';
+        say = a.intention === 'MARRIAGE_ORIENTED' ? 'Marriage-minded. We love that.' : 'Something serious. Beautiful.';
         title = 'When would you like to be married?';
         body = (
           <Options>
@@ -520,7 +501,7 @@ export default function JourneySteps() {
         skip = next;
         break;
       case 'seeking':
-        say = a.intention ? `${INTENTIONS.find((x) => x.key === a.intention)?.title}, noted. I’ll only show you people who want the same.` : 'Now, who’s catching your eye?';
+        say = a.intention ? `${INTENTIONS.find((x) => x.key === a.intention)?.title}, noted. We’ll only show you people who want the same.` : 'Now, who’s catching your eye?';
         title = 'Who would you like to meet?';
         body = (
           <Options>
@@ -537,7 +518,7 @@ export default function JourneySteps() {
         cta = { label: 'Continue', disabled: !a.dob, onPress: () => void submit(() => basics({ dateOfBirth: a.dob })) };
         break;
       case 'place':
-        say = 'So I can find people near you. Just a broad area, never your address.';
+        say = 'So we can find people near you. Just a broad area, never your address.';
         title = 'Where do you live?';
         body = (
           <View style={{ gap: space.sm }}>
@@ -550,7 +531,7 @@ export default function JourneySteps() {
         cta = { label: 'Continue', disabled: !a.state, onPress: () => void submit(() => basics({ state: a.state, area: a.area })) };
         break;
       case 'ages':
-        say = age ? `${age}, a great age to meet someone. Who should I look for?` : 'Who should I look for?';
+        say = age ? `${age}, a great age to meet someone. Who should we look for?` : 'Who should we look for?';
         title = 'What ages feel right?';
         body = (
           <View style={{ gap: space.xl }}>
@@ -597,8 +578,7 @@ export default function JourneySteps() {
         );
         break;
       case 'genotype':
-        mood = 'calm';
-        say = `This one stays between us, ${first}. Nobody ever sees it, not even your friends.`;
+        say = `This one stays private, ${first}. Nobody ever sees it, not even your friends.`;
         title = 'What’s your genotype?';
         body = (
           <View style={{ gap: space.md }}>
@@ -694,7 +674,7 @@ export default function JourneySteps() {
     }
 
 
-    return { say, title, hint, body, cta, skip, ticks, mood };
+    return { say, title, hint, body, cta, skip, ticks };
   };
 
   const cur = screen(on);
@@ -717,7 +697,6 @@ export default function JourneySteps() {
         cta={cur.cta?.label ?? 'Continue'}
         onContinue={() => void finish()}
         photo={view.photos.length > 0}
-        buddy={buddy}
         onLoveType={a.goal === 'friends' ? undefined : () => router.push('/love-profile')}
       />
     );
@@ -741,8 +720,6 @@ export default function JourneySteps() {
       veil={veil}
       title={listing ? 'Everything so far.' : cur.title}
       sub={listing ? 'Tap any answer to change it.' : cur.say}
-      keepSub={!listing && KEEP.includes(on)}
-      who={speakers}
       locked={busy || shown !== key}
       bars={bars}
       barsLabel={`${parts.find((p) => p.steps.includes(counted[Math.min(index, counted.length - 1)]!))?.name}. Step ${index + 1} of ${counted.length}. See all your answers`}
@@ -783,7 +760,7 @@ export default function JourneySteps() {
             );
           })}
         </View>
-      ) : on === 'meet' ? null : (
+      ) : (
         <>
           {cur.hint ? <RNText maxFontSizeMultiplier={1.4} style={{ color: c.secondaryLabel, fontSize: 15.5, lineHeight: 21, letterSpacing: -0.2 }}>{cur.hint}</RNText> : null}
           {cur.body}
@@ -805,8 +782,6 @@ function replyText(s: StepId, a: Answers, age: number | null): string {
       return a.name.trim() || skipped;
     case 'gender':
       return a.gender ? GENDERS[a.gender] : skipped;
-    case 'meet':
-      return companionFor(a.gender).name;
     case 'promise':
       return 'Private by default';
     case 'standards':
@@ -845,9 +820,6 @@ function replyText(s: StepId, a: Answers, age: number | null): string {
       return '';
   }
 }
-
-/** Both of them ask until we know which one walks with you. */
-const BOTH = ['Obi', 'Phebe'] as const;
 
 function Quiet({ title, onPress, disabled }: { title: string; onPress: () => void; disabled?: boolean }) {
   const c = useColors();

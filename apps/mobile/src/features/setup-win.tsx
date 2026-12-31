@@ -19,7 +19,6 @@ import { radius, space } from '@/theme/tokens';
 import { useColors, useIsDark } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
-import { Mascot, type MascotName } from '@/ui/mascot';
 import { haptic, Text } from '@/ui/primitives';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -50,7 +49,6 @@ export function SetupWin({
   cta,
   onContinue,
   photo,
-  buddy,
   onLoveType,
 }: {
   /** ADR 0072: a quiet extra, "Find your love type", that opens the Love profile. */
@@ -64,7 +62,6 @@ export function SetupWin({
   onContinue: () => void;
   /** They added a photo: show it in the ring. Otherwise their companion. */
   photo: boolean;
-  buddy: MascotName;
 }) {
   const c = useColors();
   const page = useIsDark() ? '#0E0E10' : '#FFFFFF';
@@ -134,7 +131,7 @@ export function SetupWin({
               <AnimatedCircle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke={c.tint} strokeWidth={STROKE} strokeLinecap="round" fill="none" strokeDasharray={LEN} animatedProps={ringProps} />
             </Svg>
             <Animated.View style={[{ width: SIZE - STROKE * 2 - 12, height: SIZE - STROKE * 2 - 12, borderRadius: SIZE, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface }, photoStyle]}>
-              {photo ? <PersonPhoto own style={{ width: '100%', height: '100%' }} /> : <Mascot name={buddy} size={120} mood="cheer" />}
+              {photo ? <PersonPhoto own style={{ width: '100%', height: '100%' }} /> : <Icon name="heart" size={56} color={c.tint} />}
             </Animated.View>
             {/* A badge on a photo: one of the allowed exceptions to bare icons (docs/brand.md › Icons). */}
             <Animated.View style={[{ position: 'absolute', right: 10, bottom: 10, width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint, borderWidth: 4, borderColor: page }, sealStyle]}>
@@ -173,9 +170,9 @@ export function SetupWin({
           ))}
         </Animated.View>
 
-        {/* The one thing to do next, said by your companion. */}
+        {/* The one thing to do next. */}
         <Animated.View entering={reduce ? undefined : FadeInDown.delay(RING_MS + 460).duration(420)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.card, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.tint }}>
-          <Mascot name={buddy} size={52} mood="happy" still />
+          <Icon name="arrowRight" size={22} color={c.tint} />
           <View style={{ flex: 1, gap: 3 }}>
             <Text variant="caption1" weight="800" style={{ color: c.tint, letterSpacing: 0.8, textTransform: 'uppercase' }}>
               Your first step

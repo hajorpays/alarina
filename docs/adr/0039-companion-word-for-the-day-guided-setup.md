@@ -40,8 +40,9 @@
 - Faith is still never prompted (ADR 0004).
 - Answers save as the member goes, so coming back resumes at the first unanswered question.
 - The existing step editors remain for changes from You.
-- Look (owner, 2026-12-31): the same scene as the questions before sign-up (ADR 0082). The companion
-  asks from the edge of a sheet: both of them at first, then yours once you've said who you are.
-  Tapping the progress shows every answer so far, and any can be changed. The button, and the consent
-  ticks beside it, stay at the bottom of the sheet. Questions, saving, consents and resuming are
-  unchanged. What someone said they're looking for before sign-up comes picked, to confirm.
+- Look (owner, 2026-12-31): the same scene as the questions before sign-up (ADR 0082): type and a
+  sheet, no pictures. Obi and Phebe don't appear in setup, and the step introducing them is gone;
+  they stay in the rest of the app. Tapping the progress shows every answer so far, and any can be
+  changed. The button, and the consent ticks beside it, stay at the bottom of the sheet. Questions,
+  saving, consents and resuming are unchanged. What someone said they're looking for before sign-up
+  comes picked, to confirm.

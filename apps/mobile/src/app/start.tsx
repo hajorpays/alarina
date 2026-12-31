@@ -6,17 +6,14 @@ import { planFor, questionsFor, replyFor, saveAnswers, type Answers, type PlanLi
 import { Answer, Rise, Stage, useDissolve, WhiteButton } from '@/features/scene';
 import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
-import { poke } from '@/ui/mascot';
 import { DUR, EASE_IN, EASE_MORPH } from '@/ui/motion';
 import { Button, haptic } from '@/ui/primitives';
 
 /**
- * Before sign-up (ADR 0082): Obi and Phebe say hello, ask a few questions from the edge of a sheet,
- * answer back, then hand over your plan. One scene throughout. Answers stay on this phone.
+ * Before sign-up (ADR 0082): a few questions, each answered back, then your plan. Type and a
+ * sheet throughout, no pictures. Answers stay on this phone.
  */
 type Stop = 'hello' | 'making' | 'ready' | 'plan' | `ask:${string}` | `reply:${string}`;
-
-const BOTH = ['Obi', 'Phebe'] as const;
 
 export default function Start() {
   const c = useColors();
@@ -132,8 +129,8 @@ export default function Start() {
   const view = (): { title: string; sub?: string; body?: React.ReactNode; foot?: React.ReactNode } => {
     if (shown === 'hello')
       return {
-        title: 'Hello, we’re Obi and Phebe.',
-        sub: 'Love finds you through your people. We help it along.',
+        title: 'Love finds you through your people.',
+        sub: 'A few quick questions, then a plan made for you.',
         foot: (
           <>
             <Button title="Let’s Go" onPress={() => ask(0)} />
@@ -185,7 +182,6 @@ export default function Start() {
         veil={veil}
         title={v.title}
         sub={v.sub}
-        who={BOTH}
         footer={v.foot}
         bars={bars}
         barsLabel={index >= 0 ? `Question ${index + 1} of ${list.length}` : undefined}
@@ -209,8 +205,6 @@ function Making() {
   const w = useSharedValue(0);
   useEffect(() => {
     w.set(withTiming(1, { duration: 1900, easing: EASE_MORPH }));
-    const hops = [500, 1300].map((ms) => setTimeout(poke, ms));
-    return () => hops.forEach(clearTimeout);
   }, [w]);
   const style = useAnimatedStyle(() => ({ width: `${w.get() * 100}%` }));
   return (
