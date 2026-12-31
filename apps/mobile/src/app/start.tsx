@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text as RNText, View } from 'react-native';
-import Animated, { FadeIn, useReducedMotion, ZoomIn } from 'react-native-reanimated';
+import { BackHandler, Platform, Pressable, StyleSheet, Text as RNText, View } from 'react-native';
+import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated';
 import { planFor, questionsFor, replyFor, saveAnswers, type Answers, type PlanLine, type Question } from '@/features/start-flow';
 import { Answer, Rise, Stage, useDissolve, WhiteButton } from '@/features/scene';
 import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
-import { DUR, EASE_IN } from '@/ui/motion';
+import { poke } from '@/ui/mascot';
+import { DUR, EASE_IN, EASE_MORPH } from '@/ui/motion';
 import { Button, haptic } from '@/ui/primitives';
 
 /**
@@ -18,6 +19,7 @@ type Stop = 'hello' | 'making' | 'ready' | 'plan' | `ask:${string}` | `reply:${s
 const BOTH = ['Obi', 'Phebe'] as const;
 
 export default function Start() {
+  const c = useColors();
   const reduce = useReducedMotion();
   const [at, setAt] = useState<Stop>('hello');
   const [answers, setAnswers] = useState<Answers>({});
@@ -144,7 +146,7 @@ export default function Start() {
         title: shown === 'making' ? 'Putting your plan together…' : 'Your plan is ready.',
         foot: (
           <View style={{ height: 56, alignItems: 'center', justifyContent: 'center' }} accessibilityLiveRegion="polite">
-            {shown === 'making' ? <ActivityIndicator color="#FFFFFF" /> : <Animated.View entering={reduce ? undefined : ZoomIn.duration(DUR.base).easing(EASE_IN)}><Icon name="checkCircle" size={34} color="#FFFFFF" /></Animated.View>}
+            {shown === 'making' ? <Making /> : <Animated.View entering={reduce ? undefined : ZoomIn.duration(DUR.base).easing(EASE_IN)}><Icon name="checkCircle" size={34} color={c.tint} /></Animated.View>}
           </View>
         ),
       };
@@ -201,13 +203,30 @@ export default function Start() {
   );
 }
 
+/** The plan being put together: a line that fills. */
+function Making() {
+  const c = useColors();
+  const w = useSharedValue(0);
+  useEffect(() => {
+    w.set(withTiming(1, { duration: 1900, easing: EASE_MORPH }));
+    const hops = [500, 1300].map((ms) => setTimeout(poke, ms));
+    return () => hops.forEach(clearTimeout);
+  }, [w]);
+  const style = useAnimatedStyle(() => ({ width: `${w.get() * 100}%` }));
+  return (
+    <View style={{ width: 180, height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: c.fill }}>
+      <Animated.View style={[{ height: 6, borderRadius: 3, backgroundColor: c.tint }, style]} />
+    </View>
+  );
+}
+
 /** A real number, as big as it deserves (Zikoko State of Love 2026, 10,000+ people). */
 function Stat() {
   const c = useColors();
   const reduce = useReducedMotion();
   return (
     <View style={{ gap: 12 }}>
-      <RNText maxFontSizeMultiplier={1.1} style={{ color: c.label, fontSize: 68, lineHeight: 72, fontWeight: '300', letterSpacing: -4 }}>
+      <RNText maxFontSizeMultiplier={1.1} style={{ color: c.label, fontSize: 68, lineHeight: 72, fontWeight: '600', letterSpacing: -4 }}>
         4<RNText style={{ color: c.secondaryLabel, fontSize: 34, letterSpacing: -1.2 }}> in </RNText>10
       </RNText>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }} accessible={false}>

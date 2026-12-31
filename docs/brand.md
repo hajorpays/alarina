@@ -178,7 +178,7 @@ Used for the welcome photo wall (`apps/mobile/assets/images/people/`) and the fi
 
 ## Obi and Phebe
 
-The companions are our own 3D characters, modelled in code and rendered with Blender (`docs/mascot/`), not AI images. Use them only through `Mascot` and `Fuzzy` (`apps/mobile/src/ui/mascot.tsx`), straight on the page or the coral scene, never on a tinted disc or tile.
+The companions are our own 3D characters, modelled in code and rendered with Blender (`docs/mascot/`), not AI images. Use them only through `Mascot` and `Fuzzy` (`apps/mobile/src/ui/mascot.tsx`), straight on the page, never on a tinted disc or tile.
 
 ## Icons (mobile and web)
 

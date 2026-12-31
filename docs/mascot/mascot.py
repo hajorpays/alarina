@@ -218,7 +218,26 @@ def act(f):
         lid.hide_render=not blink
         for o,bx in zip(balls[1:],(-.042,.045)): o.location.x=bx+lookx
     SMILE.hide_render=bool(mouth); OPEN.hide_render=not mouth; TON.hide_render=not mouth
-frames=range(int(FR.split('-')[0]),int(FR.split('-')[1])+1) if '-' in FR else [int(x) for x in FR.split(',')]
+# Key poses the app moves by itself (src/ui/mascot.tsx): the turn of the head, the eyes and the mouth.
+KEYS=dict(open={},blink=dict(shut=(0,1)),wink=dict(shut=(1,),mouth=1),happy=dict(mouth=1),left1=dict(turn=-.17),left2=dict(turn=-.36),right1=dict(turn=.17),right2=dict(turn=.36))
+def key(name):
+    k=KEYS[name]; act(0); t=k.get('turn',0); mouth=k.get('mouth',0) or POSE=='body'
+    ROOT.rotation_euler=(0,-t*.16,t) if POSE=='peek' else (0,0,.06)
+    for i,(piv,balls,lid) in enumerate(EY):
+        shut=i in k.get('shut',())
+        for o in balls: o.hide_render=shut
+        lid.hide_render=not shut
+    SMILE.hide_render=bool(mouth); OPEN.hide_render=not mouth; TON.hide_render=not mouth
+    arm=ARMS[1][1]
+    if POSE in('body','arm'): arm.rotation_euler=(-.25,-2.35,0); arm.location=(1.0,-.05,-.02)
+    if POSE=='body': arm.hide_render=True # the app draws the waving arm behind it
+    if POSE=='arm':
+        for o in S.objects:
+            if o.type in('MESH','CURVE') and o!=arm: o.hide_render=True
+        from bpy_extras.object_utils import world_to_camera_view as w2c
+        bpy.context.view_layer.update(); q=w2c(S,co,arm.matrix_world.translation); print('FRAME shoulder',round(q.x,4),round(1-q.y,4),flush=True)
+names=FR.split(',') if FR[0].isalpha() else None
+frames=names or (range(int(FR.split('-')[0]),int(FR.split('-')[1])+1) if '-' in FR else [int(x) for x in FR.split(',')])
 import time
 for f in frames:
-    act(f); bpy.context.view_layer.update(); t=time.time(); R.filepath=f'{OUT}/{WHO}-{POSE}-{f:03d}.png'; bpy.ops.render.render(write_still=True); print('FRAME',WHO,POSE,f,round(time.time()-t,1),'s',flush=True)
+    (key if names else act)(f); bpy.context.view_layer.update(); t=time.time(); R.filepath=f'{OUT}/{WHO}-{POSE}-{f if names else "%03d"%f}.png'; bpy.ops.render.render(write_still=True); print('FRAME',WHO,POSE,f,round(time.time()-t,1),'s',flush=True)

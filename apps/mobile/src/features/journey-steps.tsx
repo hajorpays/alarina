@@ -1058,7 +1058,7 @@ function Input({ value, onChange, placeholder, autoFocus, multiline, maxLength, 
       style={[
         { color: c.label, outlineWidth: 0 },
         big
-          ? { height: 56, fontSize: 32, fontWeight: '300', letterSpacing: -1, borderBottomWidth: 2, borderColor: value.trim() ? c.tint : c.fillStrong }
+          ? { height: 56, fontSize: 32, fontWeight: '600', letterSpacing: -1.1, borderBottomWidth: 2, borderColor: value.trim() ? c.tint : c.fillStrong }
           : { minHeight: multiline ? 112 : 56, maxHeight: 150, paddingHorizontal: 17, paddingVertical: 15, borderRadius: 19, borderCurve: 'continuous', backgroundColor: c.fill, fontSize: 17, lineHeight: 23, fontWeight: '500', textAlignVertical: multiline ? 'top' : 'center' },
       ]}
     />
