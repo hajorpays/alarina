@@ -19,15 +19,19 @@ talking stages, shaped the questions.
 2. **How it works**: an opening scene with fictional people (stock models): two people
    with the friend who knows them both between them, then three steps (friends vouch, you meet
    people who fit, you both say yes first).
-3. **One question at a time**, before any account, each answered with a short
-   reply (sometimes a card: a real statistic, the safety checklist, the qualities you chose):
-   who you're here for (yourself, or a friend: then the matchmaker path); what you're looking for;
-   how dating has been (talking stages, situationships, fake profiles, money talk too soon, people
-   who say serious but aren't); "when are you introducing someone to us?" (how often they hear it); where you'd rather
-   meet; what would make you feel safe (all of it built in); what matters in a partner
-   (up to 3); who knows you best.
-4. **Your plan**: a numbered list built only from their answers, then sign-up.
-5. Answers stay **on the phone** until sign-up; afterwards only "what you're looking for"
+3. **The goal first** (owner, 2026-12-31), one question at a time, before any account, each with a
+   short reply: who you're here for; this time next year, where you want to be (your goal, kept in
+   sight above every question after it); what you're so done with; whether you'd want to know who
+   likes you; a hundred faces or one who fits; who you'd rather didn't know; what would make you
+   trust someone; if they're in another city; who'll scream loudest when you bring them home. For
+   someone taken: which friend deserves a love story.
+4. **The ending**, three pages: "We heard you" ticks off everything they said in their own words;
+   "You asked. We're ready." sets our answer beside what they said; "You've already started" draws
+   the path from today (the first step done) to their goal, then Create My Account. Matchmakers
+   skip the first. Several questions lead to what Plus adds (ADR 0065). **Plus is mentioned only
+   while the paywall is on** (`plus` on `GET /auth/channels`) and is labelled; otherwise each line
+   says what everyone gets free. No outcome or date is promised: the goal is theirs.
+5. Answers stay **on the phone** until sign-up; afterwards only the goal
    pre-fills setup, and the person still confirms it there. No tribe, no genotype, no religion is
    asked here ("Fear of God" is a quality they care about, not their faith).
 6. Every statistic shown is real and sourced; nothing claims a match before one exists. A

@@ -55,6 +55,7 @@ export class AuthController {
       sms: this.config.sms.enabled,
       google: this.config.google.mode !== 'off',
       apple: this.config.apple.mode !== 'off',
+      plus: this.config.plus.paywall,
     };
   }
 

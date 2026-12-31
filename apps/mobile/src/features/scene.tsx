@@ -65,6 +65,7 @@ const CUT = (Platform.OS === 'web' ? 'clip' : 'hidden') as 'hidden';
 export function Stage({
   k,
   veil,
+  over,
   title,
   sub,
   children,
@@ -79,6 +80,8 @@ export function Stage({
   /** The step on screen: a new one brings new words in. */
   k: string;
   veil: SharedValue<number>;
+  /** A small line above the title: their goal, kept in sight. */
+  over?: string;
   title: string;
   sub?: string;
   /** The sheet's content. Without it, the words stand alone. */
@@ -135,6 +138,12 @@ export function Stage({
         <View style={{ flex: 1, overflow: CUT }} onLayout={(e) => setBoxH(e.nativeEvent.layout.height)} pointerEvents={locked ? 'none' : 'auto'}>
           <Animated.View pointerEvents="none" style={[{ position: 'absolute', bottom: 0, left: 24, right: 24 }, place]}>
             <Animated.View style={words} onLayout={(e) => setTitleH(e.nativeEvent.layout.height)}>
+            {over ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 }} accessible accessibilityLabel={`Your goal: ${over}`}>
+                <Icon name="flag" size={13} color={c.tint} />
+                <RNText maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ flexShrink: 1, color: c.tint, fontSize: 14.5, fontWeight: '600', letterSpacing: -0.2 }}>{over}</RNText>
+              </View>
+            ) : null}
             <Title key={k} text={title} size={big} />
             {sub ? (
               <Animated.Text key={`s${k}`} entering={enter(140)} maxFontSizeMultiplier={1.3} style={{ marginTop: 10, color: c.secondaryLabel, fontSize: 16.5, lineHeight: 23, letterSpacing: -0.25 }}>

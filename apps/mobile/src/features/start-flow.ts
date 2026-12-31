@@ -4,8 +4,11 @@ import { prefs } from '@/lib/storage';
 import type { IconName } from '@/ui/icon';
 
 /**
- * Questions before sign-up (ADR 0082). One step each in a list that opens and folds, with a short reply.
- * Answers stay on this phone; after sign-up only "what you're looking for" pre-fills setup.
+ * Questions before sign-up (ADR 0082): the goal first, then everything that gets them there. Each
+ * has a short reply. Answers stay on this phone; after sign-up only the goal pre-fills setup.
+ *
+ * Every line must be true for the person reading it. A `plus` line shows only while Plus is on
+ * offer; the one beside it is what everyone gets, free.
  */
 
 export interface Choice {
@@ -13,7 +16,7 @@ export interface Choice {
   label: string;
   /** A quiet second line, on answers shown as rows. */
   detail?: string;
-  /** The reply shown once this is picked (the most specific pick wins on multi-choice). */
+  /** The reply shown once this is picked (the first pick with one wins). */
   reply?: string;
   /** A small icon on the answer. */
   icon?: IconName;
@@ -21,204 +24,266 @@ export interface Choice {
 
 export interface Question {
   key: string;
-  /** The step's name in the list, once it's answered or still to come. */
-  name: string;
-  icon: IconName;
   title: string;
   hint?: string;
+  /** How they're reminded of it at the end, before their own words: "Done with". */
+  recap: string;
+  icon: IconName;
   multi?: number;
   choices: Choice[];
   /** Shown when nothing more specific applies. */
   reply?: string;
-  /** Only for people looking for themselves. */
-  self?: boolean;
+  /** The same, while Plus is on offer. */
+  plus?: string;
+  /** Who's asked: someone looking for themselves, or for a friend. Neither: everyone. */
+  only?: 'me' | 'friend';
 }
-
-/** What's built in for everyone. The ID line only shows while the ID check is on. */
-export const SAFETY: Choice[] = [
-  { key: 'vouch', label: 'A friend vouches', detail: 'Everyone comes through someone', icon: 'peopleLine' },
-  ...(ID_CHECK ? [{ key: 'id', label: 'Verified ID', detail: 'Checked before anyone sees you', icon: 'faceId' } as const] : []),
-  { key: 'private', label: 'Staying private', detail: 'Nothing public, nothing searchable', icon: 'lockLine' },
-  { key: 'date', label: 'Date check-ins', detail: 'A friend knows, and checks you’re home', icon: 'location' },
-];
 
 export const QUESTIONS: Question[] = [
   {
     key: 'for',
-    name: 'You',
-    icon: 'person',
     title: 'Who are you here for?',
+    recap: 'Here for',
+    icon: 'personLine',
     choices: [
-      { key: 'me', label: 'Myself', icon: 'person', reply: 'Good. Let’s find your person, the private way.' },
+      { key: 'me', label: 'Myself', icon: 'person', reply: 'Good. Let’s start with your goal, and work back from there.' },
       { key: 'friend', label: 'A friend. I’m taken', icon: 'people', reply: 'Lovely. Matchmakers are the heart of this place.' },
     ],
   },
   {
     key: 'looking',
-    name: 'What you want',
-    icon: 'heartLine',
-    title: 'What are you looking for?',
-    self: true,
+    title: 'This time next year, where do you want to be?',
+    recap: 'Your goal',
+    icon: 'flagLine',
+    only: 'me',
     choices: [
-      { key: 'MARRIAGE_ORIENTED', label: 'Marriage', icon: 'heartLine', reply: 'Then you’ll only meet people who want marriage too. No guessing.' },
-      { key: 'SERIOUS_RELATIONSHIP', label: 'Something serious', icon: 'starOutline', reply: 'Serious, with room to grow. Same page from day one.' },
-      { key: 'OPEN_TO_EXPLORING', label: 'Not sure yet, but intentional', icon: 'leafLine', reply: 'Fair. Clarity comes faster when everyone here is intentional.' },
+      { key: 'MARRIAGE_ORIENTED', label: 'Married, or planning it', icon: 'heartLine', reply: 'That’s a goal worth being clear about. You’ll only meet people who want it too.' },
+      { key: 'SERIOUS_RELATIONSHIP', label: 'With my person, for real', icon: 'starOutline', reply: 'Then no more almosts. You’ll meet people who want the real thing too.' },
+      { key: 'OPEN_TO_EXPLORING', label: 'Open, but intentional', icon: 'leafLine', reply: 'A good place to start. Everyone here is intentional too.' },
     ],
   },
   {
     key: 'lately',
-    name: 'Dating lately',
-    icon: 'bubbleLine',
-    title: 'Be honest. How’s dating been lately?',
+    title: 'What are you so done with?',
+    hint: 'The things that keep getting in the way.',
+    recap: 'Done with',
+    icon: 'block',
     multi: 6,
-    self: true,
-    reply: 'We hear you. It doesn’t have to feel like that.',
+    only: 'me',
+    reply: 'We hear you. Your goal deserves better than that.',
     choices: [
-      { key: 'talking', label: 'Talking stages', icon: 'bubbleLine', reply: 'Here, people say what they want before you even say hello.' },
-      { key: 'situationship', label: 'Situationships', icon: 'circleDashed', reply: 'Here, people say what they want before you even say hello.' },
-      { key: 'fake', label: 'Catfish', icon: 'eyeSlash', reply: 'Here, everyone is vouched for by someone who actually knows them.' },
-      { key: 'money', label: 'Money talk too soon', icon: 'ticketOutline', reply: 'People come through friends, so they come with manners.' },
-      { key: 'notSerious', label: '“Serious” but not', icon: 'hourglass', reply: 'Intentions are asked up front. We only match people who want the same thing.' },
-      { key: 'none', label: 'Not dating', icon: 'sun', reply: 'Then you’re starting fresh, the right way.' },
+      { key: 'talking', label: 'Talking stages', reply: 'No more of that. People here say what they want before you even say hello.' },
+      { key: 'situationship', label: 'Situationships', reply: 'No more of that. People here say what they want before you even say hello.' },
+      { key: 'fake', label: 'Catfish', reply: 'No more wondering. Everyone here comes through someone who knows them.' },
+      { key: 'notSerious', label: '“Serious” but not', reply: 'No more guessing. Everyone says what they want up front.' },
+      { key: 'money', label: 'Money talk too soon', reply: 'Asking for money is against our rules here. Report it, and our team steps in.' },
+      { key: 'none', label: 'I’m starting fresh', reply: 'Then you’re starting the right way, through people you trust.' },
     ],
   },
   {
-    key: 'introduce',
-    name: 'The family question',
-    icon: 'people',
-    title: '“When are you introducing someone to us?”',
-    hint: 'How often do you hear it?',
-    self: true,
+    key: 'likes',
+    title: 'If someone liked you right now, would you want to know who?',
+    recap: 'When someone likes you',
+    icon: 'heartLine',
+    only: 'me',
+    reply: 'You’ll meet people who like you first, right at the top of Discover.',
+    plus: 'With Plus, you see everyone who likes you, photos and all.',
     choices: [
-      { key: 'family', label: 'Every family gathering', icon: 'people', reply: 'They just want to see you happy. You’ll know when it’s right.' },
-      { key: 'mum', label: 'Mostly my mum', icon: 'heartLine', reply: 'She means well. And when you bring someone home, they’ll be worth it.' },
-      { key: 'weddings', label: 'At every wedding', icon: 'calendar', reply: 'Your turn is coming, with someone worth the wait.' },
-      { key: 'rarely', label: 'Thankfully, rarely', icon: 'sun', reply: 'Love that. No pressure here either. You set the pace.' },
+      { key: 'now', label: 'Immediately!', icon: 'sparklesLine' },
+      { key: 'serious', label: 'Only if they’re serious', icon: 'heartLine' },
+      { key: 'surprise', label: 'Surprise me', icon: 'sun' },
     ],
   },
   {
-    key: 'meet',
-    name: 'Where you’d meet',
-    icon: 'pinLine',
-    title: 'Where would you rather meet your person?',
-    self: true,
-    reply: '4 in 10 Nigerians met their partner through friends or events. That’s exactly how this works.',
-    choices: [
-      { key: 'friend', label: 'Through a friend', icon: 'peopleLine' },
-      { key: 'faith', label: 'Church or mosque', icon: 'sparklesLine' },
-      { key: 'event', label: 'At an event', icon: 'ticket' },
-      { key: 'anywhere', label: 'Anywhere, if they’re real', icon: 'globe' },
-    ],
-  },
-  {
-    key: 'safe',
-    name: 'Feeling safe',
-    icon: 'shieldLine',
-    title: 'What would make you feel safe?',
-    hint: 'When you’re meeting someone new.',
-    multi: SAFETY.length,
-    self: true,
-    reply: 'All of it is built in. Nothing to pay, nothing to switch on.',
-    choices: SAFETY,
-  },
-  {
-    key: 'matters',
-    name: 'What matters',
+    key: 'fit',
+    title: 'A hundred faces to scroll, or one who really fits?',
+    recap: 'You’d rather have',
     icon: 'starOutline',
-    title: 'What matters most in a partner?',
-    multi: 3,
-    self: true,
-    reply: 'Noted. We’ll show you why each person fits.',
+    only: 'me',
+    reply: 'Everyone you’re shown already fits what you both asked for. No endless scrolling.',
+    plus: 'With Plus, you get your best fit each morning, and why they fit you.',
     choices: [
-      { key: 'kind', label: 'Kindness' },
-      { key: 'god', label: 'Fear of God' },
-      { key: 'family', label: 'Family values' },
-      { key: 'ambition', label: 'Ambition' },
-      { key: 'mature', label: 'Emotional maturity' },
-      { key: 'talk', label: 'Communication' },
-      { key: 'humour', label: 'Humour' },
-      { key: 'money', label: 'Good with money' },
+      { key: 'one', label: 'The one who fits', icon: 'starOutline' },
+      { key: 'few', label: 'A few good ones', icon: 'peopleLine' },
+      { key: 'look', label: 'I like to look around', icon: 'globe' },
     ],
   },
   {
-    key: 'knows',
-    name: 'Your people',
+    key: 'hide',
+    title: 'Who would you rather didn’t know you’re looking?',
+    recap: 'Keeping it from',
+    icon: 'lockLine',
+    multi: 4,
+    only: 'me',
+    reply: 'Your goal is your business. There’s no public profile, and nobody can search for you.',
+    plus: 'With Private Mode on Plus, only your circles and people you like can see you.',
+    choices: [
+      { key: 'work', label: 'People at work', icon: 'bubbleLine' },
+      { key: 'family', label: 'My family', icon: 'people' },
+      { key: 'ex', label: 'My ex', icon: 'eyeSlash' },
+      { key: 'none', label: 'I don’t mind', icon: 'sun', reply: 'Love the confidence. There’s still no public profile, and nobody can search for you.' },
+    ],
+  },
+  {
+    key: 'trust',
+    title: 'What would make you trust someone before you meet?',
+    recap: 'You’d trust',
+    icon: 'shieldLine',
+    only: 'me',
+    reply: 'That’s how it works here. A real person stands behind everyone you’re shown.',
+    plus: 'With Plus, you can choose to see only people like that.',
+    choices: [
+      { key: 'two', label: 'Friends who recommend them', icon: 'peopleLine' },
+      { key: 'circle', label: 'Someone I know vouches', icon: 'heartHand' },
+      ...(ID_CHECK ? [{ key: 'id', label: 'A verified ID', icon: 'faceId' } as const] : []),
+    ],
+  },
+  {
+    key: 'city',
+    title: 'What if your person is in another city?',
+    recap: 'If they’re far',
+    icon: 'pinLine',
+    only: 'me',
+    reply: 'You choose how far we look: your state, a few, or anywhere in Nigeria.',
+    plus: 'Travel Mode on Plus lets you meet people there before you land.',
+    choices: [
+      { key: 'travel', label: 'I’d travel for love', icon: 'globe' },
+      { key: 'often', label: 'I’m there often anyway', icon: 'location' },
+      { key: 'home', label: 'My city or nothing', icon: 'pinLine', reply: 'Noted. You choose how far we look, and close to home is fine.' },
+    ],
+  },
+  {
+    key: 'scream',
+    title: 'Who’ll scream the loudest when you bring them home?',
+    recap: 'Screaming loudest',
     icon: 'peopleLine',
-    title: 'Who knows you best?',
-    reply: 'They’re your best vouch. Once you’re in, they can bring you into their circle.',
+    only: 'me',
+    choices: [
+      { key: 'mum', label: 'My mum', icon: 'heartLine', reply: 'She’s going to need a new wrapper. Let’s get you there.' },
+      { key: 'best', label: 'My best friend', icon: 'bubbleLine', reply: 'They’ll say they knew all along. They could even be the one to vouch for you.' },
+      { key: 'siblings', label: 'My siblings', icon: 'people', reply: 'The group chat won’t survive it. Let’s get you there.' },
+      { key: 'aunties', label: 'The aunties', icon: 'sparklesLine', reply: 'They’ll have the aso ebi picked by evening. Let’s get you there.' },
+    ],
+  },
+  {
+    key: 'story',
+    title: 'Which friend deserves a love story?',
+    recap: 'You’re rooting for',
+    icon: 'heartLine',
+    only: 'friend',
+    reply: 'You could be the reason they meet someone.',
     choices: [
       { key: 'best', label: 'My best friend', icon: 'heartLine' },
       { key: 'sibling', label: 'A sibling or cousin', icon: 'people' },
-      { key: 'work', label: 'A school or work friend', icon: 'bubbleLine' },
-      { key: 'faith', label: 'Someone from church or mosque', icon: 'sparklesLine' },
+      { key: 'work', label: 'A friend from school or work', icon: 'bubbleLine' },
+      { key: 'many', label: 'More than one!', icon: 'sparklesLine', reply: 'You could be the reason for more than one wedding.' },
     ],
   },
 ];
 
 export type Answers = Record<string, string[]>;
 
-/** The questions this person sees: friends-of skip the dating ones. */
+const isFriend = (a: Answers) => a.for?.[0] === 'friend';
+
+/** The questions this person sees. */
 export function questionsFor(a: Answers): Question[] {
-  const friend = a.for?.[0] === 'friend';
-  return QUESTIONS.filter((q) => !friend || !q.self);
+  const who = isFriend(a) ? 'friend' : 'me';
+  return QUESTIONS.filter((q) => !q.only || q.only === who);
 }
 
 /** The reply for what's picked: the first picked choice with its own reply, else the question's. */
-export function replyFor(q: Question, picked: string[]): string | null {
-  if (!picked.length) return null;
+export function replyFor(q: Question, picked: string[], plus: boolean): string {
   const order = q.choices.filter((c) => picked.includes(c.key));
-  // "I haven't been dating" only speaks when it's the one answer.
-  const specific = order.find((c) => c.reply && (c.key !== 'none' || order.length === 1));
-  return specific?.reply ?? q.reply ?? null;
+  return order.find((c) => c.reply)?.reply ?? (plus && q.plus ? q.plus : (q.reply ?? ''));
+}
+
+/** Their goal in their own words, once they've said it. */
+export function goalFor(a: Answers): string | null {
+  if (isFriend(a)) return a.story ? 'A love story for a friend' : null;
+  return QUESTIONS.find((q) => q.key === 'looking')?.choices.find((c) => c.key === a.looking?.[0])?.label ?? null;
+}
+
+export interface Said {
+  key: string;
+  icon: IconName;
+  label: string;
+  words: string;
+}
+
+/** Everything they told us, in their own words. */
+export function saidBy(a: Answers): Said[] {
+  return questionsFor(a)
+    .filter((q) => q.key !== 'for' && a[q.key]?.length)
+    .map((q) => ({ key: q.key, icon: q.icon, label: q.recap, words: q.choices.filter((c) => a[q.key]!.includes(c.key)).map((c) => c.label).join(', ') }));
 }
 
 export interface PlanLine {
+  /** What they said, that this answers. Only ever their own words. */
+  said?: string;
+  title: string;
+  detail: string;
+  /** Part of Plus. */
+  plus?: boolean;
+}
+
+const LATELY: Record<string, Omit<PlanLine, 'said'>> = {
+  talking: { title: 'Intentions first, hello second', detail: 'You know what they want before you chat' },
+  situationship: { title: 'Intentions first, hello second', detail: 'You know what they want before you chat' },
+  notSerious: { title: 'Everyone says what they want', detail: 'And you only meet those who want the same' },
+  fake: { title: 'Someone real behind everyone', detail: 'They come through a person who knows them' },
+  money: { title: 'No money talk', detail: 'It’s against the rules, and you can report it' },
+  none: { title: 'A fresh start, done right', detail: 'Through people, not a crowd of strangers' },
+};
+
+/** What they asked for, and our answer to it: only lines that follow from what they said. */
+export function planFor(a: Answers, plus: boolean): PlanLine[] {
+  const words = (key: string) => saidBy(a).find((x) => x.key === key)?.words ?? '';
+  if (isFriend(a)) {
+    return [
+      { title: 'Vouch for them', detail: 'Your word is what makes this place trusted' },
+      { title: 'Start a circle of your friends', detail: 'They meet people who fit, privately' },
+      { title: 'Match two friends', detail: 'They each say yes first. A no stays private' },
+    ];
+  }
+  const lines: PlanLine[] = [
+    {
+      said: goalFor(a) ?? '',
+      title: a.looking?.[0] === 'OPEN_TO_EXPLORING' ? 'People who are intentional too' : 'People who want the same thing',
+      detail: 'Checked both ways before you see each other',
+    },
+  ];
+  const lately = QUESTIONS.find((q) => q.key === 'lately')?.choices.find((c) => a.lately?.includes(c.key));
+  if (lately) lines.push({ said: lately.label, ...LATELY[lately.key]! });
+  if (a.likes) lines.push(plus ? { said: words('likes'), title: 'See everyone who likes you', detail: 'Photos and all, in any order', plus } : { said: words('likes'), title: 'People who like you come first', detail: 'Right at the top of Discover' });
+  if (a.fit && plus) lines.push({ said: words('fit'), title: 'Your best fit, every morning', detail: 'With the reasons they fit you', plus });
+  if (a.hide)
+    lines.push(
+      plus && !a.hide.includes('none')
+        ? { said: words('hide'), title: 'Private Mode', detail: 'Seen only by your circles and people you like', plus }
+        : { said: words('hide'), title: 'Private by default', detail: 'No public profile, and nobody can search for you' },
+    );
+  return lines;
+}
+
+export interface PathStep {
   title: string;
   detail: string;
 }
 
-const MATTERS: Record<string, string> = {
-  kind: 'Kind',
-  god: 'God-fearing',
-  family: 'Family-minded',
-  ambition: 'Ambitious',
-  mature: 'Emotionally mature',
-  talk: 'Good at talking things through',
-  humour: 'Funny',
-  money: 'Financially responsible',
-};
-
-/** "Your plan": only lines that follow from what they said. */
-export function planFor(a: Answers): PlanLine[] {
-  if (a.for?.[0] === 'friend') {
-    return [
-      { title: 'Vouch for the singles you know', detail: 'Your word is what makes this place trusted' },
-      { title: 'Start a circle of your friends', detail: 'They meet people who fit, privately' },
-      { title: 'Match two friends', detail: 'They each say yes first. Nobody sees a no' },
-    ];
-  }
-  const lines: PlanLine[] = [];
-  const looking = a.looking?.[0];
-  if (looking === 'MARRIAGE_ORIENTED') lines.push({ title: 'Only people who want marriage', detail: 'No guessing games' });
-  else if (looking === 'SERIOUS_RELATIONSHIP') lines.push({ title: 'Only people who want something serious', detail: 'Same page from day one' });
-  else lines.push({ title: 'Only people who are intentional', detail: 'Nobody here is just passing time' });
-  const lately = a.lately ?? [];
-  lines.push({
-    title: 'Vouched for by people who know them',
-    detail: lately.includes('fake') ? 'Someone real stands behind each of them' : lately.some((x) => x === 'talking' || x === 'situationship') ? 'No endless talking stages' : 'Real people, real friends behind them',
-  });
-  const matters = (a.matters ?? []).map((k) => MATTERS[k]).filter(Boolean);
-  if (matters.length) {
-    const words = matters.length > 1 ? `${matters.slice(0, -1).join(', ')} and ${matters.at(-1)!.toLowerCase()}` : matters[0]!;
-    lines.push({ title: words, detail: 'We’ll show you why each person fits' });
-  }
-  const safe = a.safe ?? [];
-  lines.push(
-    safe.includes('date')
-      ? { title: 'A friend has your back on dates', detail: 'Share your plan with one friend, for safety' }
-      : { title: 'Completely private', detail: 'Nobody can search for you' },
-  );
-  return lines.slice(0, 4);
+/** From today to their goal. The first step is the one they've just done. */
+export function pathFor(a: Answers): PathStep[] {
+  return isFriend(a)
+    ? [
+        { title: 'You showed up for them', detail: 'Done, just now' },
+        { title: 'Bring your friends in', detail: 'One link, and they say yes themselves' },
+        { title: 'They meet people who fit', detail: 'In a circle you look after' },
+      ]
+    : [
+        { title: 'You know what you want', detail: 'Done, just now' },
+        { title: 'Someone who knows you vouches', detail: 'That’s how everyone here is trusted' },
+        { title: 'You meet people who fit', detail: 'They want what you want' },
+        { title: 'You both say yes', detail: 'Then you talk, in private' },
+      ];
 }
 
 const KEY = 'startAnswers';

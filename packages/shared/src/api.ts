@@ -61,6 +61,8 @@ export interface ContactChannels {
   google: boolean;
   /** Sign in with Apple is configured (ADR 0035). The app shows it on iPhone only. */
   apple: boolean;
+  /** Plus is on offer (ADR 0065), so the questions before sign-up may mention it (ADR 0082). */
+  plus?: boolean;
 }
 
 /** Sign in with Apple: a session (the phone gets a token), or a new account waiting for consent. */
