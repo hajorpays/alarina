@@ -38,7 +38,7 @@ import { JOURNEY_DONE } from '@/features/onboarding';
 import { PhotoGrid } from '@/features/photo-grid';
 import { SetupWin } from '@/features/setup-win';
 import { startIntention } from '@/features/start-flow';
-import { Answer, Quiet, Stage, useDissolve } from '@/features/scene';
+import { Answer, MoveOn, Quiet, Stage, useDissolve } from '@/features/scene';
 import { api, errorMessage } from '@/lib/api';
 import { recommenderPath } from '@/features/become-recommender';
 import { useSession } from '@/lib/session';
@@ -281,9 +281,11 @@ export default function JourneySteps() {
       return { index: to, furthest: Math.max(p.furthest, to), jump: false };
     });
   };
-  /** Picking shows as chosen; the button below moves on. */
+  /** The question whose one answer was just tapped: it shows as chosen, saves, and moves on. */
+  const [tapped, setTapped] = useState<StepId | null>(null);
   const pick = <K extends keyof Answers>(k: K, v: Answers[K]) => {
     set(k, v);
+    setTapped(step);
     haptic.tap();
   };
 
@@ -360,7 +362,8 @@ export default function JourneySteps() {
     let title: string;
     let hint: string | undefined;
     let body: ReactNode = null;
-    let cta: { label: string; disabled?: boolean; onPress: () => void } | null = null;
+    /** `tap`: tapping an answer does it, so there's no button. */
+    let cta: { label: string; tap?: boolean; disabled?: boolean; onPress: () => void } | null = null;
     let skip: (() => void) | null = null;
     /** Ticks that must stay in view beside the button, however short the phone. */
     let ticks: ReactNode = null;
@@ -379,6 +382,7 @@ export default function JourneySteps() {
         );
         cta = {
           label: 'Continue',
+          tap: true,
           disabled: !a.goal,
           // "Find someone for me" and "Both" mean you're single: saved once, here (ADR 0048).
           // "Help my friends" goes on to ask, because a matchmaker may be single or not.
@@ -408,7 +412,7 @@ export default function JourneySteps() {
             ))}
           </Options>
         );
-        cta = { label: 'Continue', disabled: !a.rel, onPress: () => void submit(save) };
+        cta = { label: 'Continue', tap: true, disabled: !a.rel, onPress: () => void submit(save) };
         break;
       }
       case 'name':
@@ -441,7 +445,7 @@ export default function JourneySteps() {
             ))}
           </Options>
         );
-        cta = { label: 'Continue', disabled: !a.gender, onPress: () => (a.seeking ? void submit(() => basics({ gender: a.gender, seekingGender: a.seeking })) : next()) };
+        cta = { label: 'Continue', tap: true, disabled: !a.gender, onPress: () => (a.seeking ? void submit(() => basics({ gender: a.gender, seekingGender: a.seeking })) : next()) };
         break;
       case 'promise':
         say = `Before we go on, here’s our promise to you, ${first}.`;
@@ -483,7 +487,7 @@ export default function JourneySteps() {
       case 'intention': {
         say = 'Only your answer counts. We never guess.';
         title = 'What are you hoping to find?';
-        hint = a.intention && !view.intention ? 'You told us this earlier. Continue, or pick another.' : undefined;
+        hint = a.intention && !view.intention ? 'You told us this earlier. Tap to confirm, or pick another.' : undefined;
         body = (
           <Options>
             {INTENTIONS.map((x) => (
@@ -491,7 +495,7 @@ export default function JourneySteps() {
             ))}
           </Options>
         );
-        cta = { label: 'Continue', disabled: !a.intention, onPress: () => void submit(() => putIntention(a, a.intention === 'OPEN_TO_EXPLORING' ? null : a.timeline).then(saveV)) };
+        cta = { label: 'Continue', tap: true, disabled: !a.intention, onPress: () => void submit(() => putIntention(a, a.intention === 'OPEN_TO_EXPLORING' ? null : a.timeline).then(saveV)) };
         break;
       }
       case 'timeline':
@@ -505,7 +509,7 @@ export default function JourneySteps() {
           </Options>
         );
         skip = next;
-        cta = { label: 'Continue', disabled: !a.timeline, onPress: () => void submit(() => putIntention(a, a.timeline).then(saveV)) };
+        cta = { label: 'Continue', tap: true, disabled: !a.timeline, onPress: () => void submit(() => putIntention(a, a.timeline).then(saveV)) };
         break;
       case 'seeking':
         say = a.intention ? `${INTENTIONS.find((x) => x.key === a.intention)?.title}, noted. We’ll only show you people who want the same.` : 'Now, who’s catching your eye?';
@@ -517,7 +521,7 @@ export default function JourneySteps() {
             ))}
           </Options>
         );
-        cta = { label: 'Continue', disabled: !a.seeking, onPress: () => void submit(() => basics({ gender: a.gender, seekingGender: a.seeking })) };
+        cta = { label: 'Continue', tap: true, disabled: !a.seeking, onPress: () => void submit(() => basics({ gender: a.gender, seekingGender: a.seeking })) };
         break;
       case 'birthday':
         say = 'Your birthday stays private. People see your age, never the date.';
@@ -558,19 +562,19 @@ export default function JourneySteps() {
             <Option title="No" on={a.kids === 'NO'} onPress={() => pick('kids', 'NO')} />
           </Options>
         );
-        cta = { label: 'Continue', disabled: !a.kids, onPress: lifestyle };
+        cta = { label: 'Continue', tap: true, disabled: !a.kids, onPress: lifestyle };
         break;
       case 'wantKids':
         say = 'Good to know early.';
         title = 'Would you like children someday?';
         body = <Options>{(Object.keys(WANTS_CHILDREN) as WantsChildren[]).map((k) => <Option key={k} title={WANTS_CHILDREN[k]} on={a.wantKids === k} onPress={() => pick('wantKids', k)} />)}</Options>;
-        cta = { label: 'Continue', disabled: !a.wantKids, onPress: lifestyle };
+        cta = { label: 'Continue', tap: true, disabled: !a.wantKids, onPress: lifestyle };
         break;
       case 'smoke':
         say = 'No judgement here.';
         title = 'Do you smoke?';
         body = <Options>{(Object.keys(SMOKING) as Smoking[]).map((k) => <Option key={k} title={SMOKING[k]} on={a.smoke === k} onPress={() => pick('smoke', k)} />)}</Options>;
-        cta = { label: 'Continue', disabled: !a.smoke, onPress: lifestyle };
+        cta = { label: 'Continue', tap: true, disabled: !a.smoke, onPress: lifestyle };
         break;
       case 'drink':
         say = 'Last lifestyle one.';
@@ -587,7 +591,7 @@ export default function JourneySteps() {
             ))}
           </Options>
         );
-        cta = { label: 'Continue', disabled: !a.drink, onPress: lifestyle };
+        cta = { label: 'Continue', tap: true, disabled: !a.drink, onPress: lifestyle };
         break;
       case 'genotype':
         say = `This one stays private, ${first}. Nobody ever sees it, not even your friends.`;
@@ -727,12 +731,16 @@ export default function JourneySteps() {
   // Some changes lead to a question that has to be asked again, so there's no jumping past it.
   const resume = index < furthest && !(on === 'goal' && a.goal === 'friends') && !(on === 'gender' && !a.seeking);
   const goBack = () => {
+    setTapped(null);
     if (!cur.cta || cur.cta.disabled) return open(furthest);
     setPos((p) => ({ ...p, jump: true }));
     cur.cta.onPress();
   };
 
+  const go = cur.cta?.onPress;
+
   return (
+    <>
     <Stage
       k={shown}
       veil={veil}
@@ -754,7 +762,7 @@ export default function JourneySteps() {
           <>
             {cur.ticks ? <View style={{ paddingBottom: 4 }}>{cur.ticks}</View> : null}
             {error ? <Text variant="footnote" weight="600" align="center" style={{ color: c.red }} accessibilityLiveRegion="assertive">{error}</Text> : null}
-            {cur.cta ? <Button title={cur.cta.label} busy={busy} disabled={cur.cta.disabled} onPress={cur.cta.onPress} /> : null}
+            {cur.cta && !cur.cta.tap ? <Button title={cur.cta.label} busy={busy} disabled={cur.cta.disabled} onPress={cur.cta.onPress} /> : null}
             {cur.skip || resume ? (
               <View style={{ flexDirection: 'row', justifyContent: 'center', gap: space.xl }}>
                 {cur.skip ? <Quiet title="Skip for Now" onPress={cur.skip} disabled={busy} /> : null}
@@ -785,6 +793,8 @@ export default function JourneySteps() {
         </>
       )}
     </Stage>
+    {!busy && tapped === on && shown === key ? <MoveOn go={() => { setTapped(null); go(); }} /> : null}
+    </>
   );
 }
 

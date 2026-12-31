@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text as RNText, View } from 'react-native';
 import Animated, { FadeInDown, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, ZoomIn, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -266,4 +266,17 @@ export function Quiet({ title, onPress, disabled }: { title: string; onPress: ()
       <RNText maxFontSizeMultiplier={1.3} style={{ color: c.secondaryLabel, fontSize: 15.5, fontWeight: '600', letterSpacing: -0.3 }}>{title}</RNText>
     </Pressable>
   );
+}
+
+/** A tapped answer shows as chosen for a moment, then moves on. Mounted while one is waiting. */
+export function MoveOn({ go }: { go: () => void }) {
+  const latest = useRef(go);
+  useEffect(() => {
+    latest.current = go;
+  });
+  useEffect(() => {
+    const t = setTimeout(() => latest.current(), DUR.base);
+    return () => clearTimeout(t);
+  }, []);
+  return null;
 }

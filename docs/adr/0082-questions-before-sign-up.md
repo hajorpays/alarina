@@ -38,8 +38,8 @@ talking stages, shaped the questions.
    childish). The app's own page, light or dark, with coral only for buttons, icons, progress and
    what you pick. The question sits on the sheet's edge and moves with it as it rises and falls to
    fit; our reply stands alone in the middle of the page. Words come in quickly one after another;
-   nothing bounces. Every screen has a button and nothing moves on until
-   it's pressed: picking an answer only marks it, then Continue (owner, 2026-12-31). The guided setup (ADR 0039) uses the same scene.
+   nothing bounces. Every page has something to press (owner, 2026-12-31): tapping
+   an answer moves on by itself, and a page that only says something waits for its Continue. The guided setup (ADR 0039) uses the same scene.
 8. No promise we can't keep: "Verified ID" is offered only while `ID_CHECK` is on, and nothing says
    "no fake profiles".
 9. Create My Account and I Have an Account carry on in the same scene (owner, 2026-12-31): email,

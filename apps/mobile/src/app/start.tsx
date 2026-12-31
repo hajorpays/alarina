@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, Text as RNText, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion, ZoomIn } from 'react-native-reanimated';
 import { planFor, questionsFor, replyFor, saveAnswers, type Answers, type PlanLine, type Question } from '@/features/start-flow';
-import { Answer, Rise, Stage, useDissolve, WhiteButton } from '@/features/scene';
+import { Answer, MoveOn, Rise, Stage, useDissolve, WhiteButton } from '@/features/scene';
 import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
 import { DUR, EASE_IN } from '@/ui/motion';
@@ -11,7 +11,7 @@ import { Button, haptic } from '@/ui/primitives';
 
 /**
  * Before sign-up (ADR 0082): a few questions, each answered back, then your plan. Type and a
- * sheet throughout, no pictures. Every screen has its button; nothing moves on until it's pressed.
+ * sheet throughout, no pictures. Tapping an answer moves on; a page that only says something has a button.
  * Answers stay on this phone.
  */
 type Stop = 'hello' | 'making' | 'ready' | 'plan' | `ask:${string}` | `reply:${string}`;
@@ -20,6 +20,8 @@ export default function Start() {
   const [at, setAt] = useState<Stop>('hello');
   const [answers, setAnswers] = useState<Answers>({});
   const [picked, setPicked] = useState<string[]>([]);
+  /** The question whose one answer was just tapped. */
+  const [tapped, setTapped] = useState<string | null>(null);
   const { shown, veil } = useDissolve<Stop>(at);
 
   const list = questionsFor(answers);
@@ -40,6 +42,7 @@ export default function Start() {
     else setAt('making');
   }
   function answer(to: Question, keys: string[]) {
+    setTapped(null);
     if (!keys.length) return;
     haptic.impact();
     setAnswers((a) => ({ ...a, [to.key]: keys }));
@@ -50,6 +53,7 @@ export default function Start() {
     haptic.tap();
     if (!to.multi) {
       setPicked([key]);
+      setTapped(to.key);
       return;
     }
     const max = to.multi;
@@ -73,6 +77,7 @@ export default function Start() {
 
   /** One step back; false when there's nothing before this. */
   const back = () => {
+    setTapped(null);
     if (at === 'hello') return false;
     if (index < 0) ask(list.length - 1);
     else if (replying) ask(index);
@@ -123,7 +128,7 @@ export default function Start() {
     }
     const chips = q.choices.length > 4;
     const on = at === shown ? picked : (answers[q.key] ?? []);
-    const rule = !q.multi ? 'Continue' : q.multi >= q.choices.length ? 'Pick Any' : `Pick Up to ${q.multi}`;
+    const rule = !q.multi ? null : q.multi >= q.choices.length ? 'Pick Any' : `Pick Up to ${q.multi}`;
     return {
       title: q.title,
       sub: q.hint,
@@ -136,7 +141,7 @@ export default function Start() {
           ))}
         </View>
       ),
-      foot: <Button title={on.length ? 'Continue' : rule} disabled={!on.length} onPress={() => answer(q, picked)} />,
+      foot: rule ? <Button title={on.length ? 'Continue' : rule} disabled={!on.length} onPress={() => answer(q, picked)} /> : null,
     };
   };
   const v = view();
@@ -161,6 +166,7 @@ export default function Start() {
       >
         {v.body}
       </Stage>
+      {q && tapped === q.key && at === shown ? <MoveOn go={() => answer(q, picked)} /> : null}
     </View>
   );
 }
