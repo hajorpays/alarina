@@ -1,27 +1,30 @@
 import type { RelationshipIntention } from '@alarina/shared';
+import { ID_CHECK } from '@/lib/config';
 import { prefs } from '@/lib/storage';
 import type { IconName } from '@/ui/icon';
 
 /**
- * Questions before sign-up (ADR 0082). One per screen, each with a short reply that answers it.
+ * Questions before sign-up (ADR 0082). One step each in a list that opens and folds, with a short reply.
  * Answers stay on this phone; after sign-up only "what you're looking for" pre-fills setup.
  */
 
 export interface Choice {
   key: string;
-  /** Short: answers are chips. */
   label: string;
+  /** A quiet second line, on answers shown as rows. */
+  detail?: string;
   /** The reply shown once this is picked (the most specific pick wins on multi-choice). */
   reply?: string;
-  /** A small icon on the quick reply. */
+  /** A small icon on the answer. */
   icon?: IconName;
 }
 
 export interface Question {
   key: string;
+  /** The step's name in the list, once it's answered or still to come. */
+  name: string;
+  icon: IconName;
   title: string;
-  /** The words set in coral, at the end of the title. */
-  accent: string;
   hint?: string;
   multi?: number;
   choices: Choice[];
@@ -31,11 +34,20 @@ export interface Question {
   self?: boolean;
 }
 
+/** What's built in for everyone. The ID line only shows while the ID check is on. */
+export const SAFETY: Choice[] = [
+  { key: 'vouch', label: 'A friend vouches', detail: 'Everyone comes through someone', icon: 'peopleLine' },
+  ...(ID_CHECK ? [{ key: 'id', label: 'Verified ID', detail: 'Checked before anyone sees you', icon: 'faceId' } as const] : []),
+  { key: 'private', label: 'Staying private', detail: 'Nothing public, nothing searchable', icon: 'lockLine' },
+  { key: 'date', label: 'Date check-ins', detail: 'A friend knows, and checks you’re home', icon: 'location' },
+];
+
 export const QUESTIONS: Question[] = [
   {
     key: 'for',
+    name: 'You',
+    icon: 'person',
     title: 'Who are you here for?',
-    accent: 'here for?',
     choices: [
       { key: 'me', label: 'Myself', icon: 'person', reply: 'Good. Let’s find your person, the private way.' },
       { key: 'friend', label: 'A friend. I’m taken', icon: 'people', reply: 'Lovely. Matchmakers are the heart of this place.' },
@@ -43,8 +55,9 @@ export const QUESTIONS: Question[] = [
   },
   {
     key: 'looking',
+    name: 'What you want',
+    icon: 'heartLine',
     title: 'What are you looking for?',
-    accent: 'looking for?',
     self: true,
     choices: [
       { key: 'MARRIAGE_ORIENTED', label: 'Marriage', icon: 'heartLine', reply: 'Then you’ll only meet people who want marriage too. No guessing.' },
@@ -54,9 +67,9 @@ export const QUESTIONS: Question[] = [
   },
   {
     key: 'lately',
+    name: 'Dating lately',
+    icon: 'bubbleLine',
     title: 'Be honest. How’s dating been lately?',
-    accent: 'lately?',
-    hint: 'Pick any.',
     multi: 6,
     self: true,
     reply: 'We hear you. It doesn’t have to feel like that.',
@@ -71,8 +84,9 @@ export const QUESTIONS: Question[] = [
   },
   {
     key: 'introduce',
+    name: 'The family question',
+    icon: 'people',
     title: '“When are you introducing someone to us?”',
-    accent: 'someone to us?”',
     hint: 'How often do you hear it?',
     self: true,
     choices: [
@@ -84,37 +98,34 @@ export const QUESTIONS: Question[] = [
   },
   {
     key: 'meet',
+    name: 'Where you’d meet',
+    icon: 'pinLine',
     title: 'Where would you rather meet your person?',
-    accent: 'your person?',
     self: true,
     reply: '4 in 10 Nigerians met their partner through friends or events. That’s exactly how this works.',
     choices: [
       { key: 'friend', label: 'Through a friend', icon: 'peopleLine' },
-      { key: 'faith', label: 'Church or mosque' },
+      { key: 'faith', label: 'Church or mosque', icon: 'sparklesLine' },
       { key: 'event', label: 'At an event', icon: 'ticket' },
       { key: 'anywhere', label: 'Anywhere, if they’re real', icon: 'globe' },
     ],
   },
   {
     key: 'safe',
+    name: 'Feeling safe',
+    icon: 'shieldLine',
     title: 'What would make you feel safe?',
-    accent: 'safe?',
-    hint: 'Meeting someone new. Pick any.',
-    multi: 4,
+    hint: 'When you’re meeting someone new.',
+    multi: SAFETY.length,
     self: true,
     reply: 'All of it is built in. Nothing to pay, nothing to switch on.',
-    choices: [
-      { key: 'vouch', label: 'A friend vouches', icon: 'peopleLine' },
-      { key: 'id', label: 'Verified ID', icon: 'faceId' },
-      { key: 'private', label: 'Staying private', icon: 'lockLine' },
-      { key: 'date', label: 'Date check-ins', icon: 'location' },
-    ],
+    choices: SAFETY,
   },
   {
     key: 'matters',
+    name: 'What matters',
+    icon: 'starOutline',
     title: 'What matters most in a partner?',
-    accent: 'a partner?',
-    hint: 'Pick up to 3.',
     multi: 3,
     self: true,
     reply: 'Noted. We’ll show you why each person fits.',
@@ -131,14 +142,15 @@ export const QUESTIONS: Question[] = [
   },
   {
     key: 'knows',
+    name: 'Your people',
+    icon: 'peopleLine',
     title: 'Who knows you best?',
-    accent: 'best?',
     reply: 'They’re your best vouch. Once you’re in, they can bring you into their circle.',
     choices: [
       { key: 'best', label: 'My best friend', icon: 'heartLine' },
       { key: 'sibling', label: 'A sibling or cousin', icon: 'people' },
       { key: 'work', label: 'A school or work friend', icon: 'bubbleLine' },
-      { key: 'faith', label: 'Someone from church or mosque' },
+      { key: 'faith', label: 'Someone from church or mosque', icon: 'sparklesLine' },
     ],
   },
 ];
@@ -149,6 +161,12 @@ export type Answers = Record<string, string[]>;
 export function questionsFor(a: Answers): Question[] {
   const friend = a.for?.[0] === 'friend';
   return QUESTIONS.filter((q) => !friend || !q.self);
+}
+
+/** What was answered, short enough for the step's row. */
+export function answerLabel(q: Question, picked: string[] | undefined): string | null {
+  const labels = q.choices.filter((c) => picked?.includes(c.key)).map((c) => c.label);
+  return labels.length ? (labels.length > 1 ? `${labels[0]} +${labels.length - 1}` : labels[0]!) : null;
 }
 
 /** The reply for what's picked: the first picked choice with its own reply, else the question's. */
@@ -193,7 +211,7 @@ export function planFor(a: Answers): PlanLine[] {
   const lately = a.lately ?? [];
   lines.push({
     title: 'Vouched for by people who know them',
-    detail: lately.includes('fake') ? 'No catfish, no fake profiles' : lately.some((x) => x === 'talking' || x === 'situationship') ? 'No endless talking stages' : 'Real people, real friends behind them',
+    detail: lately.includes('fake') ? 'Someone real stands behind each of them' : lately.some((x) => x === 'talking' || x === 'situationship') ? 'No endless talking stages' : 'Real people, real friends behind them',
   });
   const matters = (a.matters ?? []).map((k) => MATTERS[k]).filter(Boolean);
   if (matters.length) {
@@ -204,7 +222,7 @@ export function planFor(a: Answers): PlanLine[] {
   lines.push(
     safe.includes('date')
       ? { title: 'A friend has your back on dates', detail: 'Share your plan with one friend, for safety' }
-      : { title: 'Completely private', detail: 'Nobody at work can find you' },
+      : { title: 'Completely private', detail: 'Nobody can search for you' },
   );
   return lines.slice(0, 4);
 }

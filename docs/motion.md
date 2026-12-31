@@ -18,6 +18,8 @@ Use the shared tokens, never ad-hoc values:
 | `fast` | 160 ms | small things: chips, pills, icons, a row folding away |
 | `base` | 220 ms | most transitions: a card appearing, a field expanding |
 | `slow` | 320 ms | big surfaces: sheets, full-screen moves, the theme wipe |
+| `morph` | 420 ms, `EASE_MORPH` | one thing turning into another in place: a step opening or folding into its row |
+| `sweep` | 900 ms | first-run only: the coral glow crossing the whole screen before sign-up |
 | `stagger` | 50 ms | between list rows as they come in, capped at 8 rows |
 | exits | 70% of the entrance | leaving is always quicker than arriving |
 | ease | `out(cubic)` in, `in(cubic)` out | never linear, except progress and countdowns |

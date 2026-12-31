@@ -16,10 +16,10 @@ talking stages, shaped the questions.
 
 1. The welcome screen keeps the couple video. **Get Started** opens a new flow; **I have an
    account** shows the sign-in buttons as before.
-2. **How it works**: a card in the conversation with fictional people (stock models): two people
+2. **How it works**: an opening scene with fictional people (stock models): two people
    with the friend who knows them both between them, then three steps (friends vouch, you meet
    people who fit, you both say yes first).
-3. **One question at a time** in the conversation, before any account, each answered with a short
+3. **One question at a time**, before any account, each answered with a short
    reply (sometimes a card: a real statistic, the safety checklist, the qualities you chose):
    who you're here for (yourself, or a friend: then the matchmaker path); what you're looking for;
    how dating has been (talking stages, situationships, fake profiles, money talk too soon, people
@@ -33,4 +33,15 @@ talking stages, shaped the questions.
 6. Every statistic shown is real and sourced; nothing claims a match before one exists. A
    "your people are here" screen with real, rounded counts is left for later (it needs a
    rate-limited count with small numbers hidden).
-7. Look: a native iOS Messages conversation. Alárinà ("matchmaker"; the companion is not known before sign-up) in grey bubbles, your replies in coral, tails on the last bubble of a group, a frosted header with her avatar and a thin coral progress line, a timestamp and "Read" under your latest message. Answers are not styled as quick replies: a raised "Your answer" panel under each question holds full rows with a tick (two columns past four), says "Pick one", "Pick any" or "Pick up to 3", and has a full-width Send button where you pick several, so it is clear an answer is expected (owner, 2026-12-30). How it works and your plan are cards. Plain white or black background, following light and dark. Motion follows `docs/motion.md`.
+7. Look (owner, 2026-12-31, after the Fuse wallet onboarding they shared; the iOS Messages look was
+   "too basic"): a clean page that follows light and dark, with one curved coral glow. On the hello,
+   a wheel rolls through who could introduce you. **Let's Go** sends the glow up the whole screen to
+   rest at the top. The questions are one list of steps: the open step shows the question and its
+   answers, then Alárinà's reply, then folds into a quiet row with your answer (tap it to change it)
+   as the next one opens. The glow shifts shade with each step, always within coral. At the end the
+   rows gather in the middle, "Putting your plan together" becomes a tick, and the plan arrives over
+   the glow. Short replies move on by themselves (a tap goes sooner; never with reduced motion); the
+   statistic waits for Continue. Timings are `morph` and `sweep` in `docs/motion.md`. This glow is
+   the one exception to "no gradients on UI chrome".
+8. No promise we can't keep: "Verified ID" is offered only while `ID_CHECK` is on, and nothing says
+   "no fake profiles".
