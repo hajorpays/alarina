@@ -40,3 +40,9 @@
 - Faith is still never prompted (ADR 0004).
 - Answers save as the member goes, so coming back resumes at the first unanswered question.
 - The existing step editors remain for changes from You.
+- Look (owner, 2026-12-31): the same style as the questions before sign-up (ADR 0082), replacing the
+  chat. One list of steps opens and folds in place under the coral glow, and the companion speaks from
+  the glow: Obi and Phebe together at first, then yours once you've said who you are. Each answer
+  becomes a row; tapping the progress shows every answer so far, and any can be changed. Buttons stay
+  at the bottom of the screen. Questions, saving, consents and resuming are unchanged. What someone
+  said they're looking for before sign-up comes picked, and they tap to confirm it.

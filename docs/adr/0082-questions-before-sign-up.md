@@ -42,6 +42,6 @@ talking stages, shaped the questions.
    rows gather in the middle, "Putting your plan together" becomes a tick, and the plan arrives over
    the glow. Short replies move on by themselves (a tap goes sooner; never with reduced motion); the
    statistic waits for Continue. Timings are `morph` and `sweep` in `docs/motion.md`. This glow is
-   the one exception to "no gradients on UI chrome".
+   the one exception to "no gradients on UI chrome"; the guided setup after sign-up shares it (ADR 0039).
 8. No promise we can't keep: "Verified ID" is offered only while `ID_CHECK` is on, and nothing says
    "no fake profiles".

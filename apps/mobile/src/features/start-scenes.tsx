@@ -39,23 +39,25 @@ const SHRINK = 4;
 export const GLOW_H = 1.9;
 
 /** The curved glow. `y` is its top edge in points; moving it is the sweep. */
-export function Glow({ y, hue }: { y: SharedValue<number>; hue: number }) {
+export function Glow({ y, hue, flat }: { y: SharedValue<number>; hue: number; /** A straighter, crisper edge, for when words sit on a shallow band of it. */ flat?: boolean }) {
   const { width, height } = useScreen();
-  const w = width * 2.2;
+  const w = width * (flat ? 4 : 2.2);
   const h = height * GLOW_H;
   const move = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }] }));
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: (width - w) / 2, width: w, height: h }, move]}>
       {HUES.map((_, n) => (
-        <Shade key={n} n={n} on={n === hue % HUES.length} w={w} h={h} />
+        <Shade key={n} n={n} flat={flat} on={n === hue % HUES.length} w={w} h={h} />
       ))}
     </Animated.View>
   );
 }
 
 /** One shade of the glow. All of them stay in place and cross-fade, so a change never flashes. */
-function Shade({ n, on, w, h }: { n: number; on: boolean; w: number; h: number }) {
+function Shade({ n, on, w, h, flat }: { n: number; on: boolean; w: number; h: number; flat?: boolean }) {
   const [deep, soft] = HUES[n]!;
+  // Where the edge starts to soften, from the middle out.
+  const [full, a, b, d] = flat ? [0.84, 0.91, 0.94, 0.97] : [0.55, 0.8, 0.87, 0.94];
   const o = useSharedValue(on ? 1 : 0);
   useEffect(() => {
     // The new shade comes up over the old one, which only leaves once it's covered.
@@ -69,10 +71,10 @@ function Shade({ n, on, w, h }: { n: number; on: boolean; w: number; h: number }
           <Defs>
             <RadialGradient id={`glow${n}`} cx="50%" cy="50%" rx="50%" ry="50%">
               <Stop offset="0" stopColor={deep} stopOpacity={1} />
-              <Stop offset="0.55" stopColor={deep} stopOpacity={1} />
-              <Stop offset="0.8" stopColor={soft} stopOpacity={1} />
-              <Stop offset="0.87" stopColor={soft} stopOpacity={0.72} />
-              <Stop offset="0.94" stopColor={soft} stopOpacity={0.24} />
+              <Stop offset={full} stopColor={deep} stopOpacity={1} />
+              <Stop offset={a} stopColor={soft} stopOpacity={1} />
+              <Stop offset={b} stopColor={soft} stopOpacity={0.72} />
+              <Stop offset={d} stopColor={soft} stopOpacity={0.24} />
               <Stop offset="1" stopColor={soft} stopOpacity={0} />
             </RadialGradient>
           </Defs>
@@ -154,7 +156,7 @@ export const ROW = 36;
  * One step, always the same element: a quiet row (icon, name, your answer) that opens into the
  * question and folds back again. The icon travels; the words cross over as the height moves.
  */
-export function Step({ q, now, shown, answer, onEdit, onHeight, children }: { q: Question; now: boolean; shown: boolean; answer: string | null; onEdit?: () => void; onHeight: (h: number) => void; children: ReactNode }) {
+export function Step({ q, now, shown, answer, onEdit, onHeight, children }: { q: Pick<Question, 'name' | 'icon'>; now: boolean; shown: boolean; answer: string | null; onEdit?: () => void; onHeight: (h: number) => void; children: ReactNode }) {
   const { c } = usePage();
   const reduce = useReducedMotion();
   const open = useSharedValue(now ? 1 : 0);
@@ -224,7 +226,7 @@ export function Step({ q, now, shown, answer, onEdit, onHeight, children }: { q:
   );
 }
 
-const heading = { fontSize: 29, lineHeight: 34, fontWeight: '700', letterSpacing: -1 } as const;
+export const heading = { fontSize: 29, lineHeight: 34, fontWeight: '700', letterSpacing: -1 } as const;
 
 /** The open step while it's asking: the question, then the answers. */
 export function Ask({ q, picked, onTap, onDone }: { q: Question; picked: string[]; onTap: (key: string) => void; onDone: () => void }) {
@@ -250,7 +252,8 @@ export function Ask({ q, picked, onTap, onDone }: { q: Question; picked: string[
   );
 }
 
-function Answer({ ch, chip, multi, on, onPress }: { ch: Choice; chip: boolean; multi: boolean; on: boolean; onPress: () => void }) {
+/** One answer: a row with an icon, or a chip. */
+export function Answer({ ch, chip, multi, on, onPress }: { ch: Choice; chip: boolean; multi: boolean; on: boolean; onPress: () => void }) {
   const { c } = usePage();
   const t = useSharedValue(on ? 1 : 0);
   useEffect(() => {

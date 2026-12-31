@@ -15,8 +15,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
-import { radius, rounded, space } from '@/theme/tokens';
-import { useColors } from '@/theme/use-theme';
+import { radius, space } from '@/theme/tokens';
+import { usePage } from '@/features/start-scenes';
 import { Icon, type IconName } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { Mascot, type MascotName } from '@/ui/mascot';
@@ -66,7 +66,7 @@ export function SetupWin({
   photo: boolean;
   buddy: MascotName;
 }) {
-  const c = useColors();
+  const { c, page } = usePage();
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
   const ring = useSharedValue(reduce ? 1 : 0);
@@ -122,7 +122,7 @@ export function SetupWin({
   ];
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background, paddingTop: insets.top, paddingBottom: insets.bottom + space.md }}>
+    <View style={{ flex: 1, backgroundColor: page, paddingTop: insets.top, paddingBottom: insets.bottom + space.md }}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: space.lg, paddingVertical: space.xl, gap: space.xxl }} showsVerticalScrollIndicator={false} bounces={false}>
         {/* The moment: your photo, the ring closing, the check. */}
         <View style={{ alignItems: 'center', gap: space.lg }}>
@@ -136,17 +136,17 @@ export function SetupWin({
               {photo ? <PersonPhoto own style={{ width: '100%', height: '100%' }} /> : <Mascot name={buddy} size={120} mood="cheer" />}
             </Animated.View>
             {/* A badge on a photo: one of the allowed exceptions to bare icons (docs/brand.md › Icons). */}
-            <Animated.View style={[{ position: 'absolute', right: 10, bottom: 10, width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint, borderWidth: 4, borderColor: c.background }, sealStyle]}>
+            <Animated.View style={[{ position: 'absolute', right: 10, bottom: 10, width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: c.tint, borderWidth: 4, borderColor: page }, sealStyle]}>
               <Icon name="check" size={18} color="#FFFFFF" weight="bold" />
             </Animated.View>
           </View>
 
           <Animated.View entering={reduce ? undefined : FadeInDown.delay(RING_MS + 80).duration(420)} style={{ alignItems: 'center', gap: 6 }}>
-            <Text variant="largeTitle" weight="800" align="center" accessibilityRole="header" style={{ fontFamily: rounded, letterSpacing: -0.5 }}>
+            <Text variant="largeTitle" weight="800" align="center" accessibilityRole="header" style={{ letterSpacing: -0.5 }}>
               {title}
             </Text>
             {goal ? (
-              <Text variant="title3" weight="700" align="center" style={{ fontFamily: rounded, color: c.tint }}>
+              <Text variant="title3" weight="700" align="center" style={{ color: c.tint }}>
                 {`Meet ${goal}`}
               </Text>
             ) : null}
@@ -154,7 +154,7 @@ export function SetupWin({
         </View>
 
         {/* What's ready: two calm rows, each a bold label with a quiet line under it. */}
-        <Animated.View entering={reduce ? undefined : FadeInDown.delay(RING_MS + 300).duration(420)} style={{ borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.surface, paddingHorizontal: space.lg }}>
+        <Animated.View entering={reduce ? undefined : FadeInDown.delay(RING_MS + 300).duration(420)} style={{ borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: c.fill, paddingHorizontal: space.lg }}>
           {ready.map((r, i) => (
             <View key={r.title} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.md, paddingVertical: space.lg, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: c.separator }}>
               <View style={{ paddingTop: 2 }}>

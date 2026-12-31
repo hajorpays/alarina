@@ -28,10 +28,10 @@ export const mascotName = (name: string | undefined | null): MascotName => (name
  * gele (Phebe). It pops in, breathes, blinks and glances around. `onInk` for dark cards: the
  * headwear turns white so it doesn't disappear. Still with reduced motion or `still`.
  */
-export function Mascot({ name, size = 96, mood = 'happy', still, onInk, calm, style }: { name: MascotName; size?: number; mood?: 'happy' | 'cheer' | 'calm'; still?: boolean; onInk?: boolean; /** No pop-in: it arrives some other way. */ calm?: boolean; style?: ViewStyle }) {
+export function Mascot({ name, size = 96, mood = 'happy', still, onInk, onTint, calm, style }: { name: MascotName; size?: number; mood?: 'happy' | 'cheer' | 'calm'; still?: boolean; onInk?: boolean; /** On coral: a white bubble. */ onTint?: boolean; /** No pop-in: it arrives some other way. */ calm?: boolean; style?: ViewStyle }) {
   const c = useColors();
-  const body = c.tint;
-  const ink = onInk ? '#FFFFFF' : c.label;
+  const body = onTint ? '#FFFFFF' : c.tint;
+  const ink = onTint ? '#111114' : onInk ? '#FFFFFF' : c.label;
   const face = '#111114';
   const reduce = useReducedMotion();
   const moving = !still && !reduce;

@@ -53,6 +53,7 @@ export function WebDateInput({
       borderRadius: 999,
       alignSelf: wide ? 'stretch' : undefined,
       width: wide ? '100%' : undefined,
+      boxSizing: 'border-box',
       textAlign: 'center',
       cursor: 'pointer',
       accentColor: c.tint,

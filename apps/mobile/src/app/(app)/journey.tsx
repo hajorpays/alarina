@@ -1,13 +1,13 @@
-import JourneyChat from '@/features/journey-chat';
+import JourneySteps from '@/features/journey-steps';
 import JourneyClassic from '@/features/journey-classic';
 
 /**
  * The guided setup (ADR 0039). Two styles; change this one word to switch:
- * 'chat' — a conversation with your companion, with your card filling in at the top;
+ * 'steps' — one list of steps that open and fold under the coral glow, with your companion speaking from it;
  * 'classic' — one question per screen with a progress bar.
  */
-const SETUP_STYLE: 'chat' | 'classic' = 'chat';
+const SETUP_STYLE: 'steps' | 'classic' = 'steps';
 
 export default function Journey() {
-  return SETUP_STYLE === 'chat' ? <JourneyChat /> : <JourneyClassic />;
+  return SETUP_STYLE === 'steps' ? <JourneySteps /> : <JourneyClassic />;
 }
