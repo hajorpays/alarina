@@ -38,7 +38,7 @@ import { JOURNEY_DONE } from '@/features/onboarding';
 import { PhotoGrid } from '@/features/photo-grid';
 import { SetupWin } from '@/features/setup-win';
 import { startIntention } from '@/features/start-flow';
-import { Answer, Stage, useDissolve } from '@/features/scene';
+import { Answer, Quiet, Stage, useDissolve } from '@/features/scene';
 import { api, errorMessage } from '@/lib/api';
 import { recommenderPath } from '@/features/become-recommender';
 import { useSession } from '@/lib/session';
@@ -207,12 +207,12 @@ export default function JourneySteps() {
   const { me, refreshMe } = useSession();
   const [view, setView] = useState<ParticipantView>();
   const [a, setA] = useState<Answers>();
-  const [index, setIndex] = useState(0);
+  // Where they are; the furthest question reached, so changing an earlier answer can jump straight
+  // back; and `jump`: once this change is saved, go there rather than on to the next.
+  const [{ index, furthest }, setPos] = useState({ index: 0, furthest: 0, jump: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [loadError, setLoadError] = useState<string>();
-  // The furthest question reached, so changing an earlier answer can jump straight back.
-  const [furthest, setFurthest] = useState(0);
   // Every answer so far, as one list.
   const [overview, setOverview] = useState(false);
 
@@ -227,8 +227,7 @@ export default function JourneySteps() {
         const answers = fromView(v, me?.preferredName?.trim() ?? '');
         setA(answers);
         const first = stepsFor(answers.goal, answers.intention, v.matchingDetailsEnabled).findIndex((s) => !answered(s, v));
-        setIndex(Math.max(0, first));
-        setFurthest(Math.max(0, first));
+        setPos({ index: Math.max(0, first), furthest: Math.max(0, first), jump: false });
         // What they said before sign-up comes picked; they confirm it here (ADR 0082).
         if (!answers.intention) void startIntention().then((said) => said && setA((cur) => (cur && !cur.intention ? { ...cur, intention: said } : cur)));
       })
@@ -254,7 +253,7 @@ export default function JourneySteps() {
     haptic.tap();
     setError(undefined);
     // Steps already saved stay saved; going back just lets you change them.
-    setIndex((i) => Math.max(0, i - 1));
+    setPos((p) => ({ ...p, index: Math.max(0, p.index - 1) }));
     return true;
   }, [index, busy, overview]);
 
@@ -277,30 +276,15 @@ export default function JourneySteps() {
   const next = () => {
     haptic.tap();
     setError(undefined);
-    setIndex((i) => {
-      const to = Math.min(i + 1, steps.length - 1);
-      setFurthest((f) => Math.max(f, to));
-      return to;
+    setPos((p) => {
+      const to = Math.min(p.jump ? p.furthest : p.index + 1, steps.length - 1);
+      return { index: to, furthest: Math.max(p.furthest, to), jump: false };
     });
   };
-  /** A single tap answers and moves on. */
-  const pick = <K extends keyof Answers>(k: K, v: Answers[K], save?: (ans: Answers) => Promise<void>) => {
+  /** Picking shows as chosen; the button below moves on. */
+  const pick = <K extends keyof Answers>(k: K, v: Answers[K]) => {
     set(k, v);
     haptic.tap();
-    if (save && a) void submit(() => save({ ...a, [k]: v }));
-    else setTimeout(next, 220);
-  };
-
-  /**
-   * "Find someone for me" and "Both" mean you're single: say so once, here, and move on (ADR 0048).
-   * "Help my friends" goes on to ask, because a matchmaker may be single or not.
-   */
-  const chooseGoal = (g: Goal) => {
-    if (g === 'friends' || a?.rel === 'SINGLE') return pick('goal', g);
-    pick('goal', g, async () => {
-      saveV(await api<ParticipantView>('/participants/me/relationship-status', { method: 'PUT', body: { status: 'SINGLE' } }));
-      set('rel', 'SINGLE');
-    });
   };
 
   async function submit(fn: () => Promise<void>) {
@@ -310,6 +294,7 @@ export default function JourneySteps() {
       await fn();
       next();
     } catch (e) {
+      setPos((p) => ({ ...p, jump: false }));
       setError(errorMessage(e));
       haptic.warning();
     } finally {
@@ -320,6 +305,12 @@ export default function JourneySteps() {
   const saveV = (v: ParticipantView) => setView(v);
   const basics = async (body: object) => saveV(await api<ParticipantView>('/participants/me/basics', { method: 'PATCH', body }));
   const preferences = async (body: object) => saveV(await api<ParticipantView>('/participants/me/preferences', { method: 'PATCH', body }));
+
+  /** The four lifestyle answers save together, once the last is in; after that, on every change. */
+  const lifestyle = () => {
+    if (!a?.kids || !a.wantKids || !a.smoke || !a.drink) return next();
+    void submit(() => preferences({ hasChildren: a.kids === 'YES', wantsChildren: a.wantKids, smoking: a.smoke, drinking: a.drink, dealBreakers: [] }));
+  };
 
   async function finish() {
     if (!a) return;
@@ -349,7 +340,7 @@ export default function JourneySteps() {
         {loadError ? (
           <>
             <Text align="center" color="secondaryLabel">{loadError}</Text>
-            <Pressable onPress={() => router.back()} accessibilityRole="button"><Text weight="700">Close</Text></Pressable>
+            <Button title="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/discover'))} />
           </>
         ) : (
           <ActivityIndicator color={c.label} />
@@ -381,29 +372,43 @@ export default function JourneySteps() {
         body = (
           <Options>
             {/* Someone who said they're not single only helps friends (ADR 0048). */}
-            {view.recommenderOnly ? null : <Option icon="heart" title="Find someone for me" body="I’m single and ready to meet someone" on={a.goal === 'me'} onPress={() => chooseGoal('me')} />}
-            <Option icon="people" title="Help my friends find love" body="I’m here as a matchmaker" on={a.goal === 'friends'} onPress={() => chooseGoal('friends')} />
-            {view.recommenderOnly ? null : <Option icon="sparkles" title="Both" body="Find someone, and play cupid for friends" on={a.goal === 'both'} onPress={() => chooseGoal('both')} />}
+            {view.recommenderOnly ? null : <Option icon="heart" title="Find someone for me" body="I’m single and ready to meet someone" on={a.goal === 'me'} onPress={() => pick('goal', 'me')} />}
+            <Option icon="people" title="Help my friends find love" body="I’m here as a matchmaker" on={a.goal === 'friends'} onPress={() => pick('goal', 'friends')} />
+            {view.recommenderOnly ? null : <Option icon="sparkles" title="Both" body="Find someone, and play cupid for friends" on={a.goal === 'both'} onPress={() => pick('goal', 'both')} />}
           </Options>
         );
+        cta = {
+          label: 'Continue',
+          disabled: !a.goal,
+          // "Find someone for me" and "Both" mean you're single: saved once, here (ADR 0048).
+          // "Help my friends" goes on to ask, because a matchmaker may be single or not.
+          onPress: () => {
+            if (a.goal === 'friends' || a.rel === 'SINGLE') return next();
+            void submit(async () => {
+              saveV(await api<ParticipantView>('/participants/me/relationship-status', { method: 'PUT', body: { status: 'SINGLE' } }));
+              set('rel', 'SINGLE');
+            });
+          },
+        };
         break;
       case 'status': {
         // Only matchmakers see this: they may be single themselves, or married, engaged or taken.
         say = 'A matchmaker! Lovely. One quick thing first.';
         title = 'And you, what’s your status?';
         hint = 'Private, never shown to anyone. If you’re single, you can meet someone here too, anytime.';
-        const save = async (ans: Answers) => {
-          saveV(await api<ParticipantView>('/participants/me/relationship-status', { method: 'PUT', body: { status: ans.rel } }));
+        const save = async () => {
+          saveV(await api<ParticipantView>('/participants/me/relationship-status', { method: 'PUT', body: { status: a.rel } }));
           // Married, engaged or in a relationship: here to help friends, never to date (ADR 0048).
-          if (ans.rel !== 'SINGLE') set('goal', 'friends');
+          if (a.rel !== 'SINGLE') set('goal', 'friends');
         };
         body = (
           <Options>
             {RELATIONSHIP_STATUS_KEYS.map((k) => (
-              <Option key={k} icon={k === 'SINGLE' ? 'heart' : 'people'} title={k === 'SINGLE' ? 'Yes, I’m single' : RELATIONSHIP_STATUSES[k]} on={a.rel === k} onPress={() => pick('rel', k, save)} />
+              <Option key={k} icon={k === 'SINGLE' ? 'heart' : 'people'} title={k === 'SINGLE' ? 'Yes, I’m single' : RELATIONSHIP_STATUSES[k]} on={a.rel === k} onPress={() => pick('rel', k)} />
             ))}
           </Options>
         );
+        cta = { label: 'Continue', disabled: !a.rel, onPress: () => void submit(save) };
         break;
       }
       case 'name':
@@ -432,10 +437,11 @@ export default function JourneySteps() {
         body = (
           <Options>
             {genderKeys.map((g) => (
-              <Option key={g} icon="person" title={GENDERS[g]} on={a.gender === g} onPress={() => { set('seeking', null); pick('gender', g); }} />
+              <Option key={g} icon="person" title={GENDERS[g]} on={a.gender === g} onPress={() => { if (g !== a.gender) set('seeking', null); pick('gender', g); }} />
             ))}
           </Options>
         );
+        cta = { label: 'Continue', disabled: !a.gender, onPress: () => (a.seeking ? void submit(() => basics({ gender: a.gender, seekingGender: a.seeking })) : next()) };
         break;
       case 'promise':
         say = `Before we go on, here’s our promise to you, ${first}.`;
@@ -477,15 +483,15 @@ export default function JourneySteps() {
       case 'intention': {
         say = 'Only your answer counts. We never guess.';
         title = 'What are you hoping to find?';
-        hint = a.intention && !view.intention ? 'You told us this earlier. Tap to confirm, or pick another.' : undefined;
-        const save = (ans: Answers) => putIntention(ans, ans.intention === 'OPEN_TO_EXPLORING' ? null : ans.timeline).then(saveV);
+        hint = a.intention && !view.intention ? 'You told us this earlier. Continue, or pick another.' : undefined;
         body = (
           <Options>
             {INTENTIONS.map((x) => (
-              <Option key={x.key} icon={x.icon} title={x.title} body={x.body} on={a.intention === x.key} onPress={() => pick('intention', x.key, save)} />
+              <Option key={x.key} icon={x.icon} title={x.title} body={x.body} on={a.intention === x.key} onPress={() => pick('intention', x.key)} />
             ))}
           </Options>
         );
+        cta = { label: 'Continue', disabled: !a.intention, onPress: () => void submit(() => putIntention(a, a.intention === 'OPEN_TO_EXPLORING' ? null : a.timeline).then(saveV)) };
         break;
       }
       case 'timeline':
@@ -494,11 +500,12 @@ export default function JourneySteps() {
         body = (
           <Options>
             {(Object.keys(MARRIAGE_TIMELINES) as MarriageTimeline[]).map((k) => (
-              <Option key={k} title={MARRIAGE_TIMELINES[k]} on={a.timeline === k} onPress={() => pick('timeline', k, (ans) => putIntention(ans, k).then(saveV))} />
+              <Option key={k} title={MARRIAGE_TIMELINES[k]} on={a.timeline === k} onPress={() => pick('timeline', k)} />
             ))}
           </Options>
         );
         skip = next;
+        cta = { label: 'Continue', disabled: !a.timeline, onPress: () => void submit(() => putIntention(a, a.timeline).then(saveV)) };
         break;
       case 'seeking':
         say = a.intention ? `${INTENTIONS.find((x) => x.key === a.intention)?.title}, noted. We’ll only show you people who want the same.` : 'Now, who’s catching your eye?';
@@ -506,10 +513,11 @@ export default function JourneySteps() {
         body = (
           <Options>
             {seekingKeys.map((g) => (
-              <Option key={g} icon="heart" title={SEEKING_LABELS[g]} on={a.seeking === g} onPress={() => pick('seeking', g, (ans) => basics({ gender: ans.gender, seekingGender: g }))} />
+              <Option key={g} icon="heart" title={SEEKING_LABELS[g]} on={a.seeking === g} onPress={() => pick('seeking', g)} />
             ))}
           </Options>
         );
+        cta = { label: 'Continue', disabled: !a.seeking, onPress: () => void submit(() => basics({ gender: a.gender, seekingGender: a.seeking })) };
         break;
       case 'birthday':
         say = 'Your birthday stays private. People see your age, never the date.';
@@ -550,16 +558,19 @@ export default function JourneySteps() {
             <Option title="No" on={a.kids === 'NO'} onPress={() => pick('kids', 'NO')} />
           </Options>
         );
+        cta = { label: 'Continue', disabled: !a.kids, onPress: lifestyle };
         break;
       case 'wantKids':
         say = 'Good to know early.';
         title = 'Would you like children someday?';
         body = <Options>{(Object.keys(WANTS_CHILDREN) as WantsChildren[]).map((k) => <Option key={k} title={WANTS_CHILDREN[k]} on={a.wantKids === k} onPress={() => pick('wantKids', k)} />)}</Options>;
+        cta = { label: 'Continue', disabled: !a.wantKids, onPress: lifestyle };
         break;
       case 'smoke':
         say = 'No judgement here.';
         title = 'Do you smoke?';
         body = <Options>{(Object.keys(SMOKING) as Smoking[]).map((k) => <Option key={k} title={SMOKING[k]} on={a.smoke === k} onPress={() => pick('smoke', k)} />)}</Options>;
+        cta = { label: 'Continue', disabled: !a.smoke, onPress: lifestyle };
         break;
       case 'drink':
         say = 'Last lifestyle one.';
@@ -571,11 +582,12 @@ export default function JourneySteps() {
                 key={k}
                 title={DRINKING[k]}
                 on={a.drink === k}
-                onPress={() => pick('drink', k, (ans) => preferences({ hasChildren: ans.kids === 'YES', wantsChildren: ans.wantKids, smoking: ans.smoke, drinking: k, dealBreakers: [] }))}
+                onPress={() => pick('drink', k)}
               />
             ))}
           </Options>
         );
+        cta = { label: 'Continue', disabled: !a.drink, onPress: lifestyle };
         break;
       case 'genotype':
         say = `This one stays private, ${first}. Nobody ever sees it, not even your friends.`;
@@ -706,13 +718,19 @@ export default function JourneySteps() {
     haptic.tap();
     setError(undefined);
     setOverview(false);
-    setIndex(Math.min(i, steps.length - 1));
+    setPos((p) => ({ ...p, index: Math.min(i, steps.length - 1), jump: false }));
   };
   const counted = steps.filter((x): x is Exclude<StepId, 'done'> => x !== 'done');
   const parts = CHAPTERS.map((ch) => ({ name: ch.name, steps: counted.filter((s) => ch.steps.includes(s)) })).filter((p) => p.steps.length);
   // A short path that is all one part (matchmakers) shows a bar per question instead.
   const bars = parts.length < 2 ? counted.map((_, i) => (i < index ? 1 : 0)) : parts.map((p) => p.steps.filter((s) => counted.indexOf(s) < index).length / p.steps.length);
-  const resume = index < furthest;
+  // Some changes lead to a question that has to be asked again, so there's no jumping past it.
+  const resume = index < furthest && !(on === 'goal' && a.goal === 'friends') && !(on === 'gender' && !a.seeking);
+  const goBack = () => {
+    if (!cur.cta || cur.cta.disabled) return open(furthest);
+    setPos((p) => ({ ...p, jump: true }));
+    cur.cta.onPress();
+  };
 
   return (
     <Stage
@@ -740,7 +758,7 @@ export default function JourneySteps() {
             {cur.skip || resume ? (
               <View style={{ flexDirection: 'row', justifyContent: 'center', gap: space.xl }}>
                 {cur.skip ? <Quiet title="Skip for Now" onPress={cur.skip} disabled={busy} /> : null}
-                {resume ? <Quiet title="Back to Where I Was" onPress={() => open(furthest)} disabled={busy} /> : null}
+                {resume ? <Quiet title="Back to Where I Was" onPress={goBack} disabled={busy} /> : null}
               </View>
             ) : null}
           </>
@@ -819,15 +837,6 @@ function replyText(s: StepId, a: Answers, age: number | null): string {
     default:
       return '';
   }
-}
-
-function Quiet({ title, onPress, disabled }: { title: string; onPress: () => void; disabled?: boolean }) {
-  const c = useColors();
-  return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" style={({ pressed }) => ({ height: 44, justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}>
-      <RNText maxFontSizeMultiplier={1.3} style={{ color: c.secondaryLabel, fontSize: 15.5, fontWeight: '600', letterSpacing: -0.3 }}>{title}</RNText>
-    </Pressable>
-  );
 }
 
 /** The goal, in one sentence built from your own answers: "a marriage-minded man, 28–35, near Lekki". */

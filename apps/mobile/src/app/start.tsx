@@ -1,41 +1,34 @@
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform, Pressable, StyleSheet, Text as RNText, View } from 'react-native';
-import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated';
+import { BackHandler, Platform, Text as RNText, View } from 'react-native';
+import Animated, { FadeIn, useReducedMotion, ZoomIn } from 'react-native-reanimated';
 import { planFor, questionsFor, replyFor, saveAnswers, type Answers, type PlanLine, type Question } from '@/features/start-flow';
 import { Answer, Rise, Stage, useDissolve, WhiteButton } from '@/features/scene';
 import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
-import { DUR, EASE_IN, EASE_MORPH } from '@/ui/motion';
+import { DUR, EASE_IN } from '@/ui/motion';
 import { Button, haptic } from '@/ui/primitives';
 
 /**
  * Before sign-up (ADR 0082): a few questions, each answered back, then your plan. Type and a
- * sheet throughout, no pictures. Answers stay on this phone.
+ * sheet throughout, no pictures. Every screen has its button; nothing moves on until it's pressed.
+ * Answers stay on this phone.
  */
 type Stop = 'hello' | 'making' | 'ready' | 'plan' | `ask:${string}` | `reply:${string}`;
 
 export default function Start() {
-  const c = useColors();
-  const reduce = useReducedMotion();
   const [at, setAt] = useState<Stop>('hello');
   const [answers, setAnswers] = useState<Answers>({});
   const [picked, setPicked] = useState<string[]>([]);
   const { shown, veil } = useDissolve<Stop>(at);
-  /** A single tap shows as chosen for a moment, then answers. */
-  const [pending, setPending] = useState<string | null>(null);
 
   const list = questionsFor(answers);
   const find = (s: Stop) => list.findIndex((q) => s === `ask:${q.key}` || s === `reply:${q.key}`);
   const index = find(at);
   const q = list[find(shown)];
   const replying = at.startsWith('reply:');
-  const reply = replying && list[index] ? (replyFor(list[index], answers[list[index].key] ?? []) ?? '') : '';
-  // The statistic is worth a longer look, and with reduced motion nothing moves by itself.
-  const waits = at === 'reply:meet' || reduce;
 
   function ask(i: number) {
-    setPending(null);
     const next = list[i];
     if (!next) return;
     setPicked(answers[next.key] ?? []);
@@ -48,17 +41,15 @@ export default function Start() {
   }
   function answer(to: Question, keys: string[]) {
     if (!keys.length) return;
-    setPending(null);
     haptic.impact();
     setAnswers((a) => ({ ...a, [to.key]: keys }));
     setAt(`reply:${to.key}`);
   }
   function tap(to: Question, key: string) {
-    if (pending || replying) return; // Already answered; it's on its way.
+    if (at !== shown) return; // Already on its way.
     haptic.tap();
     if (!to.multi) {
       setPicked([key]);
-      setPending(key);
       return;
     }
     const max = to.multi;
@@ -70,39 +61,18 @@ export default function Start() {
     });
   }
 
-  // What happens by itself: a short reply moves on once there's been time to read it, and the plan
-  // arrives.
-  const next = useRef({ onward, answer });
+  // The one thing that happens by itself: the plan is ready.
   useEffect(() => {
-    next.current = { onward, answer };
-  });
-  const asking = index >= 0 && !replying ? list[index] : undefined;
-  useEffect(() => {
-    if (!pending || !asking) return;
-    const t = setTimeout(() => next.current.answer(asking, [pending]), reduce ? 0 : 240);
-    return () => clearTimeout(t);
-  }, [pending, asking, reduce]);
-  const auto = replying && !waits;
-  useEffect(() => {
-    if (!auto) return;
-    const t = setTimeout(() => next.current.onward(), Math.min(4600, 1700 + reply.length * 32));
-    return () => clearTimeout(t);
-  }, [auto, at, reply.length]);
-  useEffect(() => {
-    if (at !== 'making' && at !== 'ready') return;
-    const t = setTimeout(
-      () => {
-        if (at === 'making') haptic.success();
-        setAt(at === 'making' ? 'ready' : 'plan');
-      },
-      at === 'making' ? 2000 : 1300,
-    );
+    if (at !== 'making') return;
+    const t = setTimeout(() => {
+      haptic.success();
+      setAt('ready');
+    }, 1800);
     return () => clearTimeout(t);
   }, [at]);
 
   /** One step back; false when there's nothing before this. */
   const back = () => {
-    setPending(null);
     if (at === 'hello') return false;
     if (index < 0) ask(list.length - 1);
     else if (replying) ask(index);
@@ -122,7 +92,8 @@ export default function Start() {
 
   async function finish() {
     await saveAnswers(answers);
-    router.replace({ pathname: '/sign-in', params: { ready: '1' } });
+    // Pushed, so Back returns to the plan with everything still picked.
+    router.push('/sign-in?from=create' as Href);
   }
 
   const friend = answers.for?.[0] === 'friend';
@@ -134,29 +105,25 @@ export default function Start() {
         foot: (
           <>
             <Button title="Let’s Go" onPress={() => ask(0)} />
-            <WhiteButton title="I Have an Account" onPress={() => router.replace('/sign-in')} />
+            <WhiteButton title="I Have an Account" onPress={() => router.push('/sign-in?from=have' as Href)} />
           </>
         ),
       };
     if (shown === 'making' || shown === 'ready')
       return {
         title: shown === 'making' ? 'Putting your plan together…' : 'Your plan is ready.',
-        foot: (
-          <View style={{ height: 56, alignItems: 'center', justifyContent: 'center' }} accessibilityLiveRegion="polite">
-            {shown === 'making' ? <Making /> : <Animated.View entering={reduce ? undefined : ZoomIn.duration(DUR.base).easing(EASE_IN)}><Icon name="checkCircle" size={34} color={c.tint} /></Animated.View>}
-          </View>
-        ),
+        foot: <Button title="See My Plan" busy={shown === 'making'} onPress={() => setAt('plan')} />,
       };
     if (shown === 'plan') return { title: friend ? 'Here’s how you’ll help your people.' : 'Here’s how we’ll find your person.', body: <Plan lines={planFor(answers)} />, foot: <Button title="Create My Account" onPress={() => void finish()} /> };
     if (!q) return { title: '' };
     if (shown.startsWith('reply:')) {
       const text = replyFor(q, answers[q.key] ?? []) ?? '';
       if (q.key === 'meet') return { title: 'You’re in good company.', body: <Stat />, foot: <Button title="Continue" onPress={onward} /> };
-      return { title: text, foot: waits ? <Button title="Continue" onPress={onward} /> : <View style={{ height: 56 }} /> };
+      return { title: text, foot: <Button title="Continue" onPress={onward} /> };
     }
     const chips = q.choices.length > 4;
     const on = at === shown ? picked : (answers[q.key] ?? []);
-    const rule = !q.multi ? null : q.multi >= q.choices.length ? 'Pick Any' : `Pick Up to ${q.multi}`;
+    const rule = !q.multi ? 'Continue' : q.multi >= q.choices.length ? 'Pick Any' : `Pick Up to ${q.multi}`;
     return {
       title: q.title,
       sub: q.hint,
@@ -169,7 +136,7 @@ export default function Start() {
           ))}
         </View>
       ),
-      foot: rule ? <Button title={on.length ? 'Continue' : rule} disabled={!on.length} onPress={() => answer(q, picked)} /> : null,
+      foot: <Button title={on.length ? 'Continue' : rule} disabled={!on.length} onPress={() => answer(q, picked)} />,
     };
   };
   const v = view();
@@ -194,22 +161,6 @@ export default function Start() {
       >
         {v.body}
       </Stage>
-      {auto && shown === at ? <Pressable onPress={onward} accessibilityRole="button" accessibilityLabel="Continue" style={[StyleSheet.absoluteFill, { top: 120 }]} /> : null}
-    </View>
-  );
-}
-
-/** The plan being put together: a line that fills. */
-function Making() {
-  const c = useColors();
-  const w = useSharedValue(0);
-  useEffect(() => {
-    w.set(withTiming(1, { duration: 1900, easing: EASE_MORPH }));
-  }, [w]);
-  const style = useAnimatedStyle(() => ({ width: `${w.get() * 100}%` }));
-  return (
-    <View style={{ width: 180, height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: c.fill }}>
-      <Animated.View style={[{ height: 6, borderRadius: 3, backgroundColor: c.tint }, style]} />
     </View>
   );
 }

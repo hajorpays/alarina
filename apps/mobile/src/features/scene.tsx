@@ -257,3 +257,13 @@ export function WhiteButton({ title, onPress }: { title: string; onPress: () => 
     </Pressable>
   );
 }
+
+/** A small text button. */
+export function Quiet({ title, onPress, disabled }: { title: string; onPress: () => void; disabled?: boolean }) {
+  const c = useColors();
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" style={({ pressed }) => ({ height: 44, justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}>
+      <RNText maxFontSizeMultiplier={1.3} style={{ color: c.secondaryLabel, fontSize: 15.5, fontWeight: '600', letterSpacing: -0.3 }}>{title}</RNText>
+    </Pressable>
+  );
+}

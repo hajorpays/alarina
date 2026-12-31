@@ -23,10 +23,11 @@ import { useScreen } from '@/lib/screen';
 import { useSession } from '@/lib/session';
 import { rounded, space } from '@/theme/tokens';
 import { Icon, type IconName } from '@/ui/icon';
-import { ForceScheme, useColors } from '@/theme/use-theme';
+import { ForceScheme, useColors, useIsDark } from '@/theme/use-theme';
 import { CountdownRing, GoogleG } from '@/features/auth-art';
+import { Quiet, Stage, useDissolve } from '@/features/scene';
 import { AuthBack, AuthBackdrop, AuthButton, AuthLogo, AuthSteps, AuthTitle, Coral, CORAL, INK, WHITE_50, WHITE_70 } from '@/features/auth-ui';
-import { Banner, haptic, Text } from '@/ui/primitives';
+import { Banner, Button, haptic, Text } from '@/ui/primitives';
 import { SwitchCard } from '@/ui/onboard';
 import { CAPTION_H, DemoCaption, DemoFullScreen, PhoneDemo, phoneWidthFor, useDemo } from '@/features/phone-demo';
 import { WelcomeVideo } from '@/features/welcome-video';
@@ -47,17 +48,28 @@ const deviceLabel = (IS_WEB ? 'Web browser · MyAlárinà' : `${Device.modelName
 
 /** Web: the verifier waits here (this tab only) while the page goes to Google and back. */
 const GOOGLE_VERIFIER = 'alarina.google-verifier';
+/** Web: which page went to Google, so coming back never lands on the welcome screen instead. */
+const GOOGLE_FROM = 'alarina.google-from';
+
+/**
+ * Coming from the questions before sign-up (ADR 0082): 'create' after the plan, 'have' for "I have
+ * an account". Both carry on in the same scene; neither shows the welcome screen again.
+ */
+type From = 'create' | 'have';
+const asFrom = (v: unknown): From | null => (v === 'create' || v === 'have' ? v : null);
 
 /** Web: what Google sent back to /sign-in, read once and removed from the address bar. */
-function takeGoogleReturn(): { outcome: string; handoff?: string; verifier?: string } | null {
+function takeGoogleReturn(): { outcome: string; handoff?: string; verifier?: string; from: From | null } | null {
   if (!IS_WEB || typeof window === 'undefined') return null;
   const params = new URLSearchParams(window.location.search);
   const outcome = params.get('google');
   if (!outcome) return null;
   const verifier = window.sessionStorage.getItem(GOOGLE_VERIFIER) ?? undefined;
   window.sessionStorage.removeItem(GOOGLE_VERIFIER);
+  const from = asFrom(window.sessionStorage.getItem(GOOGLE_FROM));
+  window.sessionStorage.removeItem(GOOGLE_FROM);
   window.history.replaceState(null, '', window.location.pathname);
-  return { outcome, handoff: params.get('handoff') ?? undefined, verifier };
+  return { outcome, handoff: params.get('handoff') ?? undefined, verifier, from };
 }
 
 
@@ -71,9 +83,10 @@ export default function SignIn() {
   const { height, width } = useScreen();
   /** The welcome screen first; Sign in and Create account open the forms. */
   const [landing, setLanding] = useState(true);
-  // Back from the questions before sign-up (ADR 0082): show the sign-in buttons straight away.
-  const ready = useLocalSearchParams<{ ready?: string }>().ready === '1';
-  const [signingIn, setSigningIn] = useState(ready);
+  const param = asFrom(useLocalSearchParams<{ from?: string }>().from);
+  const [returned, setReturned] = useState<From | null>(null);
+  const from = param ?? returned;
+  const [signingIn, setSigningIn] = useState(false);
   const { completeSignIn } = useSession();
   const [step, setStep] = useState<Step>('start');
   const [email, setEmail] = useState('');
@@ -87,7 +100,7 @@ export default function SignIn() {
   const reduce = useReducedMotion();
   const [fullDemo, setFullDemo] = useState(false);
   // The app's four screens; they play only while someone can see them.
-  const demo = useDemo(landing && step === 'start' && (WELCOME === 'demo' || fullDemo));
+  const demo = useDemo(landing && !from && step === 'start' && (WELCOME === 'demo' || fullDemo));
   const [google, setGoogle] = useState(false);
   /** Sign in with Apple (ADR 0035): iPhone only, when the server has it on. */
   const [apple, setApple] = useState(false);
@@ -209,6 +222,7 @@ export default function SignIn() {
       if (IS_WEB) {
         // The whole page goes to Google and comes back to /sign-in (an allowed web origin).
         window.sessionStorage.setItem(GOOGLE_VERIFIER, verifier);
+        if (from) window.sessionStorage.setItem(GOOGLE_FROM, from);
         const query = new URLSearchParams({ client: 'web', return: `${window.location.origin}/sign-in`, challenge, device: deviceLabel });
         window.location.assign(`${WEB_URL}/api/v1/auth/google/start?${query.toString()}`);
         await new Promise(() => {}); // stays busy while the page leaves
@@ -253,7 +267,11 @@ export default function SignIn() {
   useEffect(() => {
     const back = takeGoogleReturn();
     // Finished after this render, not inside the effect itself.
-    if (back) void Promise.resolve().then(() => runGoogle(() => googleReturned(back.outcome, back.handoff, back.verifier)));
+    if (back)
+      void Promise.resolve().then(() => {
+        setReturned(back.from);
+        return runGoogle(() => googleReturned(back.outcome, back.handoff, back.verifier));
+      });
     // Runs once, on arriving back from Google.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -396,6 +414,44 @@ export default function SignIn() {
     setLanding(true);
   };
 
+  /* ───────────── From the questions: the same scene carries on, all the way in ───────────── */
+  if (from)
+    return (
+      <Continue
+        from={from}
+        step={step}
+        email={email}
+        onEmail={setEmail}
+        code={code}
+        onCode={(v) => {
+          setCode(v);
+          if (v.length === 6) void verify(false, v);
+        }}
+        onVerify={() => void verify(false)}
+        onSend={() => {
+          if (step === 'start') track('sign_in_started', { method: 'email' });
+          void requestCode();
+        }}
+        resendIn={resendIn}
+        adult={adult}
+        onAdult={setAdult}
+        terms={terms}
+        onTerms={setTerms}
+        onConsent={submitConsent}
+        onLegal={openLegal}
+        onApple={apple ? () => void continueWithApple() : undefined}
+        onGoogle={google ? () => void continueWithGoogle() : undefined}
+        busy={busy}
+        error={error}
+        onBack={() => {
+          if (step === 'code') return editDetails();
+          if (step === 'consent') return restart();
+          if (router.canGoBack()) router.back();
+          else router.replace('/start' as Href);
+        }}
+      />
+    );
+
   /* ───────────── The welcome screen: the app’s four screens, animated in a phone ───────────── */
   if (landing && step === 'start' && WELCOME === 'video') {
     const primary = apple ? (
@@ -428,11 +484,11 @@ export default function SignIn() {
                 maxFontSizeMultiplier={1.3}
                 style={{ color: '#FFFFFF', fontSize: 34, lineHeight: 39, fontWeight: '800', letterSpacing: -1.1, textAlign: 'center' }}
               >
-                {ready ? 'Last step.\nMake it ' : 'Love finds you\nthrough '}
-                <Coral>{ready ? 'yours.' : 'your people.'}</Coral>
+                {'Love finds you\nthrough '}
+                <Coral>your people.</Coral>
               </RNText>
               <Text variant="callout" align="center" style={{ color: WHITE_70, lineHeight: 22, maxWidth: 300 }}>
-                {ready ? 'Your answers stay on this phone. Sign in to save your plan.' : 'Meet singles your friends vouch for. Nothing is ever public.'}
+                Meet singles your friends vouch for. Nothing is ever public.
               </Text>
             </Animated.View>
 
@@ -641,6 +697,132 @@ export default function SignIn() {
   );
 }
 
+/** Creating an account (or signing in) straight from the questions: email, code, then you're in. */
+function Continue({ from, step, email, onEmail, code, onCode, onVerify, onSend, resendIn, adult, onAdult, terms, onTerms, onConsent, onLegal, onApple, onGoogle, busy, error, onBack }: {
+  from: From;
+  step: Step;
+  email: string;
+  onEmail: (v: string) => void;
+  code: string;
+  onCode: (v: string) => void;
+  onVerify: () => void;
+  onSend: () => void;
+  resendIn: number;
+  adult: boolean;
+  onAdult: (v: boolean) => void;
+  terms: boolean;
+  onTerms: (v: boolean) => void;
+  onConsent: () => void;
+  onLegal: () => void;
+  onApple?: () => void;
+  onGoogle?: () => void;
+  busy: boolean;
+  error?: string;
+  onBack: () => void;
+}) {
+  const c = useColors();
+  const dark = useIsDark();
+  const { shown, veil } = useDissolve<Step>(step);
+  const problem = error ? <Text variant="footnote" weight="600" align="center" style={{ color: c.red }} accessibilityLiveRegion="assertive">{error}</Text> : null;
+  const create = from === 'create';
+  const at = { start: 0, code: 1, consent: 2 }[step];
+  const common = { k: shown, veil, onBack, locked: busy || shown !== step, bars: create ? [1, at > 0 ? 1 : 0, at > 1 ? 1 : 0] : undefined, barsLabel: 'Creating your account' };
+
+  if (shown === 'code')
+    return (
+      <Stage
+        {...common}
+        title="Check your email."
+        sub={`We sent a 6-digit code to ${email.trim()}.`}
+        footer={
+          <>
+            {problem}
+            <Button title="Continue" busy={busy} disabled={code.length !== 6} onPress={onVerify} />
+            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: space.xl }}>
+              <Quiet title={resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend Code'} onPress={onSend} disabled={resendIn > 0 || busy} />
+              <Quiet title="Change Email" onPress={onBack} disabled={busy} />
+            </View>
+          </>
+        }
+      >
+        <CodeInput value={code} onChange={onCode} disabled={busy} onSheet />
+      </Stage>
+    );
+
+  if (shown === 'consent')
+    return (
+      <Stage
+        {...common}
+        title="Two quick things."
+        sub="Then your account is ready."
+        footer={
+          <>
+            {problem}
+            <Button title="Create My Account" busy={busy} disabled={!adult || !terms} onPress={onConsent} />
+            <View style={{ alignItems: 'center' }}>
+              <Quiet title="Read the Terms and Privacy Notice" onPress={onLegal} />
+            </View>
+          </>
+        }
+      >
+        <SwitchCard label="I'm 18 or older" value={adult} onChange={onAdult} />
+        <SwitchCard label="I agree to the Terms and Privacy Notice" value={terms} onChange={onTerms} />
+      </Stage>
+    );
+
+  return (
+    <Stage
+      {...common}
+      title={create ? 'Create your account.' : 'Welcome back.'}
+      sub={create ? 'This saves your plan. Nobody is told you joined.' : 'Sign in with the email you joined with.'}
+      footer={
+        <>
+          {problem}
+          <Button title="Email Me a Code" busy={busy} disabled={!email.trim()} onPress={onSend} />
+          {onApple ? (
+            <View style={{ height: 56, opacity: busy ? 0.6 : 1 }}>
+              <AppleAuthentication.AppleAuthenticationButton
+                buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+                buttonStyle={dark ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                cornerRadius={28}
+                style={{ width: '100%', height: 56 }}
+                onPress={() => {
+                  haptic.tap();
+                  onApple();
+                }}
+              />
+            </View>
+          ) : null}
+          {onGoogle ? (
+            <Pressable onPress={onGoogle} disabled={busy} accessibilityRole="button" style={({ pressed }) => ({ height: 56, borderRadius: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: c.fill, opacity: pressed || busy ? 0.6 : 1 })}>
+              <GoogleG size={19} />
+              <Text weight="600" style={{ fontSize: 16.5, letterSpacing: -0.3 }}>Continue with Google</Text>
+            </Pressable>
+          ) : null}
+        </>
+      }
+    >
+      <TextInput
+        value={email}
+        onChangeText={onEmail}
+        placeholder="you@example.com"
+        placeholderTextColor={c.tertiaryLabel}
+        selectionColor={c.tint}
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        textContentType="emailAddress"
+        keyboardType="email-address"
+        returnKeyType="go"
+        onSubmitEditing={onSend}
+        maxFontSizeMultiplier={1.5}
+        accessibilityLabel="Email address"
+        style={{ height: 56, paddingHorizontal: 20, borderRadius: 28, borderCurve: 'continuous', backgroundColor: c.fill, color: c.label, fontSize: 17, fontWeight: '500' }}
+      />
+    </Stage>
+  );
+}
+
 /** A dark glass field with a leading icon; it glows coral while you type in it. */
 function Field({ icon, trailing, ...props }: TextInputProps & { icon: IconName; trailing?: ReactNode }) {
   const [focus, setFocus] = useState(false);
@@ -766,13 +948,13 @@ function GoogleBadge() {
   );
 }
 
-function CodeInput({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled: boolean }) {
+function CodeInput({ value, onChange, disabled, onSheet }: { value: string; onChange: (v: string) => void; disabled: boolean; /** On a sheet of the same colour as the boxes. */ onSheet?: boolean }) {
   const ref = useRef<ComponentRef<typeof TextInput>>(null);
   return (
     <Pressable onPress={() => ref.current?.focus()} accessible={false} style={{ alignItems: 'center' }}>
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'center', alignSelf: 'stretch', gap: space.sm }}>
         {Array.from({ length: 6 }, (_, i) => (
-          <CodeBox key={i} char={value[i]} active={i === value.length && !disabled} gapAfter={i === 2} />
+          <CodeBox key={i} char={value[i]} active={i === value.length && !disabled} gapAfter={i === 2} onSheet={onSheet} />
         ))}
       </View>
       <TextInput
@@ -792,7 +974,7 @@ function CodeInput({ value, onChange, disabled }: { value: string; onChange: (v:
   );
 }
 
-function CodeBox({ char, active, gapAfter }: { char?: string; active: boolean; gapAfter: boolean }) {
+function CodeBox({ char, active, gapAfter, onSheet }: { char?: string; active: boolean; gapAfter: boolean; onSheet?: boolean }) {
   const c = useColors();
   const blink = useSharedValue(1);
   useEffect(() => {
@@ -807,18 +989,19 @@ function CodeBox({ char, active, gapAfter }: { char?: string; active: boolean; g
   return (
     <View
       style={{
-        width: 48,
+        flex: 1,
+        maxWidth: 48,
         height: 62,
         marginRight: gapAfter ? space.sm : 0,
         borderRadius: 16,
         borderCurve: 'continuous',
-        backgroundColor: c.surface,
+        backgroundColor: onSheet ? c.fill : c.surface,
         borderWidth: 2,
         borderColor: active ? c.tint : char ? c.fillStrong : 'transparent',
         alignItems: 'center',
         justifyContent: 'center',
         shadowColor: active ? c.tint : '#000',
-        shadowOpacity: active ? 0.22 : 0.04,
+        shadowOpacity: onSheet ? 0 : active ? 0.22 : 0.04,
         shadowRadius: active ? 12 : 6,
         shadowOffset: { width: 0, height: 3 },
       }}
