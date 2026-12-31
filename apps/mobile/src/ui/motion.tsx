@@ -7,7 +7,7 @@ import { prefs } from '@/lib/storage';
  * Motion tokens and helpers (docs/motion.md). Use these, never ad-hoc numbers: crisp in, quicker
  * out, 50 ms between rows, less motion the more something is used, none with reduced motion.
  */
-export const DUR = { instant: 100, fast: 160, base: 220, slow: 320, morph: 420, sweep: 900 } as const;
+export const DUR = { instant: 100, fast: 160, base: 220, slow: 320, morph: 420 } as const;
 export const STAGGER = 50;
 export const STAGGER_CAP = 8;
 export const EASE_IN = Easing.out(Easing.cubic);

@@ -1,9 +1,7 @@
 import { router } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { Children, useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, TextInput, View } from 'react-native';
-import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Children, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { ActivityIndicator, BackHandler, Platform, Pressable, Text as RNText, TextInput, View } from 'react-native';
+import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import {
   CITIES,
   citiesIn,
@@ -41,18 +39,17 @@ import { JOURNEY_DONE } from '@/features/onboarding';
 import { PhotoGrid } from '@/features/photo-grid';
 import { SetupWin } from '@/features/setup-win';
 import { startIntention } from '@/features/start-flow';
-import { Answer, Glow, GLOW_H, GlowButton, goodbye, heading, ROW, Step, usePage } from '@/features/start-scenes';
+import { Answer, Stage, useDissolve } from '@/features/scene';
 import { api, errorMessage } from '@/lib/api';
 import { recommenderPath } from '@/features/become-recommender';
 import { useSession } from '@/lib/session';
 import { prefs } from '@/lib/storage';
-import { useScreen } from '@/lib/screen';
 import { space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
-import { DUR, EASE_IN, EASE_MORPH, stagger } from '@/ui/motion';
+import { DUR, EASE_IN, stagger } from '@/ui/motion';
 import { confirmBeOpen } from '@/features/open-switch';
-import { Mascot, mascotName, type MascotName } from '@/ui/mascot';
+import { mascotName, type MascotName } from '@/ui/mascot';
 import { RangeSlider, SelectField, TagCloud } from '@/ui/onboard';
 import { Button, haptic, Text } from '@/ui/primitives';
 import { confirm } from '@/ui/action-sheet';
@@ -104,13 +101,8 @@ const ROWS: Record<Exclude<StepId, 'done'>, { name: string; icon: IconName }> = 
   how: { name: 'Meeting people', icon: 'heartHand' },
 };
 
-/** The companion's strip under the header, and the glow that always shows below it. */
-const STRIP = 74;
-const SWEEP = Easing.bezier(0.5, 0, 0.15, 1);
-/** Steps that end with a button or a skip, so no upcoming rows sit between the answer and it. */
-const PINNED: StepId[] = ['name', 'meet', 'promise', 'standards', 'timeline', 'birthday', 'place', 'ages', 'genotype', 'interests', 'photo', 'bio', 'how'];
-
-const SKIRT = 50;
+/** Steps where what they say is a privacy promise, so it's never left out on a short screen. */
+const KEEP: StepId[] = ['promise', 'birthday', 'place', 'genotype', 'photo'];
 
 function stepsFor(goal: Goal | null, intention: RelationshipIntention | null, matchingDetails: boolean): StepId[] {
   if (goal === 'friends') return FRIENDS_ONLY;
@@ -211,16 +203,13 @@ function answered(step: StepId, v: ParticipantView): boolean {
 }
 
 /**
- * The guided setup for someone new (ADR 0039), in the style of the questions before sign-up
- * (ADR 0082): one list of steps that open and fold in place under the coral glow, with your
- * companion (Obi or Phebe) speaking from it. Answers save as you go, so leaving and coming back
- * picks up where you stopped. Tap the progress to see every answer and change any of them.
+ * The guided setup for someone new (ADR 0039), in the same scene as the questions before sign-up
+ * (ADR 0082): your companion (Obi or Phebe) asks from the edge of a sheet, one thing at a time.
+ * Answers save as you go, so leaving and coming back picks up where you stopped. Tap the progress
+ * to see every answer and change any of them.
  */
 export default function JourneySteps() {
-  const { c, page } = usePage();
-  const insets = useSafeAreaInsets();
-  const reduce = useReducedMotion();
-  const { height } = useScreen();
+  const c = useColors();
   const { me, refreshMe } = useSession();
   const [view, setView] = useState<ParticipantView>();
   const [a, setA] = useState<Answers>();
@@ -230,13 +219,8 @@ export default function JourneySteps() {
   const [loadError, setLoadError] = useState<string>();
   // The furthest question reached, so changing an earlier answer can jump straight back.
   const [furthest, setFurthest] = useState(0);
-  // New members meet Obi and Phebe first, before the first question.
-  const [introDone, setIntroDone] = useState(false);
   // Every answer so far, as one list.
   const [overview, setOverview] = useState(false);
-  const [openH, setOpenH] = useState(300);
-  const [viewH, setViewH] = useState(0);
-  const list = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
     api<ParticipantView>('/participants/me')
@@ -266,7 +250,7 @@ export default function JourneySteps() {
   // ask the first questions; Obi or Phebe takes over from "I'm …".
   const early = step === 'goal' || step === 'status' || step === 'name' || step === 'gender';
   const buddy = mascotName(companion.name);
-  const face: Face = early && !a?.gender ? 'guide' : buddy;
+  const speakers: readonly MascotName[] = early && !a?.gender ? BOTH : [buddy];
   const first = a?.name.trim().split(/\s+/)[0] || 'friend';
   const age = a?.dob ? ageFrom(a.dob) : null;
 
@@ -365,33 +349,15 @@ export default function JourneySteps() {
     router.replace(a.ways.includes('create') ? '/circle/mine' : a.ways.includes('join') ? '/circles' : '/discover');
   }
 
-  /* ───── The layout: as many rows around the open step as fit, and the glow over the rest ───── */
-  const counted = steps.filter((x): x is Exclude<StepId, 'done'> => x !== 'done');
-  const intro = !!view && !introDone && index === 0 && view.status === 'NOT_STARTED';
-  const pinned = PINNED.includes(step);
-  const stripTop = insets.top + 54;
-  const listTop = stripTop + STRIP;
-  const fit = Math.max(0, Math.floor((viewH - SKIRT - openH) / ROW));
-  const before = Math.min(index, 3, fit);
-  const after = pinned ? 0 : Math.min(2, counted.length - 1 - index, fit - before);
-  const least = listTop + SKIRT;
-  const edge = overview || !viewH ? least : Math.max(least, Math.min(height * 0.5, listTop + viewH - openH - (before + after) * ROW + 16));
-  const introY = height * 0.45;
-  const y = useSharedValue(introY);
-  const glowY = intro || !view ? introY : edge - height * GLOW_H;
-  useEffect(() => {
-    // Across the whole screen the first time; after that it only follows the list.
-    const far = Math.abs(y.get() - glowY) > height * 0.8;
-    y.set(withTiming(glowY, { duration: reduce ? 0 : far ? DUR.sweep : DUR.morph, easing: far ? SWEEP : EASE_MORPH }));
-  }, [glowY, height, reduce, y]);
-  // A new step always starts at its question; the full list starts near where you are.
-  useEffect(() => {
-    list.current?.scrollTo({ y: overview ? Math.max(0, (index - 5) * ROW) : 0, animated: false });
-  }, [index, overview]);
+  // What's on screen, a beat behind `step` while the blur passes over.
+  const key: StepId | 'all' = overview ? 'all' : step;
+  const { shown, veil } = useDissolve<StepId | 'all'>(key);
+  const listing = shown === 'all';
+  const on: StepId = listing ? step : shown;
 
   if (!a || !view) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg, backgroundColor: page, padding: space.xl }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg, backgroundColor: c.background, padding: space.xl }}>
         {loadError ? (
           <>
             <Text align="center" color="secondaryLabel">{loadError}</Text>
@@ -486,9 +452,8 @@ export default function JourneySteps() {
         break;
       case 'meet':
         mood = 'cheer';
-        say = `${companion.meaning}. That’s my name.`;
-        title = `I’m ${companion.name}, your guide`;
-        body = <Lines items={guideLines(a.goal === 'friends')} />;
+        say = `${companion.meaning}. I’ll bring you a word each day, and a cheer when you ${a.goal === 'friends' ? 'bring a friend in' : 'make a move'}.`;
+        title = `Hello ${first}, I’m ${companion.name}.`;
         cta = { label: 'Let’s Go', onPress: next };
         break;
       case 'promise':
@@ -732,10 +697,10 @@ export default function JourneySteps() {
     return { say, title, hint, body, cta, skip, ticks, mood };
   };
 
-  const cur = screen(step);
+  const cur = screen(on);
 
   // The finish is its own moment, full screen: a win, not one more step in the list.
-  if (step === 'done') {
+  if (on === 'done') {
     return (
       <SetupWin
         title={a.goal === 'friends' ? `Welcome, ${first}!` : `You’re in, ${first}!`}
@@ -764,102 +729,67 @@ export default function JourneySteps() {
     setOverview(false);
     setIndex(Math.min(i, steps.length - 1));
   };
-  const chapter = Math.max(0, CHAPTERS.findIndex((ch) => ch.steps.includes(step)));
-  const resume = !overview && index < furthest;
-  const foot = Math.max(insets.bottom, 12) + 10;
+  const counted = steps.filter((x): x is Exclude<StepId, 'done'> => x !== 'done');
+  const parts = CHAPTERS.map((ch) => ({ name: ch.name, steps: counted.filter((s) => ch.steps.includes(s)) })).filter((p) => p.steps.length);
+  // A short path that is all one part (matchmakers) shows a bar per question instead.
+  const bars = parts.length < 2 ? counted.map((_, i) => (i < index ? 1 : 0)) : parts.map((p) => p.steps.filter((s) => counted.indexOf(s) < index).length / p.steps.length);
+  const resume = index < furthest;
 
   return (
-    <View style={{ flex: 1, backgroundColor: page, overflow: 'hidden' }}>
-      <StatusBar style={intro ? 'auto' : 'light'} animated />
-      <Glow y={y} hue={intro ? 0 : chapter} flat />
-
-      {intro ? (
-        <Hello
-          top={introY}
-          foot={foot}
-          onLater={leave}
-          onGo={() => {
-            haptic.impact();
-            setIntroDone(true);
-          }}
-        />
-      ) : (
-        <>
-          <Header
-            steps={counted}
-            at={index}
-            busy={busy}
-            open={overview}
-            onBack={index > 0 || overview ? back : undefined}
-            onList={() => {
-              haptic.tap();
-              setOverview((o) => !o);
-            }}
-            onLeave={leave}
-            top={insets.top}
-          />
-          <Companion key={face} face={face} step={overview ? 'all' : step} mood={cur.mood} say={overview ? 'Everything so far. Tap any answer to change it.' : cur.say} top={stripTop} roomy={edge - SKIRT - stripTop > 196} />
-
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-            <View style={{ height: listTop }} />
-            {/* The first time, the words wait for the glow to pass over. */}
-            <Animated.View entering={reduce ? undefined : FadeIn.duration(DUR.slow).delay(420)} style={{ flex: 1 }}>
-            <ScrollView
-              ref={list}
-              onLayout={(e) => setViewH(e.nativeEvent.layout.height)}
-              keyboardShouldPersistTaps="handled"
-              alwaysBounceVertical={false}
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 26, paddingTop: SKIRT }}
-            >
-              <View pointerEvents={busy ? 'none' : 'auto'}>
-                {counted.map((s, i) => {
-                  const now = !overview && i === index;
-                  const reached = i <= furthest && (i < furthest || i < index);
-                  const it = screen(s);
-                  return (
-                    <Step
-                      key={s}
-                      q={ROWS[s]}
-                      now={now}
-                      shown={overview || (i >= index - before && i <= index + after)}
-                      answer={reached ? replyText(s, a, age) : null}
-                      onEdit={!now && (reached || (overview && i <= furthest)) ? () => open(i) : undefined}
-                      onHeight={setOpenH}
-                    >
-                      <View style={{ gap: 18 }}>
-                        <View style={{ gap: 5 }}>
-                          <RNText accessibilityRole="header" maxFontSizeMultiplier={1.3} style={[heading, { color: c.label }]}>{it.title}</RNText>
-                          {it.hint ? <RNText maxFontSizeMultiplier={1.4} style={{ color: c.secondaryLabel, fontSize: 16, lineHeight: 21, letterSpacing: -0.3 }}>{it.hint}</RNText> : null}
-                        </View>
-                        {it.body}
-                      </View>
-                    </Step>
-                  );
-                })}
+    <Stage
+      k={shown}
+      veil={veil}
+      title={listing ? 'Everything so far.' : cur.title}
+      sub={listing ? 'Tap any answer to change it.' : cur.say}
+      keepSub={!listing && KEEP.includes(on)}
+      who={speakers}
+      locked={busy || shown !== key}
+      bars={bars}
+      barsLabel={`${parts.find((p) => p.steps.includes(counted[Math.min(index, counted.length - 1)]!))?.name}. Step ${index + 1} of ${counted.length}. See all your answers`}
+      onBars={() => {
+        haptic.tap();
+        setOverview((o) => !o);
+      }}
+      onBack={index > 0 || overview ? back : undefined}
+      onClose={leave}
+      footer={
+        listing ? (
+          <Button title="Continue" onPress={() => open(furthest)} />
+        ) : (
+          <>
+            {cur.ticks ? <View style={{ paddingBottom: 4 }}>{cur.ticks}</View> : null}
+            {error ? <Text variant="footnote" weight="600" align="center" style={{ color: c.red }} accessibilityLiveRegion="assertive">{error}</Text> : null}
+            {cur.cta ? <Button title={cur.cta.label} busy={busy} disabled={cur.cta.disabled} onPress={cur.cta.onPress} /> : null}
+            {cur.skip || resume ? (
+              <View style={{ flexDirection: 'row', justifyContent: 'center', gap: space.xl }}>
+                {cur.skip ? <Quiet title="Skip for Now" onPress={cur.skip} disabled={busy} /> : null}
+                {resume ? <Quiet title="Back to Where I Was" onPress={() => open(furthest)} disabled={busy} /> : null}
               </View>
-            </ScrollView>
-            </Animated.View>
-
-            <View style={{ paddingHorizontal: 26, paddingTop: 8, paddingBottom: foot, gap: 6 }}>
-              {!overview && cur.ticks ? <View style={{ paddingBottom: 6 }}>{cur.ticks}</View> : null}
-              {error ? <Text variant="footnote" weight="600" align="center" style={{ color: c.red }} accessibilityLiveRegion="assertive">{error}</Text> : null}
-              {overview ? (
-                <Button title="Continue" onPress={() => open(furthest)} />
-              ) : cur.cta ? (
-                <Button title={cur.cta.label} busy={busy} disabled={cur.cta.disabled} onPress={cur.cta.onPress} />
-              ) : null}
-              {!overview && (cur.skip || resume) ? (
-                <View style={{ flexDirection: 'row', justifyContent: 'center', gap: space.xl }}>
-                  {cur.skip ? <Quiet title="Skip for Now" onPress={cur.skip} disabled={busy} /> : null}
-                  {resume ? <Quiet title="Back to Where I Was" onPress={() => open(furthest)} disabled={busy} /> : null}
-                </View>
-              ) : null}
-            </View>
-          </KeyboardAvoidingView>
+            ) : null}
+          </>
+        )
+      }
+    >
+      {listing ? (
+        <View>
+          {counted.map((s, i) => {
+            const reached = i < furthest || i < index;
+            return (
+              <Pressable key={s} onPress={() => open(i)} disabled={i > furthest} accessibilityRole="button" accessibilityLabel={reached ? `${ROWS[s].name}: ${replyText(s, a, age)}. Change` : ROWS[s].name} style={({ pressed }) => ({ height: 46, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.5 : reached || i === furthest ? 1 : 0.4 })}>
+                <Icon name={ROWS[s].icon} size={18} color={reached ? c.tint : c.tertiaryLabel} />
+                <RNText maxFontSizeMultiplier={1.2} style={{ color: c.label, fontSize: 16, fontWeight: '500', letterSpacing: -0.3 }}>{ROWS[s].name}</RNText>
+                <RNText maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ flex: 1, textAlign: 'right', color: c.secondaryLabel, fontSize: 15, letterSpacing: -0.25 }}>{reached ? replyText(s, a, age) : ''}</RNText>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : on === 'meet' ? null : (
+        <>
+          {cur.hint ? <RNText maxFontSizeMultiplier={1.4} style={{ color: c.secondaryLabel, fontSize: 15.5, lineHeight: 21, letterSpacing: -0.2 }}>{cur.hint}</RNText> : null}
+          {cur.body}
         </>
       )}
-    </View>
+    </Stage>
   );
 }
 
@@ -916,92 +846,11 @@ function replyText(s: StepId, a: Answers, age: number | null): string {
   }
 }
 
-/** Who's talking: Obi or Phebe, or both together before we know which one walks with you. */
-type Face = MascotName | 'guide';
-
-/**
- * Your companion on the glow, saying one thing about this step. Big when the step is short and
- * there's room; beside its words when the step needs the screen.
- */
-function Companion({ face, step, mood, say, top, roomy }: { face: Face; step: string; mood: 'happy' | 'cheer' | 'calm'; say: string; top: number; roomy: boolean }) {
-  const reduce = useReducedMotion();
-  const size = roomy ? 96 : face === 'guide' ? 46 : 54;
-  return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: top + (roomy ? 8 : 0), left: 26, right: 26, height: roomy ? undefined : STRIP, flexDirection: roomy ? 'column' : 'row', alignItems: roomy ? 'flex-start' : 'center', gap: roomy ? 10 : 14 }}>
-      <View style={{ flexDirection: 'row', gap: roomy ? 8 : 2 }}>
-        {(face === 'guide' ? (['Obi', 'Phebe'] as const) : [face]).map((n) => (
-          <Mascot key={`${n}${size}`} name={n} size={size} mood={mood} onTint />
-        ))}
-      </View>
-      <Animated.View key={step} entering={reduce ? undefined : FadeInDown.duration(DUR.slow).delay(120).easing(EASE_IN)} style={roomy ? undefined : { flex: 1 }} accessibilityLiveRegion="polite">
-        <RNText numberOfLines={3} maxFontSizeMultiplier={1.15} style={roomy ? { color: '#FFFFFF', fontSize: 23, lineHeight: 28, fontWeight: '700', letterSpacing: -0.7 } : { color: '#FFFFFF', fontSize: 16, lineHeight: 21, fontWeight: '600', letterSpacing: -0.3 }}>
-          {say}
-        </RNText>
-      </Animated.View>
-    </View>
-  );
-}
-
-/** Back, how far along you are (tap it for every answer so far), and finish later. */
-function Header({ steps, at, busy, open, onBack, onList, onLeave, top }: { steps: StepId[]; at: number; busy: boolean; open: boolean; onBack?: () => void; onList: () => void; onLeave: () => void; top: number }) {
-  const parts = CHAPTERS.map((ch) => ({ name: ch.name, steps: steps.filter((s) => ch.steps.includes(s)) })).filter((p) => p.steps.length);
-  // A short path that is all one part (matchmakers) shows a bar per question instead.
-  const byStep = parts.length < 2;
-  const fills = byStep ? steps.map((_, i) => (i < at ? 1 : 0)) : parts.map((p) => p.steps.filter((s) => steps.indexOf(s) < at).length / p.steps.length);
-  const part = parts.findIndex((p) => p.steps.includes(steps[at]!));
-  const where = `Step ${at + 1} of ${steps.length}`;
-  const press = ({ pressed }: { pressed: boolean }) => ({ width: 44, height: 44, alignItems: 'center' as const, justifyContent: 'center' as const, opacity: pressed ? 0.5 : 1 });
-  return (
-    <View style={{ position: 'absolute', zIndex: 1, top: top + 4, left: 14, right: 14, height: 44, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      {onBack ? (
-        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" style={press}>
-          <Icon name="back" size={21} color="#FFFFFF" weight="semibold" />
-        </Pressable>
-      ) : (
-        <View style={{ width: 12 }} />
-      )}
-      <Pressable
-        onPress={onList}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={`${byStep ? '' : `${parts[part]?.name}. `}${where}. See all your answers`}
-        style={({ pressed }) => ({ flex: 1, height: 44, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.6 : 1 })}
-      >
-        <View style={{ flex: 1, flexDirection: 'row', gap: 5 }}>
-          {fills.map((f, i) => (
-            <Bar key={i} fill={f} />
-          ))}
-        </View>
-        {busy ? (
-          <ActivityIndicator size="small" color="#FFFFFF" />
-        ) : (
-          <RNText maxFontSizeMultiplier={1.2} style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{at + 1} of {steps.length}</RNText>
-        )}
-        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={12} color="#FFFFFF" weight="semibold" />
-      </Pressable>
-      <Pressable onPress={onLeave} accessibilityRole="button" accessibilityLabel="Finish setup later" style={press}>
-        <Icon name="close" size={17} color="#FFFFFF" weight="semibold" />
-      </Pressable>
-    </View>
-  );
-}
-
-function Bar({ fill }: { fill: number }) {
-  const reduce = useReducedMotion();
-  const w = useSharedValue(fill);
-  useEffect(() => {
-    w.set(withTiming(fill, { duration: reduce ? 0 : DUR.morph, easing: EASE_MORPH }));
-  }, [fill, reduce, w]);
-  const style = useAnimatedStyle(() => ({ width: `${w.get() * 100}%` }));
-  return (
-    <View style={{ flex: 1, height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.35)' }}>
-      <Animated.View style={[{ height: '100%', borderRadius: 2, backgroundColor: '#FFFFFF' }, style]} />
-    </View>
-  );
-}
+/** Both of them ask until we know which one walks with you. */
+const BOTH = ['Obi', 'Phebe'] as const;
 
 function Quiet({ title, onPress, disabled }: { title: string; onPress: () => void; disabled?: boolean }) {
-  const { c } = usePage();
+  const c = useColors();
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" style={({ pressed }) => ({ height: 44, justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}>
       <RNText maxFontSizeMultiplier={1.3} style={{ color: c.secondaryLabel, fontSize: 15.5, fontWeight: '600', letterSpacing: -0.3 }}>{title}</RNText>
@@ -1050,55 +899,11 @@ function Option({ icon, title, body, on, onPress, multi, chip }: { icon?: IconNa
   return <Answer ch={{ key: title, label: title, detail: body, icon }} chip={!!chip} multi={!!multi} on={on} onPress={onPress} />;
 }
 
-/** Obi and Phebe say hello, before the first step. */
-function Hello({ top, foot, onGo, onLater }: { top: number; foot: number; onGo: () => void; onLater: () => void }) {
-  const { c } = usePage();
-  const insets = useSafeAreaInsets();
-  const reduce = useReducedMotion();
-  const { width } = useScreen();
-  const size = Math.min(150, width * 0.38, top - insets.top - 110);
-  const enter = (delay: number) => (reduce ? undefined : FadeInDown.duration(DUR.slow).delay(delay).easing(EASE_IN));
-  return (
-    <Animated.View exiting={goodbye(reduce)} style={[StyleSheet.absoluteFill, { paddingBottom: foot }]}>
-      <View style={{ height: top + 14, paddingTop: insets.top + 48, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 18 }}>
-        {(['Obi', 'Phebe'] as const).map((n, i) => (
-          <Animated.View key={n} entering={enter(120 + i * 160)} style={{ alignItems: 'center', gap: 6 }}>
-            <RNText maxFontSizeMultiplier={1.2} style={{ color: c.label, fontSize: 19, fontWeight: '700', letterSpacing: -0.5 }}>{n}</RNText>
-            <Mascot name={n} size={size} mood={i === 0 ? 'cheer' : 'happy'} />
-          </Animated.View>
-        ))}
-      </View>
-      <View style={{ flex: 1 }} />
-      <View style={{ paddingHorizontal: 26, gap: 26 }}>
-        <Animated.View entering={enter(80)} style={{ gap: 12 }}>
-          <RNText accessibilityRole="header" maxFontSizeMultiplier={1.2} style={{ color: '#FFFFFF', fontSize: 38, lineHeight: 41, fontWeight: '700', letterSpacing: -1.5 }}>Now, let’s get you ready</RNText>
-          <RNText maxFontSizeMultiplier={1.3} style={{ color: 'rgba(255,255,255,0.92)', fontSize: 16.5, lineHeight: 23, letterSpacing: -0.3 }}>
-            Obi or Phebe will walk with you. It takes about 5 minutes, and nobody is told you joined.
-          </RNText>
-        </Animated.View>
-        <Animated.View entering={enter(180)}>
-          <GlowButton title="Let’s Go" onPress={onGo} />
-        </Animated.View>
-      </View>
-      <Pressable onPress={onLater} accessibilityRole="button" accessibilityLabel="Finish setup later" style={({ pressed }) => ({ position: 'absolute', top: insets.top + 4, right: 14, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}>
-        <Icon name="close" size={17} color={c.label} weight="semibold" />
-      </Pressable>
-    </Animated.View>
-  );
-}
-
 interface Line {
   icon: IconName;
   title: string;
   line: string;
 }
-
-/** What your companion does for you. */
-const guideLines = (friends: boolean): Line[] => [
-  { icon: 'quoteBubble', title: 'A word each day', line: 'To keep your heart open.' },
-  { icon: 'bellBadge', title: 'A quiet nudge', line: 'When someone new joins a friend’s circle.' },
-  { icon: 'clap', title: 'A cheer', line: friends ? 'Every time you bring a friend in.' : 'Every time you make a move.' },
-];
 
 /** The privacy promise. */
 const PROMISES: Line[] = [
@@ -1116,7 +921,7 @@ const STANDARDS: Line[] = [
 
 /** Three short points, straight on the page. */
 function Lines({ items }: { items: Line[] }) {
-  const { c } = usePage();
+  const c = useColors();
   const reduce = useReducedMotion();
   return (
     <View style={{ gap: 16 }}>
@@ -1166,7 +971,7 @@ function AgePresets({ age, lean, onPick }: { age: number; lean: AgeLean | null; 
               borderCurve: 'continuous',
               borderWidth: on ? 2 : 1.5,
               borderColor: on ? c.tint : c.separator,
-              backgroundColor: c.surface,
+              backgroundColor: 'transparent',
               transform: [{ scale: pressed ? 0.98 : 1 }],
             })}
           >
@@ -1201,7 +1006,7 @@ function AgePresets({ age, lean, onPick }: { age: number; lean: AgeLean | null; 
 function AgeRange({ low, high, custom, onChange }: { low: number; high: number; custom: boolean; onChange: (lo: number, hi: number) => void }) {
   const c = useColors();
   return (
-    <View style={{ gap: space.sm, padding: space.lg, paddingBottom: space.sm, borderRadius: 22, borderCurve: 'continuous', backgroundColor: c.surface }}>
+    <View style={{ gap: space.sm, padding: space.lg, paddingBottom: space.sm, borderRadius: 22, borderCurve: 'continuous', backgroundColor: c.fill }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
         <Text variant="footnote" weight="700" color="secondaryLabel">
           {custom ? 'Your own range' : 'Or fine-tune it'}
@@ -1237,7 +1042,7 @@ function Check({ on, onPress, text }: { on: boolean; onPress: () => void; text: 
 
 /** Typing an answer: `big` writes straight on the page, at the size of the question. */
 function Input({ value, onChange, placeholder, autoFocus, multiline, maxLength, big }: { value: string; onChange: (v: string) => void; placeholder: string; autoFocus?: boolean; multiline?: boolean; maxLength?: number; big?: boolean }) {
-  const { c } = usePage();
+  const c = useColors();
   return (
     <TextInput
       value={value}
@@ -1253,7 +1058,7 @@ function Input({ value, onChange, placeholder, autoFocus, multiline, maxLength, 
       style={[
         { color: c.label, outlineWidth: 0 },
         big
-          ? { height: 56, fontSize: 34, fontWeight: '700', letterSpacing: -1.2, borderBottomWidth: 2, borderColor: value.trim() ? c.tint : c.fillStrong }
+          ? { height: 56, fontSize: 32, fontWeight: '300', letterSpacing: -1, borderBottomWidth: 2, borderColor: value.trim() ? c.tint : c.fillStrong }
           : { minHeight: multiline ? 112 : 56, maxHeight: 150, paddingHorizontal: 17, paddingVertical: 15, borderRadius: 19, borderCurve: 'continuous', backgroundColor: c.fill, fontSize: 17, lineHeight: 23, fontWeight: '500', textAlignVertical: multiline ? 'top' : 'center' },
       ]}
     />

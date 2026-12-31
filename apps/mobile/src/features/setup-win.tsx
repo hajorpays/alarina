@@ -16,7 +16,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { radius, space } from '@/theme/tokens';
-import { usePage } from '@/features/start-scenes';
+import { useColors, useIsDark } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { Mascot, type MascotName } from '@/ui/mascot';
@@ -66,7 +66,8 @@ export function SetupWin({
   photo: boolean;
   buddy: MascotName;
 }) {
-  const { c, page } = usePage();
+  const c = useColors();
+  const page = useIsDark() ? '#0E0E10' : '#FFFFFF';
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
   const ring = useSharedValue(reduce ? 1 : 0);

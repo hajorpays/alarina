@@ -10,7 +10,7 @@
   - **Phebe** ("bright one", Romans 16:1–2) for men, and for anyone whose gender isn't known,
     including matchmakers, who aren't asked. Renamed from Ife on 2026-12-05 at the product
     owner's request; the character and her gele are unchanged.
-- It is a flat vector speech-bubble character (`apps/mobile/src/ui/mascot.tsx`). Alárinà means "go-between". It uses no images and no emoji people.
+- It is a furry coral speech-bubble character: Obi in a fila, Phebe in a gele (`apps/mobile/src/ui/mascot.tsx`). Since 2026-12-31 (owner) it is modelled and rendered in 3D with Blender from our own script (`docs/mascot/`), replacing the flat drawing; it is not AI-generated. Alárinà means "go-between". No emoji people.
 
 **The word for the day.**
 - Original lines, cited like verses ("Alárinà 3:4"), are in `packages/shared/src/companion.ts`. Every line has its own chapter and its own verse number (a test keeps them unique); each belongs to one of seven themes and is tagged for everyone, women or men. The lines encouraging women to make the first move are tagged for women.
@@ -40,9 +40,8 @@
 - Faith is still never prompted (ADR 0004).
 - Answers save as the member goes, so coming back resumes at the first unanswered question.
 - The existing step editors remain for changes from You.
-- Look (owner, 2026-12-31): the same style as the questions before sign-up (ADR 0082), replacing the
-  chat. One list of steps opens and folds in place under the coral glow, and the companion speaks from
-  the glow: Obi and Phebe together at first, then yours once you've said who you are. Each answer
-  becomes a row; tapping the progress shows every answer so far, and any can be changed. Buttons stay
-  at the bottom of the screen. Questions, saving, consents and resuming are unchanged. What someone
-  said they're looking for before sign-up comes picked, and they tap to confirm it.
+- Look (owner, 2026-12-31): the same scene as the questions before sign-up (ADR 0082). The companion
+  asks from the edge of a sheet: both of them at first, then yours once you've said who you are.
+  Tapping the progress shows every answer so far, and any can be changed. The button, and the consent
+  ticks beside it, stay at the bottom of the sheet. Questions, saving, consents and resuming are
+  unchanged. What someone said they're looking for before sign-up comes picked, to confirm.

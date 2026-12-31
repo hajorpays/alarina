@@ -163,12 +163,6 @@ export function questionsFor(a: Answers): Question[] {
   return QUESTIONS.filter((q) => !friend || !q.self);
 }
 
-/** What was answered, short enough for the step's row. */
-export function answerLabel(q: Question, picked: string[] | undefined): string | null {
-  const labels = q.choices.filter((c) => picked?.includes(c.key)).map((c) => c.label);
-  return labels.length ? (labels.length > 1 ? `${labels[0]} +${labels.length - 1}` : labels[0]!) : null;
-}
-
 /** The reply for what's picked: the first picked choice with its own reply, else the question's. */
 export function replyFor(q: Question, picked: string[]): string | null {
   if (!picked.length) return null;

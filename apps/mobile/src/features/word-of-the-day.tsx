@@ -284,7 +284,7 @@ export function WordSheet({
 
           <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 32, paddingBottom: 80, gap: space.lg }}>
             <Animated.View entering={enter(0)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-              <Mascot name={name} size={46} mood="happy" onInk calm />
+              <Mascot name={name} size={46} mood="happy" calm />
               <View style={{ flex: 1 }}>
                 <Text variant="footnote" weight="600" style={{ color: 'rgba(255,255,255,0.78)' }}>
                   Word for the day · from {today.companion.name}
@@ -378,7 +378,7 @@ export function CompanionCard() {
         <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(10,10,14,${Math.max(0.38, backdrop.dim)})` }]} />
         <View style={{ padding: space.lg, gap: space.md, minHeight: 190, justifyContent: 'space-between' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Mascot name={name} size={34} onInk still />
+            <Mascot name={name} size={34} still />
             <Text variant="footnote" weight="600" style={{ flex: 1, color: 'rgba(255,255,255,0.8)' }}>
               Word for the day
             </Text>

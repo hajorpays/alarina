@@ -33,15 +33,14 @@ talking stages, shaped the questions.
 6. Every statistic shown is real and sourced; nothing claims a match before one exists. A
    "your people are here" screen with real, rounded counts is left for later (it needs a
    rate-limited count with small numbers hidden).
-7. Look (owner, 2026-12-31, after the Fuse wallet onboarding they shared; the iOS Messages look was
-   "too basic"): a clean page that follows light and dark, with one curved coral glow. On the hello,
-   a wheel rolls through who could introduce you. **Let's Go** sends the glow up the whole screen to
-   rest at the top. The questions are one list of steps: the open step shows the question and its
-   answers, then Alárinà's reply, then folds into a quiet row with your answer (tap it to change it)
-   as the next one opens. The glow shifts shade with each step, always within coral. At the end the
-   rows gather in the middle, "Putting your plan together" becomes a tick, and the plan arrives over
-   the glow. Short replies move on by themselves (a tap goes sooner; never with reduced motion); the
-   statistic waits for Continue. Timings are `morph` and `sweep` in `docs/motion.md`. This glow is
-   the one exception to "no gradients on UI chrome"; the guided setup after sign-up shares it (ADR 0039).
+7. Look (owner, 2026-12-31, after a reference video they shared; the chat and the list of steps were
+   not it): one scene throughout (`apps/mobile/src/features/scene.tsx`). A deep coral light that
+   fades to blush (to near-black in dark mode), one big light line of type, and Obi and Phebe as soft
+   3D characters. Each question comes on a sheet that rises and falls to fit, with them holding its
+   edge; on a short screen one of them sits beside the words. The answer brings their reply, in the
+   open, with a wave. Steps dissolve through a blur (a plain fade on Android). Short replies move on
+   by themselves (a tap goes sooner; never with reduced motion); the statistic waits for Continue.
+   This scene, shared with the guided setup (ADR 0039), is the one exception to "no gradients on UI
+   chrome".
 8. No promise we can't keep: "Verified ID" is offered only while `ID_CHECK` is on, and nothing says
    "no fake profiles".

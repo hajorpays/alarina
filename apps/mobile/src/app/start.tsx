@@ -1,116 +1,68 @@
 import { router } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withTiming, Easing } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { answerLabel, planFor, questionsFor, replyFor, saveAnswers, type Answers, type Question } from '@/features/start-flow';
-import { Ask, Glow, GLOW_H, GlowButton, goodbye, Making, PeopleWheel, Plan, Reply, ROW, Step, usePage } from '@/features/start-scenes';
-import { useScreen } from '@/lib/screen';
+import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text as RNText, View } from 'react-native';
+import Animated, { FadeIn, useReducedMotion, ZoomIn } from 'react-native-reanimated';
+import { planFor, questionsFor, replyFor, saveAnswers, type Answers, type PlanLine, type Question } from '@/features/start-flow';
+import { Answer, Rise, Stage, useDissolve, WhiteButton } from '@/features/scene';
+import { useColors } from '@/theme/use-theme';
 import { Icon } from '@/ui/icon';
-import { DUR, EASE_IN, EASE_MORPH } from '@/ui/motion';
-import { haptic } from '@/ui/primitives';
+import { DUR, EASE_IN } from '@/ui/motion';
+import { Button, haptic } from '@/ui/primitives';
 
 /**
- * Before sign-up (ADR 0082): a hello, then the questions as one list of steps that open and fold
- * in place, then your plan. Nothing changes page: the coral glow sweeps, the list moves.
- * Answers stay on this phone.
+ * Before sign-up (ADR 0082): Obi and Phebe say hello, ask a few questions from the edge of a sheet,
+ * answer back, then hand over your plan. One scene throughout. Answers stay on this phone.
  */
-type Stage = 'hello' | 'steps' | 'making' | 'ready' | 'plan';
+type Stop = 'hello' | 'making' | 'ready' | 'plan' | `ask:${string}` | `reply:${string}`;
 
-const SWEEP = Easing.bezier(0.5, 0, 0.15, 1);
+const BOTH = ['Obi', 'Phebe'] as const;
 
 export default function Start() {
-  const { c, dark, page } = usePage();
-  const insets = useSafeAreaInsets();
-  const { height } = useScreen();
   const reduce = useReducedMotion();
-  const [stage, setStage] = useState<Stage>('hello');
-  const [index, setIndex] = useState(0);
+  const [at, setAt] = useState<Stop>('hello');
   const [answers, setAnswers] = useState<Answers>({});
   const [picked, setPicked] = useState<string[]>([]);
-  /** Whether each step is showing Alárinà's reply rather than its question. */
-  const [replied, setReplied] = useState<Record<string, boolean>>({});
-  const [openH, setOpenH] = useState(300);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { shown, veil } = useDissolve<Stop>(at);
+  /** A single tap shows as chosen for a moment, then answers. */
+  const [pending, setPending] = useState<string | null>(null);
 
   const list = questionsFor(answers);
-  const q = list[Math.min(index, list.length - 1)]!;
-  const replying = stage === 'steps' && !!replied[q.key];
-  const waits = q.key === 'meet' || reduce;
-  const reply = replyFor(q, answers[q.key] ?? []) ?? '';
+  const find = (s: Stop) => list.findIndex((q) => s === `ask:${q.key}` || s === `reply:${q.key}`);
+  const index = find(at);
+  const q = list[find(shown)];
+  const replying = at.startsWith('reply:');
+  const reply = replying && list[index] ? (replyFor(list[index], answers[list[index].key] ?? []) ?? '') : '';
+  // The statistic is worth a longer look, and with reduced motion nothing moves by itself.
+  const waits = at === 'reply:meet' || reduce;
 
-  // How much of the list to keep around the open step, by how tall the phone is.
-  const before = height < 720 ? 1 : 3;
-  const after = height < 720 ? 0 : 2;
-  const rows = Math.min(index, before) + Math.min(list.length - 1 - index, after);
-  const bottomPad = Math.max(insets.bottom, 12) + 10;
-
-  /* ───── The glow: under the hello, over the top of the steps, back under the plan ───── */
-  const helloY = height * 0.34;
-  const edge = Math.max(height * 0.2, Math.min(height * 0.5, height - bottomPad - openH - rows * ROW + 26));
-  const stepsY = edge - height * GLOW_H;
-  const planY = height - bottomPad - (height < 720 ? 150 : 270);
-  const y = useSharedValue(helloY);
-  useEffect(() => {
-    const go = (to: number, duration: number, easing = EASE_MORPH) => withTiming(to, { duration: reduce ? 0 : duration, easing });
-    if (stage === 'hello') y.set(go(helloY, DUR.sweep, SWEEP));
-    // The first time, it crosses the whole screen; after that it only follows the list.
-    else if (stage === 'steps') y.set(go(stepsY, y.get() > -height * 0.6 ? DUR.sweep : DUR.morph, y.get() > -height * 0.6 ? SWEEP : EASE_MORPH));
-    else if (stage === 'making' || stage === 'ready') y.set(go(-height * (GLOW_H + 0.05), DUR.morph * 1.5));
-    else y.set(withSequence(withTiming(height * 1.05, { duration: 0 }), withDelay(reduce ? 0 : 200, go(planY, DUR.sweep, SWEEP))));
-  }, [stage, helloY, stepsY, planY, height, reduce, y]);
-  const onGlow = stage === 'steps' && edge > height * 0.3;
-  const chrome = onGlow ? '#FFFFFF' : c.label;
-
-  /** The gathered list lifts off the bottom to the middle of the screen. */
-  const lift = useSharedValue(0);
-  const gathered = stage === 'making' || stage === 'ready';
-  useEffect(() => {
-    lift.set(withTiming(gathered ? Math.max(0, (height - list.length * ROW - 52) / 2 - bottomPad) : 0, { duration: reduce ? 0 : DUR.morph * 1.4, easing: EASE_MORPH }));
-  }, [gathered, height, list.length, bottomPad, reduce, lift]);
-  const lifted = useAnimatedStyle(() => ({ height: lift.get() }));
-
-  const clear = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-  };
-  useEffect(() => clear, []);
-
-  function open(i: number) {
-    clear();
+  function ask(i: number) {
+    setPending(null);
     const next = list[i];
     if (!next) return;
     setPicked(answers[next.key] ?? []);
-    setReplied((r) => ({ ...r, [next.key]: false }));
-    setIndex(i);
-    setStage('steps');
+    setAt(`ask:${next.key}`);
   }
-
   function onward() {
     haptic.tap();
-    clear();
-    if (index + 1 < list.length) open(index + 1);
-    else setStage('making');
+    if (index + 1 < list.length) ask(index + 1);
+    else setAt('making');
   }
-
-  function answer(at: Question, keys: string[]) {
+  function answer(to: Question, keys: string[]) {
     if (!keys.length) return;
-    clear();
+    setPending(null);
     haptic.impact();
-    setAnswers((a) => ({ ...a, [at.key]: keys }));
-    setReplied((r) => ({ ...r, [at.key]: true }));
+    setAnswers((a) => ({ ...a, [to.key]: keys }));
+    setAt(`reply:${to.key}`);
   }
-
-  function tap(at: Question, key: string) {
-    if (timer.current) return; // Already answered; it's on its way.
+  function tap(to: Question, key: string) {
+    if (pending || replying) return; // Already answered; it's on its way.
     haptic.tap();
-    if (!at.multi) {
+    if (!to.multi) {
       setPicked([key]);
-      timer.current = setTimeout(() => answer(at, [key]), reduce ? 0 : 260);
+      setPending(key);
       return;
     }
-    const max = at.multi;
+    const max = to.multi;
     setPicked((cur) => {
       if (cur.includes(key)) return cur.filter((x) => x !== key);
       if (key === 'none') return ['none'];
@@ -119,39 +71,44 @@ export default function Start() {
     });
   }
 
-  // Things that happen by themselves: a short reply moves on once there's been time to read it
-  // (never with reduced motion), and the plan arrives.
-  const next = useRef(onward);
+  // What happens by itself: a short reply moves on once there's been time to read it, and the plan
+  // arrives.
+  const next = useRef({ onward, answer });
   useEffect(() => {
-    next.current = onward;
+    next.current = { onward, answer };
   });
+  const asking = index >= 0 && !replying ? list[index] : undefined;
+  useEffect(() => {
+    if (!pending || !asking) return;
+    const t = setTimeout(() => next.current.answer(asking, [pending]), reduce ? 0 : 240);
+    return () => clearTimeout(t);
+  }, [pending, asking, reduce]);
   const auto = replying && !waits;
-  const readMs = Math.min(4200, 1300 + reply.length * 30);
   useEffect(() => {
     if (!auto) return;
-    const t = setTimeout(() => next.current(), readMs);
+    const t = setTimeout(() => next.current.onward(), Math.min(4600, 1700 + reply.length * 32));
     return () => clearTimeout(t);
-  }, [auto, readMs, q.key]);
+  }, [auto, at, reply.length]);
   useEffect(() => {
-    if (stage !== 'making' && stage !== 'ready') return;
+    if (at !== 'making' && at !== 'ready') return;
     const t = setTimeout(
       () => {
-        if (stage === 'making') haptic.success();
-        setStage(stage === 'making' ? 'ready' : 'plan');
+        if (at === 'making') haptic.success();
+        setAt(at === 'making' ? 'ready' : 'plan');
       },
-      stage === 'making' ? 1700 : 950,
+      at === 'making' ? 2000 : 1300,
     );
     return () => clearTimeout(t);
-  }, [stage]);
+  }, [at]);
 
   /** One step back; false when there's nothing before this. */
   const back = () => {
-    clear();
-    if (stage === 'hello') return false;
-    if (stage !== 'steps') open(list.length - 1);
-    else if (replying) open(index);
-    else if (index > 0) open(index - 1);
-    else setStage('hello');
+    setPending(null);
+    if (at === 'hello') return false;
+    if (index < 0) ask(list.length - 1);
+    else if (replying) ask(index);
+    else if (index > 0) ask(index - 1);
+    else setAt('hello');
     return true;
   };
   const backRef = useRef(back);
@@ -169,94 +126,121 @@ export default function Start() {
     router.replace({ pathname: '/sign-in', params: { ready: '1' } });
   }
 
-  const enter = (delay: number) => (reduce ? undefined : FadeInDown.duration(DUR.slow).delay(delay).easing(EASE_IN));
   const friend = answers.for?.[0] === 'friend';
-  const listed = stage === 'steps' || gathered;
+  const view = (): { title: string; sub?: string; body?: React.ReactNode; foot?: React.ReactNode } => {
+    if (shown === 'hello')
+      return {
+        title: 'Hello, we’re Obi and Phebe.',
+        sub: 'Love finds you through your people. We help it along.',
+        foot: (
+          <>
+            <Button title="Let’s Go" onPress={() => ask(0)} />
+            <WhiteButton title="I Have an Account" onPress={() => router.replace('/sign-in')} />
+          </>
+        ),
+      };
+    if (shown === 'making' || shown === 'ready')
+      return {
+        title: shown === 'making' ? 'Putting your plan together…' : 'Your plan is ready.',
+        foot: (
+          <View style={{ height: 56, alignItems: 'center', justifyContent: 'center' }} accessibilityLiveRegion="polite">
+            {shown === 'making' ? <ActivityIndicator color="#FFFFFF" /> : <Animated.View entering={reduce ? undefined : ZoomIn.duration(DUR.base).easing(EASE_IN)}><Icon name="checkCircle" size={34} color="#FFFFFF" /></Animated.View>}
+          </View>
+        ),
+      };
+    if (shown === 'plan') return { title: friend ? 'Here’s how you’ll help your people.' : 'Here’s how we’ll find your person.', body: <Plan lines={planFor(answers)} />, foot: <Button title="Create My Account" onPress={() => void finish()} /> };
+    if (!q) return { title: '' };
+    if (shown.startsWith('reply:')) {
+      const text = replyFor(q, answers[q.key] ?? []) ?? '';
+      if (q.key === 'meet') return { title: 'You’re in good company.', body: <Stat />, foot: <Button title="Continue" onPress={onward} /> };
+      return { title: text, foot: waits ? <Button title="Continue" onPress={onward} /> : <View style={{ height: 56 }} /> };
+    }
+    const chips = q.choices.length > 4;
+    const on = at === shown ? picked : (answers[q.key] ?? []);
+    const rule = !q.multi ? null : q.multi >= q.choices.length ? 'Pick Any' : `Pick Up to ${q.multi}`;
+    return {
+      title: q.title,
+      sub: q.hint,
+      body: (
+        <View style={{ flexDirection: chips ? 'row' : 'column', flexWrap: chips ? 'wrap' : 'nowrap', gap: 8 }} accessibilityRole={q.multi ? undefined : 'radiogroup'}>
+          {q.choices.map((ch, i) => (
+            <Rise key={ch.key} i={i}>
+              <Answer ch={ch} chip={chips} multi={!!q.multi} on={on.includes(ch.key)} onPress={() => tap(q, ch.key)} />
+            </Rise>
+          ))}
+        </View>
+      ),
+      foot: rule ? <Button title={on.length ? 'Continue' : rule} disabled={!on.length} onPress={() => answer(q, picked)} /> : null,
+    };
+  };
+  const v = view();
+  const bars = at === 'hello' ? undefined : list.map((_, i) => (index < 0 || i < index || (i === index && replying) ? 1 : 0));
 
   return (
-    <View style={{ flex: 1, backgroundColor: page, overflow: 'hidden' }}>
-      <StatusBar style={onGlow || dark ? 'light' : 'dark'} animated />
-      <Glow y={y} hue={stage === 'steps' ? index : 0} />
-
-      {stage === 'hello' ? (
-        <Animated.View exiting={goodbye(reduce)} style={[StyleSheet.absoluteFill, { paddingHorizontal: 26, paddingTop: insets.top + 56, paddingBottom: bottomPad }]}>
-          <View style={{ height: helloY - insets.top - 40, justifyContent: 'center' }}>
-            <PeopleWheel />
-          </View>
-          <View style={{ flex: 1 }} />
-          <Animated.View entering={enter(80)} style={{ gap: 14 }}>
-            <RNText accessibilityRole="header" maxFontSizeMultiplier={1.2} style={{ color: '#FFFFFF', fontSize: 38, lineHeight: 41, fontWeight: '700', letterSpacing: -1.5 }}>
-              Love finds you through your people
-            </RNText>
-            <RNText maxFontSizeMultiplier={1.3} style={{ color: 'rgba(255,255,255,0.92)', fontSize: 16.5, lineHeight: 23, letterSpacing: -0.3 }}>
-              Friends vouch for you. You meet people who fit. You both say yes first.
-            </RNText>
-          </Animated.View>
-          <Animated.View entering={enter(180)} style={{ marginTop: 26 }}>
-            <GlowButton
-              title="Let’s Go"
-              onPress={() => {
-                haptic.impact();
-                open(0);
-              }}
-            />
-          </Animated.View>
-        </Animated.View>
-      ) : null}
-
-      {listed ? (
-        <Animated.View exiting={goodbye(reduce)} entering={reduce ? undefined : FadeIn.duration(DUR.slow).delay(stage === 'steps' ? 420 : 0)} style={{ flex: 1, paddingTop: insets.top + 56 }}>
-          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 26, paddingBottom: bottomPad }} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
-            {list.map((s, i) => {
-              const now = stage === 'steps' && i === index;
-              const text = replyFor(s, answers[s.key] ?? []) ?? '';
-              return (
-                <Step key={s.key} q={s} now={now} shown={gathered || (i >= index - before && i <= index + after)} answer={answerLabel(s, answers[s.key])} onEdit={!now && stage === 'steps' && answers[s.key] ? () => (haptic.tap(), open(i)) : undefined} onHeight={setOpenH}>
-                  {replied[s.key] ? <Reply q={s} text={text} wait={waits} onNext={onward} /> : <Ask q={s} picked={now ? picked : (answers[s.key] ?? [])} onTap={(k) => tap(s, k)} onDone={() => answer(s, picked)} />}
-                </Step>
-              );
-            })}
-            {gathered ? <Making ready={stage === 'ready'} /> : null}
-            <Animated.View style={lifted} />
-          </ScrollView>
-          {auto ? <Pressable onPress={onward} accessibilityRole="button" accessibilityLabel="Continue" style={StyleSheet.absoluteFill} /> : null}
-        </Animated.View>
-      ) : null}
-
-      {stage === 'plan' ? (
-        <View style={{ flex: 1, paddingTop: insets.top + 64, paddingBottom: bottomPad }}>
-          <ScrollView contentContainerStyle={{ paddingHorizontal: 26, paddingBottom: 60 }} showsVerticalScrollIndicator={false}>
-            <Plan lines={planFor(answers)} friend={friend} />
-          </ScrollView>
-          <Animated.View entering={enter(700)} style={{ paddingHorizontal: 26 }}>
-            <GlowButton title="Create My Account" onPress={() => void finish()} />
-          </Animated.View>
-        </View>
-      ) : null}
-
-      {gathered ? null : (
-        <View style={{ position: 'absolute', top: insets.top + 6, left: 14, right: 26, height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Pressable
-            onPress={() => {
-              haptic.tap();
-              if (back()) return;
-              if (router.canGoBack()) router.back();
-              else router.replace('/sign-in');
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={6}
-            style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}
-          >
-            <Icon name="back" size={21} color={chrome} weight="semibold" />
-          </Pressable>
-          {stage === 'steps' ? (
-            <RNText accessibilityLabel={`Question ${index + 1} of ${list.length}`} style={{ color: chrome, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
-              {index + 1} of {list.length}
-            </RNText>
-          ) : null}
-        </View>
-      )}
+    <View style={{ flex: 1 }}>
+      <Stage
+        k={shown}
+        veil={veil}
+        title={v.title}
+        sub={v.sub}
+        who={BOTH}
+        footer={v.foot}
+        bars={bars}
+        barsLabel={index >= 0 ? `Question ${index + 1} of ${list.length}` : undefined}
+        onBack={() => {
+          haptic.tap();
+          if (back()) return;
+          if (router.canGoBack()) router.back();
+          else router.replace('/sign-in');
+        }}
+      >
+        {v.body}
+      </Stage>
+      {auto && shown === at ? <Pressable onPress={onward} accessibilityRole="button" accessibilityLabel="Continue" style={[StyleSheet.absoluteFill, { top: 120 }]} /> : null}
     </View>
+  );
+}
+
+/** A real number, as big as it deserves (Zikoko State of Love 2026, 10,000+ people). */
+function Stat() {
+  const c = useColors();
+  const reduce = useReducedMotion();
+  return (
+    <View style={{ gap: 12 }}>
+      <RNText maxFontSizeMultiplier={1.1} style={{ color: c.label, fontSize: 68, lineHeight: 72, fontWeight: '300', letterSpacing: -4 }}>
+        4<RNText style={{ color: c.secondaryLabel, fontSize: 34, letterSpacing: -1.2 }}> in </RNText>10
+      </RNText>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }} accessible={false}>
+        {Array.from({ length: 10 }, (_, i) => (
+          <Animated.View key={i} entering={reduce ? undefined : ZoomIn.duration(DUR.base).delay(200 + i * 50).easing(EASE_IN)}>
+            <Icon name="person" size={25} color={i < 4 ? c.tint : c.tertiaryLabel} />
+          </Animated.View>
+        ))}
+      </View>
+      <RNText maxFontSizeMultiplier={1.3} style={{ color: c.label, fontSize: 18, lineHeight: 24, fontWeight: '500', letterSpacing: -0.4 }}>
+        Nigerians met their partner through friends or events. That’s exactly how this works.
+      </RNText>
+      <RNText style={{ color: c.secondaryLabel, fontSize: 13 }}>Only 1 in 10 met on an app. Zikoko State of Love 2026</RNText>
+    </View>
+  );
+}
+
+function Plan({ lines }: { lines: PlanLine[] }) {
+  const c = useColors();
+  const reduce = useReducedMotion();
+  return (
+    <Animated.View entering={reduce ? undefined : FadeIn.duration(DUR.base)} style={{ gap: 18 }}>
+      {lines.map((l, i) => (
+        <Rise key={l.title} i={i}>
+          <View style={{ flexDirection: 'row', gap: 14 }}>
+            <RNText style={{ width: 20, color: c.tint, fontSize: 24, lineHeight: 27, fontWeight: '300', fontVariant: ['tabular-nums'] }}>{i + 1}</RNText>
+            <View style={{ flex: 1, gap: 2 }}>
+              <RNText maxFontSizeMultiplier={1.3} style={{ color: c.label, fontSize: 17.5, lineHeight: 23, fontWeight: '600', letterSpacing: -0.4 }}>{l.title}</RNText>
+              <RNText maxFontSizeMultiplier={1.3} style={{ color: c.secondaryLabel, fontSize: 15, lineHeight: 20, letterSpacing: -0.2 }}>{l.detail}</RNText>
+            </View>
+          </View>
+        </Rise>
+      ))}
+    </Animated.View>
   );
 }
