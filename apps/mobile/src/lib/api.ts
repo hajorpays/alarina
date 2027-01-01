@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { CLIENT_HEADER, CLIENT_HEADER_VALUE, CLIENT_HEADER_VALUE_NATIVE, type ApiErrorBody } from '@alarina/shared';
 import { API_URL } from './config';
+import { reportError, reportProblem } from './telemetry';
 
 export class ApiError extends Error {
   constructor(
@@ -86,7 +87,24 @@ export async function api<T>(path: string, init: { method?: Method; body?: unkno
 }
 
 export function errorMessage(e: unknown): string {
-  return e instanceof ApiError ? e.message : 'Something went wrong. Please try again.';
+  if (e instanceof ApiError) return e.message;
+  // Not a refusal or a lost connection: something of ours broke, and would otherwise go unheard.
+  if (e instanceof Error && !heard.has(e)) {
+    heard.add(e);
+    reportError(e);
+  }
+  return 'Something went wrong. Please try again.';
+}
+const heard = new WeakSet<Error>();
+
+/** A picked file's bytes. Failing here is never the connection, so it says so, and we hear of it. */
+export async function readPicked(uri: string, kind: 'PHOTO' | 'VIDEO' | 'VOICE', message = PHOTO_UNREADABLE): Promise<Blob> {
+  try {
+    return await (await fetch(uri)).blob();
+  } catch {
+    reportProblem('upload_unreadable', { kind });
+    throw new ApiError(0, 'PHOTO_UNREADABLE', message);
+  }
 }
 
 /**
@@ -95,9 +113,9 @@ export function errorMessage(e: unknown): string {
  */
 export async function uploadJpeg<T>(path: string, fileUri: string): Promise<T> {
   const token = await tokenStore.get();
+  const blob = await readPicked(fileUri, 'PHOTO');
   let res: Response;
   try {
-    const blob = await (await fetch(fileUri)).blob();
     res = await fetch(`${API_URL}/api/v1${path}`, {
       method: 'PUT',
       headers: {

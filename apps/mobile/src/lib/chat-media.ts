@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { CLIENT_HEADER, CLIENT_HEADER_VALUE, CLIENT_HEADER_VALUE_NATIVE, type ApiErrorBody, type MediaKind, type MessageView } from '@alarina/shared';
-import { api, ApiError, IS_WEB, tokenStore } from './api';
+import { api, ApiError, IS_WEB, readPicked, tokenStore } from './api';
 import { API_URL } from './config';
 
 /**
@@ -29,9 +29,9 @@ export async function uploadMedia(
 ): Promise<MessageView> {
   const token = await tokenStore.get();
   const query = `kind=${kind}&viewOnce=${opts.viewOnce}${opts.replyTo ? `&replyTo=${opts.replyTo}` : ''}`;
+  const blob = await readPicked(fileUri, kind, 'That couldn’t be sent. Please try again.');
   let res: Response;
   try {
-    const blob = await (await fetch(fileUri)).blob();
     res = await fetch(`${API_URL}/api/v1/conversations/${conversationId}/media?${query}`, {
       method: 'POST',
       headers: {

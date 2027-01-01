@@ -46,6 +46,15 @@ dating, faith, genotype and private messages, so both tools must collect as litt
 6. **Disclosure.** The Privacy Notice lists app usage and crash reports (section 2), the face check
    (section 6) and PostHog and Sentry as providers (section 7). The App Store privacy label gains
    Diagnostics → Crash Data and Usage Data (not linked) before the first build with keys is submitted.
+7. **Failures that don't crash** (2027-01-01; photos couldn't be added on the website and nobody was
+   told, because the app had caught the failure). Three are now reported: a block by our own
+   security rules (`blocked_by_rules`, web: the rule and the kind, e.g. "connect-src · blob", never
+   the address; a browser extension's doing is left out), a picked photo, video or voice note that
+   can't be read back to upload (`upload_unreadable`), and any unexpected error the app shows as
+   "Something went wrong" (`errorMessage`). The first two carry a name, the page's pattern and short
+   labels only. A lost connection, a refusal by the API and a photo the browser can't open stay quiet.
+   `pnpm --filter @alarina/mobile check:upload` adds a photo on the built app under the Caddyfile's
+   own rules; the dev server doesn't have them. Run it before releasing a change to either.
 
 ## Consequences
 

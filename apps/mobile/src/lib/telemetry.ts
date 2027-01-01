@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/react-native';
 import PostHog from 'posthog-react-native';
 import { prefs } from './storage';
-import { scrub } from './telemetry-scrub';
+import { scrub, type Problem } from './telemetry-scrub';
 
 /**
  * Crash reports (Sentry) and where people drop off (PostHog), ADR 0075. Both stay off until their
@@ -85,8 +85,12 @@ export function track(event: TrackEvent, props?: Props): void {
   posthog()?.capture(event, props);
 }
 
+/** The current screen as its route pattern. */
+let currentScreen = '/';
+
 /** A screen, as its route pattern ("/chat/[id]"). */
 export function trackScreen(name: string): void {
+  currentScreen = name;
   posthog()?.screen(name);
 }
 
@@ -111,6 +115,19 @@ export const analyticsAvailable = LIVE && !!POSTHOG_KEY;
 /** A crash the app caught itself (the error screen). */
 export function reportError(error: unknown): void {
   if (sentryOn) Sentry.captureException(error);
+}
+
+/**
+ * Something that failed without crashing (ADR 0075): its name, the page's pattern and short labels.
+ * Never the message, file or address, which could say whose it was.
+ */
+export function reportProblem(problem: Problem, labels: Record<string, string> = {}): void {
+  if (!sentryOn) return;
+  Sentry.withScope((scope) => {
+    scope.setTags({ ...labels, problem, screen: currentScreen });
+    scope.setFingerprint([problem, ...Object.values(labels)]);
+    Sentry.captureMessage([problem, ...Object.values(labels)].join(' · '), 'error');
+  });
 }
 
 export { Sentry };

@@ -19,3 +19,21 @@ export function screenName(segments: readonly string[]): string {
   const parts = segments.filter((s) => !(s.startsWith('(') && s.endsWith(')')));
   return '/' + parts.join('/');
 }
+
+/** Something that went wrong without crashing, by name only: what Sentry groups it under. */
+export type Problem =
+  /** Our own security rules stopped something the app does (web). */
+  | 'blocked_by_rules'
+  /** A picked photo, video or voice note couldn't be read back to upload it. */
+  | 'upload_unreadable';
+
+/**
+ * What a browser block was about, as a kind and never the address: "blob", "data", "inline", "our
+ * own" or "another site". Null for a browser extension's doing, which isn't ours to fix.
+ */
+export function blockedKind(blocked: string, source: string, origin: string): string | null {
+  if (/^[a-z-]*extension:?/i.test(blocked) || /^[a-z-]*extension:/i.test(source)) return null;
+  const scheme = /^(blob|data|filesystem|inline|eval|wasm-eval)\b/i.exec(blocked)?.[1];
+  if (scheme) return scheme.toLowerCase();
+  return blocked === 'self' || blocked.startsWith(origin) ? 'our own' : 'another site';
+}

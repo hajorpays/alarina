@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/browser';
 import posthogJs, { type PostHog } from 'posthog-js';
 import { prefs } from './storage';
-import { scrub } from './telemetry-scrub';
+import { blockedKind, scrub, type Problem } from './telemetry-scrub';
 
 /**
  * The web build's crash reports (Sentry) and usage funnel (PostHog), ADR 0075. The same rules as
@@ -160,6 +160,32 @@ export const analyticsAvailable = LIVE && !!POSTHOG_KEY;
 /** A crash the app caught itself (the error screen). */
 export function reportError(error: unknown): void {
   if (sentryOn) Sentry.captureException(error);
+}
+
+/**
+ * Something that failed without crashing (ADR 0075): its name, the page's pattern and short labels.
+ * Never the message, file or address, which could say whose it was.
+ */
+export function reportProblem(problem: Problem, labels: Record<string, string> = {}): void {
+  if (!sentryOn) return;
+  Sentry.withScope((scope) => {
+    scope.setTags({ ...labels, problem, screen: currentScreen });
+    scope.setFingerprint([problem, ...Object.values(labels)]);
+    Sentry.captureMessage([problem, ...Object.values(labels)].join(' · '), 'error');
+  });
+}
+
+// The browser stops what our security rules (Caddyfile) don't allow without any error reaching the
+// app, so a rule that's too strict would break something in silence. Once per kind, per visit.
+if (sentryOn) {
+  const seen = new Set<string>();
+  document.addEventListener('securitypolicyviolation', (e) => {
+    const kind = blockedKind(e.blockedURI, e.sourceFile, window.location.origin);
+    const rule = e.effectiveDirective;
+    if (!kind || seen.has(rule + kind)) return;
+    seen.add(rule + kind);
+    reportProblem('blocked_by_rules', { rule, kind });
+  });
 }
 
 /** The phone app wraps its root with Sentry's; on the web the global handlers do that job. */
