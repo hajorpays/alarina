@@ -129,7 +129,7 @@ interface Answers {
   ways: Way[];
 }
 
-const INTENTIONS: { key: RelationshipIntention; title: string; body: string; icon: IconName }[] = [
+export const INTENTIONS: { key: RelationshipIntention; title: string; body: string; icon: IconName }[] = [
   { key: 'MARRIAGE_ORIENTED', title: 'Marriage-minded', body: 'I’m looking for my husband or wife', icon: 'heart' },
   { key: 'SERIOUS_RELATIONSHIP', title: 'Something serious', body: 'A committed relationship, and we’ll see', icon: 'sparkles' },
   { key: 'OPEN_TO_EXPLORING', title: 'Seeing where it goes', body: 'Dating with intent, at my own pace', icon: 'leaf' },
@@ -849,8 +849,10 @@ function replyText(s: StepId, a: Answers, age: number | null): string {
   }
 }
 
+type GoalAnswers = Pick<Answers, 'intention' | 'seeking' | 'ages' | 'area' | 'state'>;
+
 /** The goal, in one sentence built from your own answers: "a marriage-minded man, 28–35, near Lekki". */
-function goalLine(a: Answers, agesSet: boolean): string | null {
+export function goalLine(a: GoalAnswers, agesSet: boolean): string | null {
   const kind = a.intention === 'MARRIAGE_ORIENTED' ? 'marriage-minded' : a.intention === 'SERIOUS_RELATIONSHIP' ? 'serious' : a.intention === 'OPEN_TO_EXPLORING' ? 'open-hearted' : null;
   const who = a.seeking === 'MAN' ? 'man' : a.seeking === 'WOMAN' ? 'woman' : 'someone';
   if (!kind && who === 'someone') return null;
@@ -859,7 +861,7 @@ function goalLine(a: Answers, agesSet: boolean): string | null {
   return [head, agesSet ? `${a.ages[0]}–${a.ages[1]}` : null, place ? `near ${place}` : null].filter(Boolean).join(', ');
 }
 
-function putIntention(a: Answers, timeline: MarriageTimeline | null) {
+export function putIntention(a: Pick<Answers, 'intention'>, timeline: MarriageTimeline | null) {
   return api<ParticipantView>('/participants/me/intention', {
     method: 'PUT',
     body: {
@@ -904,14 +906,14 @@ const PROMISES: Line[] = [
 ];
 
 /** The community standards (ADR 0058). */
-const STANDARDS: Line[] = [
+export const STANDARDS: Line[] = [
   { icon: 'heartLine', title: 'Here for something real', line: 'No hookups and no sexual requests.' },
   { icon: 'block', title: 'No money in dating', line: 'No paid or “sugar” arrangements, and never ask for money.' },
   { icon: 'peopleLine', title: 'Respect, always', line: 'Kind words, no pressure. A no is a no.' },
 ];
 
 /** Three short points, straight on the page. */
-function Lines({ items }: { items: Line[] }) {
+export function Lines({ items }: { items: Line[] }) {
   const c = useColors();
   const reduce = useReducedMotion();
   return (
@@ -994,16 +996,18 @@ function AgePresets({ age, lean, onPick }: { age: number; lean: AgeLean | null; 
 }
 
 /** The range itself: the two ages, big and clear, with the slider to fine-tune them. */
-function AgeRange({ low, high, custom, onChange }: { low: number; high: number; custom: boolean; onChange: (lo: number, hi: number) => void }) {
+export function AgeRange({ low, high, custom, plain, onChange }: { low: number; high: number; custom?: boolean; /** Without the line above, where the page already says what it is. */ plain?: boolean; onChange: (lo: number, hi: number) => void }) {
   const c = useColors();
   return (
     <View style={{ gap: space.sm, padding: space.lg, paddingBottom: space.sm, borderRadius: 22, borderCurve: 'continuous', backgroundColor: c.fill }}>
+      {plain ? null : (
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
         <Text variant="footnote" weight="700" color="secondaryLabel">
           {custom ? 'Your own range' : 'Or fine-tune it'}
         </Text>
         <Text variant="footnote" weight="600" color="tertiaryLabel">Drag the ends</Text>
       </View>
+      )}
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
         <Text weight="800" style={{ fontSize: 40, lineHeight: 46, letterSpacing: -1, fontVariant: ['tabular-nums'] }}>
           {low}–{high}
@@ -1019,7 +1023,7 @@ function AgeRange({ low, high, custom, onChange }: { low: number; high: number; 
   );
 }
 
-function Check({ on, onPress, text }: { on: boolean; onPress: () => void; text: string }) {
+export function Check({ on, onPress, text }: { on: boolean; onPress: () => void; text: string }) {
   const c = useColors();
   return (
     <Pressable onPress={() => { haptic.tap(); onPress(); }} accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={{ flexDirection: 'row', gap: space.md, alignItems: 'center', paddingVertical: space.xs }}>
@@ -1032,7 +1036,7 @@ function Check({ on, onPress, text }: { on: boolean; onPress: () => void; text: 
 }
 
 /** Typing an answer: `big` writes straight on the page, at the size of the question. */
-function Input({ value, onChange, placeholder, autoFocus, multiline, maxLength, big }: { value: string; onChange: (v: string) => void; placeholder: string; autoFocus?: boolean; multiline?: boolean; maxLength?: number; big?: boolean }) {
+export function Input({ value, onChange, placeholder, autoFocus, multiline, maxLength, big }: { value: string; onChange: (v: string) => void; placeholder: string; autoFocus?: boolean; multiline?: boolean; maxLength?: number; big?: boolean }) {
   const c = useColors();
   return (
     <TextInput

@@ -154,7 +154,7 @@ export function ageFrom(iso: string): number {
 }
 
 /** A giant age above the native date wheel (iOS) or a date pill (Android). */
-export function BirthdayPicker({ value, onChange }: { value: string | null; onChange: (iso: string) => void }) {
+export function BirthdayPicker({ value, onChange, bare }: { value: string | null; /** Just the picker, without the big age above it. */ bare?: boolean; onChange: (iso: string) => void }) {
   const c = useColors();
   const dark = useIsDark();
   const max = eighteenYearsAgo();
@@ -162,7 +162,7 @@ export function BirthdayPicker({ value, onChange }: { value: string | null; onCh
   const date = value ? fromIsoDate(value) : new Date(max.getFullYear() - 10, 0, 1, 12);
   return (
     <View style={{ alignItems: 'center', gap: space.sm }}>
-      <BigNumber value={value ? String(ageFrom(value)) : '–'} caption="years old" />
+      {bare ? null : <BigNumber value={value ? String(ageFrom(value)) : '–'} caption="years old" />}
       {Platform.OS === 'web' ? (
         <WebDateInput label="Your birthday" value={value} onChange={onChange} minimumDate={min} maximumDate={max} wide />
       ) : Platform.OS === 'ios' ? (

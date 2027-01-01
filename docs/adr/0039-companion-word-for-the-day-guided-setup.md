@@ -46,3 +46,15 @@
   changed. The button, and the consent ticks beside it, stay at the bottom of the sheet. Questions,
   saving, consents and resuming are unchanged. What someone said they're looking for before sign-up
   comes picked, to confirm.
+- **Four short pages** (owner, 2027-01-01; `apps/mobile/src/features/setup-quick.tsx`), replacing the
+  one-question-per-screen list above, which felt like a second questionnaire after the questions
+  before sign-up: you (first name, gender, birthday); the promise (community standards and the two
+  participation consents, three separate ticks, none pre-ticked); who you'd like to meet (their goal from
+  before sign-up shown as a line they can change, state and city, an age range suggested from your age); and your life (children,
+  smoking, drinking, and genotype, still optional with its own consent). Matchmakers get one page:
+  first name, and status if they haven't said. Who you're here for is asked only if it wasn't answered before sign-up.
+  The server's minimum is unchanged. Interests, a line about you, when you'd like to marry and more
+  photos wait in You. Setup no longer asks how you'd like to meet people: it ends by pointing to a
+  friend's circle, or to Discover for someone already vouched for, and "Be open" stays its own
+  choice there. Each page saves when you continue, and coming back opens the first unfinished one.
+  The older styles stay behind one setting in `journey.tsx`.

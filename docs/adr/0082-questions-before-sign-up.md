@@ -22,9 +22,12 @@ talking stages, shaped the questions.
 3. **The goal first** (owner, 2026-12-31), one question at a time, before any account, each with a
    short reply: who you're here for; this time next year, where you want to be (your goal, kept in
    sight above every question after it); what you're so done with; whether you'd want to know who
-   likes you; a hundred faces or one who fits; who you'd rather didn't know; what would make you
-   trust someone; if they're in another city; who'll scream loudest when you bring them home. For
-   someone taken: which friend deserves a love story.
+   likes you; who you'd rather didn't know; who'll scream loudest when you bring them home. For
+   someone here for their friends, their own six (owner, 2027-01-01): which friend deserves a love
+   story (their goal, kept in sight); what they've watched them go through; what they'd tell someone
+   about them; their own love story (their status, never shown); and where they'll be on the big day.
+   "Myself" says "I'm single", so status is never asked again. Three more (one who fits, what earns your
+   trust, another city) were dropped on 2027-01-01 to keep it short.
 4. **The ending shows how it goes for them** (owner, 2027-01-01;
    `apps/mobile/src/features/start-ending.tsx`): one page that plays by itself like a status, its
    four bars filling at the top, with their goal kept in sight and Create My Account there from the
@@ -39,8 +42,9 @@ talking stages, shaped the questions.
    is on** (`plus` on `GET /auth/channels`) and is labelled. No outcome or date is promised: the
    goal is theirs. Three pages (a heart, swipeable cards, a road) and a goal card that turned over
    were tried first and dropped: too much to work out.
-5. Answers stay **on the phone** until sign-up; afterwards only the goal
-   pre-fills setup, and the person still confirms it there. No tribe, no genotype, no religion is
+5. Answers stay **on the phone** until sign-up; afterwards setup
+   reuses who they're here for, their status and their goal, so nothing is asked twice; the goal is
+   shown with a way to change it, and is saved only when they continue (ADR 0039). No tribe, no genotype, no religion is
    asked here ("Fear of God" is a quality they care about, not their faith).
 6. Every statistic shown is real and sourced; nothing claims a match before one exists. A
    "your people are here" screen with real, rounded counts is left for later (it needs a
@@ -53,8 +57,7 @@ talking stages, shaped the questions.
    fit; our reply stands alone in the middle of the page. Words come in quickly one after another;
    nothing bounces. Every page has something to press (owner, 2026-12-31): tapping
    an answer moves on by itself, and a page that only says something waits for its Continue. The guided setup (ADR 0039) uses the same scene.
-8. No promise we can't keep: "Verified ID" is offered only while `ID_CHECK` is on, and nothing says
-   "no fake profiles".
+8. No promise we can't keep: nothing says "no fake profiles".
 9. Create My Account and I Have an Account carry on in the same scene (owner, 2026-12-31): email,
    code, then age and terms for someone new. Neither shows the welcome video again, including on
    the way back from Google on the web. Back returns to the plan with the answers kept.
