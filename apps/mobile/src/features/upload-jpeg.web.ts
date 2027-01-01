@@ -1,4 +1,5 @@
 import type { ImagePickerAsset } from 'expo-image-picker';
+import { ApiError, PHOTO_UNREADABLE } from '@/lib/api';
 
 /** Longest side sent to the server; re-encoding as JPEG also drops location metadata. */
 export const MAX_SIDE = 1080;
@@ -11,7 +12,9 @@ export const MAX_SIDE = 1080;
 export async function toUploadJpeg(asset: ImagePickerAsset, _opts: { hd?: boolean } = {}): Promise<string> {
   const source: Blob = asset.file ?? (await (await fetch(asset.uri)).blob());
   // Honours the photo's own rotation, then forgets its metadata when re-encoded.
-  const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' });
+  const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' }).catch(() => {
+    throw new ApiError(0, 'PHOTO_UNREADABLE', PHOTO_UNREADABLE);
+  });
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);

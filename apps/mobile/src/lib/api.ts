@@ -17,6 +17,9 @@ export class ApiError extends Error {
 const TOKEN_KEY = 'alarina.session';
 const NETWORK_MESSAGE = "We couldn't reach MyAlárinà. Check your connection and try again.";
 
+/** A picked photo that can't be opened here (a browser without HEIC, a damaged file). */
+export const PHOTO_UNREADABLE = 'We couldn’t open that photo. Try a JPG or PNG, or a screenshot of it.';
+
 /** The web build: the session is the httpOnly cookie the browser sends (ADR 0011). */
 export const IS_WEB = Platform.OS === 'web';
 const CLIENT = IS_WEB ? CLIENT_HEADER_VALUE : CLIENT_HEADER_VALUE_NATIVE;

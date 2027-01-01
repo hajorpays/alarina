@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { ApiError, errorMessage, IS_WEB, uploadJpeg } from '@/lib/api';
+import { ApiError, errorMessage, IS_WEB, PHOTO_UNREADABLE, uploadJpeg } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
@@ -31,10 +31,13 @@ export function PhotoRequired() {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) return setError('Allow the camera in Settings, or choose a photo instead.');
     }
-    const picked = from === 'camera' ? await ImagePicker.launchCameraAsync({ ...options, cameraType: ImagePicker.CameraType.front }) : await ImagePicker.launchImageLibraryAsync(options);
-    if (picked.canceled || !picked.assets[0]) return;
-    setBusy(from);
     try {
+      // In a browser the picker itself refuses a file it can't recognise (some HEIC photos).
+      const picked = await (from === 'camera' ? ImagePicker.launchCameraAsync({ ...options, cameraType: ImagePicker.CameraType.front }) : ImagePicker.launchImageLibraryAsync(options)).catch(() => {
+        throw new ApiError(0, 'PHOTO_UNREADABLE', PHOTO_UNREADABLE);
+      });
+      if (picked.canceled || !picked.assets[0]) return;
+      setBusy(from);
       const jpeg = await toUploadJpeg(picked.assets[0]);
       try {
         await uploadJpeg(`/participants/me/photos/0`, jpeg);
@@ -66,7 +69,8 @@ export function PhotoRequired() {
         <Text variant="body" color="secondaryLabel" align="center" style={{ maxWidth: 320 }}>
           Everyone here shows a clear photo of their face, so people always know who they’re talking to. It shows wherever your name does.
         </Text>
-        {error ? <Banner message={error} /> : null}
+        {/* Stays on the page: there's nowhere else to go until this is sorted. */}
+        {error ? <Banner message={error} inline /> : null}
       </View>
       <View style={{ gap: space.md }}>
         <Button title="Choose a Photo" icon="photo" busy={busy === 'library'} disabled={!!busy} onPress={() => void add('library')} />
