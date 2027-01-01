@@ -1,23 +1,19 @@
 import { router, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform, Text as RNText, View } from 'react-native';
-import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming, ZoomIn } from 'react-native-reanimated';
+import { BackHandler, Platform, View } from 'react-native';
 import type { ContactChannels } from '@alarina/shared';
-import { goalFor, pathFor, planFor, questionsFor, replyFor, saidBy, saveAnswers, type Answers, type PathStep, type PlanLine, type Question, type Said } from '@/features/start-flow';
+import { factsFor, goalFor, planFor, questionsFor, replyFor, saveAnswers, stepsFor, type Answers, type Question } from '@/features/start-flow';
+import { BEAT_MS, HowItGoes, type Beat } from '@/features/start-ending';
 import { api } from '@/lib/api';
 import { Answer, MoveOn, Rise, Stage, useDissolve, WhiteButton } from '@/features/scene';
-import { useColors } from '@/theme/use-theme';
-import { Icon } from '@/ui/icon';
-import { DUR, EASE_IN } from '@/ui/motion';
 import { Button, haptic } from '@/ui/primitives';
 
 /**
  * Before sign-up (ADR 0082): your goal, a few questions, each answered back, then the ending:
- * everything you told us, our answer to it, and the path from today to your goal. Type and a
- * sheet throughout, no pictures. Tapping an answer moves on; a page that only says something has a button.
+ * how it goes for you, playing by itself. Type and a sheet for the questions, no pictures. Tapping an answer moves on; a page that only says something has a button.
  * Answers stay on this phone.
  */
-type Stop = 'hello' | 'heard' | 'plan' | 'path' | `ask:${string}` | `reply:${string}`;
+type Stop = 'hello' | 'ending' | `ask:${string}` | `reply:${string}`;
 
 export default function Start() {
   const [at, setAt] = useState<Stop>('hello');
@@ -33,8 +29,7 @@ export default function Start() {
       .then((ch) => setPlus(!!ch.plus))
       .catch(() => undefined);
   }, []);
-  /** Every answer has been ticked off on the "We heard you" page. */
-  const [heard, setHeard] = useState(false);
+  const [beat, setBeat] = useState<Beat>(0);
 
   const list = questionsFor(answers);
   const find = (s: Stop) => list.findIndex((q) => s === `ask:${q.key}` || s === `reply:${q.key}`);
@@ -53,8 +48,8 @@ export default function Start() {
     haptic.tap();
     if (index + 1 < list.length) ask(index + 1);
     else {
-      setHeard(false);
-      setAt(friend ? 'plan' : 'heard'); // One answer isn't worth a list.
+      setBeat(0);
+      setAt('ending');
     }
   }
   function answer(to: Question, keys: string[]) {
@@ -85,9 +80,7 @@ export default function Start() {
   const back = () => {
     setTapped(null);
     if (at === 'hello') return false;
-    if (at === 'path') setAt('plan');
-    else if (at === 'plan' && !friend) setAt('heard');
-    else if (index < 0) ask(list.length - 1);
+    if (index < 0) ask(list.length - 1);
     else if (replying) ask(index);
     else if (index > 0) ask(index - 1);
     else setAt('hello');
@@ -110,11 +103,7 @@ export default function Start() {
   }
 
   const goal = goalFor(answers);
-  const go = (to: Stop) => {
-    haptic.tap();
-    setAt(to);
-  };
-  const view = (): { over?: string; title: string; sub?: string; body?: React.ReactNode; foot?: React.ReactNode } => {
+  const view = (): { over?: string; title: string; sub?: string; art?: (w: number, h: number) => React.ReactNode; body?: React.ReactNode; foot?: React.ReactNode } => {
     if (shown === 'hello')
       return {
         title: 'Love finds you through your people.',
@@ -126,27 +115,15 @@ export default function Start() {
           </>
         ),
       };
-    if (shown === 'heard')
-      return {
-        title: 'We heard you. Every word.',
-        body: <Heard said={saidBy(answers)} done={heard} onDone={() => setHeard(true)} />,
-        foot: <Button title="Show Me What’s Inside" busy={!heard} onPress={() => go('plan')} />,
-      };
-    if (shown === 'plan')
+    if (shown === 'ending') {
+      const steps = stepsFor(answers);
       return {
         over: goal ?? undefined,
-        title: friend ? 'Here’s how you’ll do it.' : 'You asked. We’re ready.',
-        sub: friend ? undefined : 'Here’s our answer to what matters most to you.',
-        body: <Plan lines={planFor(answers, plus)} />,
-        foot: <Button title={friend ? 'See the Path' : 'See My Path'} onPress={() => go('path')} />,
-      };
-    if (shown === 'path')
-      return {
-        title: friend ? 'Their story starts with you.' : 'You’ve already started.',
-        sub: friend ? 'You’re just the person to do it.' : 'Saying what you want is the hard part. You just did it.',
-        body: <Path steps={pathFor(answers)} goal={goal ?? ''} friend={friend} />,
+        title: steps[beat] ?? '',
+        art: (w, h) => <HowItGoes beat={beat} onBeat={setBeat} friend={friend} facts={factsFor(answers, plus)} plan={planFor(answers, plus)} steps={steps} w={w} h={h} />,
         foot: <Button title="Create My Account" onPress={() => void finish()} />,
       };
+    }
     if (!q) return { title: '' };
     if (shown.startsWith('reply:')) {
       return { over: q.key === 'looking' || q.key === 'story' ? undefined : (goal ?? undefined), title: replyFor(q, answers[q.key] ?? [], plus), foot: <Button title="Continue" onPress={onward} /> };
@@ -171,18 +148,22 @@ export default function Start() {
     };
   };
   const v = view();
-  const bars = at === 'hello' ? undefined : list.map((_, i) => (index < 0 || i < index || (i === index && replying) ? 1 : 0));
+  const ending = shown === 'ending';
+  const bars = at === 'hello' ? undefined : ending ? [0, 1, 2, 3].map((i) => (i <= beat ? 1 : 0)) : list.map((_, i) => (index < 0 || i < index || (i === index && replying) ? 1 : 0));
 
   return (
     <View style={{ flex: 1 }}>
       <Stage
-        k={shown}
+        k={ending ? `ending${beat}` : shown}
+        artKey={shown}
         veil={veil}
         over={v.over}
         title={v.title}
         sub={v.sub}
+        art={v.art}
         footer={v.foot}
         bars={bars}
+        playing={ending ? { i: beat, ms: BEAT_MS } : undefined}
         barsLabel={index >= 0 ? `Question ${index + 1} of ${list.length}` : undefined}
         onBack={() => {
           haptic.tap();
@@ -194,126 +175,6 @@ export default function Start() {
         {v.body}
       </Stage>
       {q && tapped === q.key && at === shown ? <MoveOn go={() => answer(q, picked)} /> : null}
-    </View>
-  );
-}
-
-/** Everything they told us, in their own words, ticked off one after another. */
-function Heard({ said, done, onDone }: { said: Said[]; done: boolean; onDone: () => void }) {
-  const c = useColors();
-  const reduce = useReducedMotion();
-  const [n, setN] = useState(done || reduce ? said.length : 0);
-  const finished = useRef(onDone);
-  useEffect(() => {
-    finished.current = onDone;
-  });
-  useEffect(() => {
-    if (n >= said.length) {
-      if (!done) {
-        haptic.success();
-        finished.current();
-      }
-      return;
-    }
-    const t = setTimeout(() => {
-      haptic.tap();
-      setN(n + 1);
-    }, n ? DUR.slow : DUR.morph + DUR.slow); // The first waits for the sheet to land.
-    return () => clearTimeout(t);
-  }, [n, said.length, done]);
-  return (
-    <View style={{ gap: 13 }}>
-      {said.map((x, i) => {
-        const on = i < n;
-        return (
-          <View key={x.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 13 }} accessible accessibilityLabel={`${x.label}: ${x.words}`}>
-            <Icon name={x.icon} size={19} color={on ? c.tint : c.tertiaryLabel} />
-            <View style={{ flex: 1, gap: 1, opacity: on ? 1 : 0.4 }}>
-              <RNText maxFontSizeMultiplier={1.3} style={{ color: c.secondaryLabel, fontSize: 13.5, letterSpacing: -0.1 }}>{x.label}</RNText>
-              <RNText maxFontSizeMultiplier={1.3} numberOfLines={2} style={{ color: c.label, fontSize: 16.5, lineHeight: 21, fontWeight: '600', letterSpacing: -0.35 }}>{x.words}</RNText>
-            </View>
-            <View style={{ width: 22, alignItems: 'center' }}>
-              {on ? (
-                <Animated.View entering={reduce ? undefined : ZoomIn.duration(DUR.base).easing(EASE_IN)}>
-                  <Icon name="checkCircle" size={21} color={c.tint} />
-                </Animated.View>
-              ) : null}
-            </View>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
-/** Their words, quietly, then our answer to them. */
-function Plan({ lines }: { lines: PlanLine[] }) {
-  const c = useColors();
-  return (
-    <View style={{ gap: 18 }}>
-      {lines.map((l, i) => (
-        <Rise key={l.title} i={i}>
-          <View style={{ gap: 2 }}>
-            {l.said ? <RNText maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ color: c.secondaryLabel, fontSize: 14, letterSpacing: -0.15 }}>{`“${l.said.replace(/[“”]/g, '')}”`}</RNText> : null}
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-              <RNText maxFontSizeMultiplier={1.3} style={{ flexShrink: 1, color: c.label, fontSize: 19, lineHeight: 25, fontWeight: '600', letterSpacing: -0.5 }}>{l.title}</RNText>
-              {l.plus ? <RNText style={{ color: c.tint, fontSize: 13, fontWeight: '700' }}>Plus</RNText> : null}
-            </View>
-            <RNText maxFontSizeMultiplier={1.3} style={{ color: c.secondaryLabel, fontSize: 14.5, lineHeight: 19, letterSpacing: -0.15 }}>{l.detail}</RNText>
-          </View>
-        </Rise>
-      ))}
-    </View>
-  );
-}
-
-const DOT = 14;
-
-/** From today to their goal: a line that draws itself, the first step already done. */
-function Path({ steps, goal, friend }: { steps: PathStep[]; goal: string; friend: boolean }) {
-  const c = useColors();
-  const reduce = useReducedMotion();
-  return (
-    <View>
-      {steps.map((st, i) => (
-        <View key={st.title} style={{ flexDirection: 'row', gap: 16 }}>
-          <View style={{ width: 24, alignItems: 'center' }}>
-            <View style={{ height: 24, justifyContent: 'center' }}>
-              {i === 0 ? <Icon name="checkCircle" size={24} color={c.tint} /> : <View style={{ width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: 2.5, borderColor: c.tint }} />}
-            </View>
-            <Draw i={i} />
-          </View>
-          <Animated.View entering={reduce ? undefined : FadeIn.duration(DUR.slow).delay(DUR.morph + i * DUR.base)} style={{ flex: 1, gap: 1, paddingBottom: 18 }}>
-            <RNText maxFontSizeMultiplier={1.3} style={{ color: c.label, fontSize: 17, lineHeight: 23, fontWeight: '600', letterSpacing: -0.4 }}>{st.title}</RNText>
-            <RNText maxFontSizeMultiplier={1.3} style={{ color: i === 0 ? c.tint : c.secondaryLabel, fontSize: 14.5, lineHeight: 19, fontWeight: i === 0 ? '600' : '400', letterSpacing: -0.15 }}>{st.detail}</RNText>
-          </Animated.View>
-        </View>
-      ))}
-      <Animated.View entering={reduce ? undefined : ZoomIn.duration(DUR.slow).delay(DUR.morph + steps.length * DUR.base).easing(EASE_IN)} style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-        <View style={{ width: 24, alignItems: 'center' }}>
-          <Icon name="heart" size={26} color={c.tint} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <RNText maxFontSizeMultiplier={1.3} style={{ color: c.secondaryLabel, fontSize: 14, letterSpacing: -0.15 }}>{friend ? 'What you’re here for' : 'Your goal'}</RNText>
-          <RNText maxFontSizeMultiplier={1.2} style={{ color: c.tint, fontSize: 24, lineHeight: 29, fontWeight: '700', letterSpacing: -0.9 }}>{goal}</RNText>
-        </View>
-      </Animated.View>
-    </View>
-  );
-}
-
-/** One stretch of the path, drawn downwards after the one before it. */
-function Draw({ i }: { i: number }) {
-  const c = useColors();
-  const reduce = useReducedMotion();
-  const t = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => {
-    if (!reduce) t.set(withDelay(DUR.morph + i * DUR.base, withTiming(1, { duration: DUR.base, easing: EASE_IN })));
-  }, [i, reduce, t]);
-  const style = useAnimatedStyle(() => ({ height: `${t.get() * 100}%` }));
-  return (
-    <View style={{ flex: 1, width: 2.5, marginVertical: 3, borderRadius: 2, backgroundColor: c.fill }}>
-      <Animated.View style={[{ width: 2.5, borderRadius: 2, backgroundColor: c.tint, opacity: i === 0 ? 1 : 0.35 }, style]} />
     </View>
   );
 }

@@ -25,19 +25,28 @@ talking stages, shaped the questions.
    likes you; a hundred faces or one who fits; who you'd rather didn't know; what would make you
    trust someone; if they're in another city; who'll scream loudest when you bring them home. For
    someone taken: which friend deserves a love story.
-4. **The ending**, three pages: "We heard you" ticks off everything they said in their own words;
-   "You asked. We're ready." sets our answer beside what they said; "You've already started" draws
-   the path from today (the first step done) to their goal, then Create My Account. Matchmakers
-   skip the first. Several questions lead to what Plus adds (ADR 0065). **Plus is mentioned only
-   while the paywall is on** (`plus` on `GET /auth/channels`) and is labelled; otherwise each line
-   says what everyone gets free. No outcome or date is promised: the goal is theirs.
+4. **The ending shows how it goes for them** (owner, 2027-01-01;
+   `apps/mobile/src/features/start-ending.tsx`): one page that plays by itself like a status, its
+   four bars filling at the top, with their goal kept in sight and Create My Account there from the
+   start. The same plain circles (You, Friend, Them) carry through: someone you know vouches for
+   you; you meet someone who fits, on a card like the ones in Discover; you both say yes, and say
+   hello. Matchmakers see their own: you vouch, you bring friends together, they both say yes. It
+   comes to rest on **how we help them get to that goal** (owner, 2027-01-01; `planFor`): each thing
+   they told us, crossed out if they're done with it, turned into what we do about it ("Talking
+   stages" into "Only people open to marriage"). Those lines follow the real rules (ADR 0003). Tap
+   or swipe to go on, tap the left edge to go back; with reduced motion each beat is a still.
+   Several questions lead to what Plus adds (ADR 0065). **Plus is mentioned only while the paywall
+   is on** (`plus` on `GET /auth/channels`) and is labelled. No outcome or date is promised: the
+   goal is theirs. Three pages (a heart, swipeable cards, a road) and a goal card that turned over
+   were tried first and dropped: too much to work out.
 5. Answers stay **on the phone** until sign-up; afterwards only the goal
    pre-fills setup, and the person still confirms it there. No tribe, no genotype, no religion is
    asked here ("Fear of God" is a quality they care about, not their faith).
 6. Every statistic shown is real and sourced; nothing claims a match before one exists. A
    "your people are here" screen with real, rounded counts is left for later (it needs a
    rate-limited count with small numbers hidden).
-7. Look (owner, 2026-12-31): type and a sheet, no pictures (`apps/mobile/src/features/scene.tsx`).
+7. Look (owner, 2026-12-31): type and a sheet (`apps/mobile/src/features/scene.tsx`); only the ending has drawings, in plain
+   shapes, never photos or characters.
    A deep coral scene and animated characters were each tried and dropped (too much red, then
    childish). The app's own page, light or dark, with coral only for buttons, icons, progress and
    what you pick. The question sits on the sheet's edge and moves with it as it rises and falls to

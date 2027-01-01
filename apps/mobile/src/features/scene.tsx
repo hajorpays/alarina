@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text as RNText, View } from 'react-native';
-import Animated, { FadeInDown, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, ZoomIn, type SharedValue } from 'react-native-reanimated';
+import Animated, { Easing, FadeInDown, interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, ZoomIn, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import type { Choice } from '@/features/start-flow';
@@ -68,9 +68,12 @@ export function Stage({
   over,
   title,
   sub,
+  art,
+  artKey,
   children,
   footer,
   bars,
+  playing,
   onBars,
   barsLabel,
   onBack,
@@ -84,11 +87,17 @@ export function Stage({
   over?: string;
   title: string;
   sub?: string;
+  /** A picture that fills the page between the words (then at the top) and the button. */
+  art?: (w: number, h: number) => ReactNode;
+  /** The same key keeps the same picture going while the words change. */
+  artKey?: string;
   /** The sheet's content. Without it, the words stand alone. */
   children?: ReactNode;
   footer?: ReactNode;
   /** 0 to 1 for each part. */
   bars?: number[];
+  /** The part that fills by itself, like a status, and how long it takes. */
+  playing?: { i: number; ms: number };
   onBars?: () => void;
   barsLabel?: string;
   onBack?: () => void;
@@ -110,7 +119,7 @@ export function Stage({
   // The words always fit above the sheet: a tall one scrolls inside instead.
   const most = Math.max(200, boxH - top - titleH - 26);
   const sheetH = sheet ? Math.min(bodyH + footH, most) : 0;
-  const big = (sheet ? 40 : 46) * (width < 375 ? 0.84 : 1);
+  const big = (sheet || art ? 40 : 46) * (width < 375 ? 0.84 : 1);
 
   const y = useSharedValue(height);
   const to = sheet ? boxH - sheetH : boxH + 40;
@@ -121,7 +130,7 @@ export function Stage({
   const words = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, Math.max(0, veil.get()) * 1.4), transform: [{ translateY: Math.max(0, veil.get()) * -10 }] }));
   const inside = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, Math.max(0, veil.get()) * 1.4) }));
   // Where the last line of the words ends: on the sheet's edge, or centred when they're alone.
-  const line = sheet ? boxH - sheetH - 26 : top + (boxH - top - footH + titleH) / 2;
+  const line = sheet ? boxH - sheetH - 26 : art ? top + titleH + 6 : top + (boxH - top - footH + titleH) / 2;
   const at = useSharedValue(line);
   useEffect(() => {
     at.set(withTiming(line, { duration: reduce || !sheet ? 0 : DUR.morph, easing: EASE_MORPH }));
@@ -165,6 +174,12 @@ export function Stage({
             </View>
           </Animated.View>
 
+          {art && footH > 0 ? (
+            <Animated.View key={`a${artKey ?? k}`} style={[{ position: 'absolute', left: 0, right: 0, top: top + titleH + 6, bottom: footH }, inside]}>
+              {art(width, Math.max(220, boxH - top - titleH - 6 - footH))}
+            </Animated.View>
+          ) : null}
+
           <View onLayout={(e) => setFootH(e.nativeEvent.layout.height)} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 22, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 12) + 8, gap: 8, backgroundColor: sheet ? c.surface : undefined }}>
             {footer}
           </View>
@@ -182,7 +197,7 @@ export function Stage({
         {bars ? (
           <Pressable onPress={onBars} disabled={!onBars || locked} accessibilityRole={onBars ? 'button' : 'progressbar'} accessibilityLabel={barsLabel} style={({ pressed }) => ({ flex: 1, height: 44, flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}>
             {bars.map((f, i) => (
-              <Bar key={i} fill={f} />
+              <Bar key={`${bars.length}-${i}`} fill={f} ms={playing?.i === i ? playing.ms : undefined} />
             ))}
           </Pressable>
         ) : (
@@ -200,14 +215,19 @@ export function Stage({
   );
 }
 
-function Bar({ fill }: { fill: number }) {
+function Bar({ fill, ms }: { fill: number; ms?: number }) {
   const reduce = useReducedMotion();
   const c = useColors();
   const dark = useIsDark();
   const w = useSharedValue(fill);
   useEffect(() => {
+    if (ms && !reduce) {
+      w.set(0);
+      w.set(withTiming(1, { duration: ms, easing: Easing.linear }));
+      return;
+    }
     w.set(withTiming(fill, { duration: reduce ? 0 : DUR.morph, easing: EASE_MORPH }));
-  }, [fill, reduce, w]);
+  }, [fill, ms, reduce, w]);
   const style = useAnimatedStyle(() => ({ width: `${w.get() * 100}%` }));
   return (
     <View style={{ flex: 1, height: 3, borderRadius: 2, overflow: 'hidden', backgroundColor: dark ? '#36363C' : '#DDDBE3' }}>
