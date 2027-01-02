@@ -61,6 +61,11 @@ const light = {
   /** Glass over content: tint for the blur fallback and the hairline around it. */
   glass: 'rgba(255, 255, 255, 0.55)',
   glassBorder: 'rgba(255, 255, 255, 0.6)',
+
+  /** The pill behind the open tab, and what sits on it. Near-white in the dark, so it stands out. */
+  tabPill: '#FFFFFF',
+  barPill: 'rgba(242, 69, 75, 0.12)',
+  onBarPill: '#F2454B',
 };
 
 const dark: typeof light = {
@@ -115,6 +120,10 @@ const dark: typeof light = {
 
   glass: 'rgba(30, 30, 34, 0.55)',
   glassBorder: 'rgba(255, 255, 255, 0.12)',
+
+  tabPill: '#F5F5F7',
+  barPill: '#F5F5F7',
+  onBarPill: '#111114',
 };
 
 export const palette = { light, dark } as const;

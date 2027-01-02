@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { Image } from 'expo-image';
 import { CIRCLE_COVER_KEYS, CIRCLE_COVERS, ENTRY_REQUIREMENTS, NIGERIAN_STATES, REQUIREMENT_LABELS, VISITOR_MODE_LABELS, VISIBILITY_LABELS, VOUCH_LABELS, type VouchConfirm, type CircleVisibility, type EntryRequirement, type FriendView, type MyCircleView, type MyRecommenderStatus, type OwnerMemberView, type VisitorPassMode } from '@alarina/shared';
-import { VouchSheet } from '@/features/vouch-confirms';
+import { CreateCircle } from '@/features/create-circle';
 import { api, errorMessage } from '@/lib/api';
 import { FriendAvatar } from '@/features/friend-ui';
 import { BecomeRecommender, canVouch, recommenderPath } from '@/features/become-recommender';
@@ -21,9 +21,6 @@ import { PersonPhoto } from '@/ui/kit';
 import { Banner, haptic, Loading, Screen, Text, ErrorState } from '@/ui/primitives';
 import { Toggle } from '@/ui/toggle';
 import { matches, NoResults, SearchField } from '@/ui/search-field';
-
-/** The fewest friends you pick to start a circle (ADR 0036; the server checks too). */
-const MIN_FRIENDS = 2;
 
 /**
  * Your circle (ADR 0031): approve join requests with a vouch, give a friend a 7-day pass to see
@@ -116,8 +113,6 @@ export default function MyCircle() {
       const next = await fn();
       setActiveCircle(next.circle.id);
       setData(next);
-      // Created: from now on this page is that circle.
-      if (fresh) router.setParams({ new: '0' });
       haptic.success();
       if (done) setNotice(done);
     } catch (e) {
@@ -155,6 +150,7 @@ export default function MyCircle() {
         <>
           <Stack.Screen options={{ headerShown: false }} />
           <BecomeRecommender
+            forCircle
             onApproved={() => void loadStanding()}
             onSetUp={() => {
               void loadStanding();
@@ -168,11 +164,13 @@ export default function MyCircle() {
       <CreateCircle
         held={pending}
         fresh={fresh}
-        busy={busy === 'save'}
-        error={error}
-        onRefresh={refresh}
-        refreshing={refreshing}
-        onCreate={(body) => void run('save', () => api<MyCircleView>(fresh ? '/circles' : '/circles/mine', { method: fresh ? 'POST' : 'PUT', body }))}
+        onDone={(next, then) => {
+          setActiveCircle(next.circle.id);
+          setData(next);
+          // Created: from now on this page is that circle.
+          if (fresh) router.setParams({ new: '0' });
+          if (then === 'bring') router.push('/circle/bring');
+        }}
       />
     );
   }
@@ -461,211 +459,6 @@ function SwitchLine({ label, hint, value, disabled, onChange }: { label: string;
         accessibilityLabel={label}
       />
     </View>
-  );
-}
-
-/**
- * Start a circle: a live preview of its cover and name, a cover to pick, and who can see it.
- * `fresh`: another circle beside the ones you run (ADR 0033).
- */
-function CreateCircle({
-  held,
-  fresh,
-  busy,
-  error,
-  onRefresh,
-  refreshing,
-  onCreate,
-}: {
-  /** Applied, not yet approved: invites wait until the team says yes. */
-  held: boolean;
-  fresh: boolean;
-  busy: boolean;
-  error?: string;
-  onRefresh: () => void;
-  refreshing: boolean;
-  onCreate: (body: { name: string | null; bio: string | null; visibility: CircleVisibility; cover: (typeof CIRCLE_COVER_KEYS)[number] | null; state: 'LAGOS'; members: { userId: string; vouch: 'KNOWN_PERSONALLY'; confirms?: VouchConfirm[] }[] }) => void;
-}) {
-  const c = useColors();
-  const reduce = useReducedMotion();
-  const [name, setName] = useState('');
-  const [bio, setBio] = useState('');
-  const [visibility, setVisibility] = useState<CircleVisibility>('FRIENDS');
-  const [cover, setCover] = useState<(typeof CIRCLE_COVER_KEYS)[number] | null>(CIRCLE_COVER_KEYS[0] ?? null);
-  const { data: friends } = useLoad(() => api<FriendView[]>('/circles/friends'));
-  const [picked, setPicked] = useState<string[]>([]);
-  const [q, setQ] = useState('');
-  // Picking someone is vouching for them (ADR 0084): what you know is asked as you tap.
-  const [said, setSaid] = useState<Record<string, VouchConfirm[]>>({});
-  const [vouching, setVouching] = useState<FriendView | null>(null);
-  const toggle = (f: FriendView) => {
-    haptic.tap();
-    if (picked.includes(f.userId)) setPicked((p) => p.filter((x) => x !== f.userId));
-    else setVouching(f);
-  };
-  const trimmed = name.trim();
-  const enough = picked.length >= MIN_FRIENDS;
-  const ok = (fresh ? trimmed.length >= 2 : trimmed.length !== 1) && enough;
-  return (
-    <Screen onRefresh={onRefresh} refreshing={refreshing}>
-      <Stack.Screen options={{ title: fresh ? 'New Circle' : 'Your Circle', headerShown: true }} />
-      <VouchSheet
-        name={vouching?.name ?? null}
-        onClose={() => setVouching(null)}
-        onVouch={(confirms) => {
-          const id = vouching!.userId;
-          setSaid((s) => ({ ...s, [id]: confirms }));
-          setPicked((p) => [...p.filter((x) => x !== id), id]);
-          setVouching(null);
-        }}
-      />
-      {held ? <HeldNote /> : null}
-
-      {/* Live preview: what people will see. */}
-      <Animated.View entering={reduce ? undefined : FadeInDown.duration(420)} style={{ marginHorizontal: space.lg, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 4 }}>
-        <CircleCover id={trimmed || 'new-circle'} cover={cover} ringScale={1.1} style={{ height: 210 }} />
-        <LinearGradient colors={['transparent', 'rgba(0,0,0,0.6)']} locations={[0.35, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
-        <View style={{ position: 'absolute', top: space.md, left: space.md, flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingHorizontal: 11, borderRadius: 14, backgroundColor: 'rgba(18,18,22,0.45)' }}>
-          <Icon name={visibility === 'PUBLIC' ? 'globe' : visibility === 'FRIENDS' ? 'people' : 'lock'} size={11} color="#FFFFFF" />
-          <Text variant="caption1" weight="800" style={{ color: '#FFFFFF' }}>
-            {VISIBILITY_LABELS[visibility]}
-          </Text>
-        </View>
-        <View style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: space.lg, gap: 2 }}>
-          <Text weight="800" numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 26, lineHeight: 31, fontFamily: rounded, opacity: trimmed ? 1 : 0.6 }}>
-            {trimmed || (fresh ? 'Name your circle' : 'My Circle')}
-          </Text>
-          <Text variant="footnote" weight="600" numberOfLines={1} style={{ color: 'rgba(255,255,255,0.85)' }}>
-            {bio.trim() || (fresh ? 'Its own members and settings' : 'Single friends you know personally')}
-          </Text>
-        </View>
-      </Animated.View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md }}>
-        {CIRCLE_COVER_KEYS.map((k) => {
-          const on = cover === k;
-          return (
-            <Pressable
-              key={k}
-              onPress={() => {
-                haptic.tap();
-                setCover(k);
-              }}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={`Cover: ${CIRCLE_COVERS[k]}`}
-              style={({ pressed }) => ({ width: 64, height: 64, borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', borderWidth: on ? 3 : 0, borderColor: c.tint, transform: [{ scale: pressed ? 0.94 : on ? 1.04 : 1 }] })}
-            >
-              <Image source={COVER_IMAGES[k]} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      {error ? <Banner message={error} /> : null}
-
-      <View style={{ gap: space.md }}>
-        <SettingsCard icon="pencil" title="Name it">
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            maxLength={60}
-            placeholder={fresh ? 'e.g. Work friends' : 'Empty uses your name'}
-            placeholderTextColor={c.placeholder}
-            accessibilityLabel="Circle name"
-            style={[typeRamp.body, inputStyle(c), { fontSize: 18, fontWeight: '600' }]}
-          />
-          <TextInput
-            value={bio}
-            onChangeText={setBio}
-            maxLength={280}
-            multiline
-            placeholder="About (optional)"
-            placeholderTextColor={c.placeholder}
-            accessibilityLabel="About this circle"
-            style={[typeRamp.body, inputStyle(c), { minHeight: 76, paddingTop: 12, textAlignVertical: 'top' }]}
-          />
-        </SettingsCard>
-
-        <SettingsCard icon="people" title="Who's in it" hint={`Pick at least ${MIN_FRIENDS} friends. Each says yes first.`}>
-          {friends === undefined ? (
-            <Text variant="subheadline" color="secondaryLabel">
-              Loading your friends…
-            </Text>
-          ) : friends.length < MIN_FRIENDS ? (
-            <View style={{ gap: space.md }}>
-              <Text variant="subheadline" color="secondaryLabel">
-                {friends.length ? 'You need one more friend on MyAlárinà to start a circle.' : `You need ${MIN_FRIENDS} friends on MyAlárinà to start a circle.`}
-              </Text>
-              <Pressable
-                onPress={() => router.push('/friends/add')}
-                accessibilityRole="button"
-                style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: space.lg, borderRadius: 20, backgroundColor: pressed ? c.surfacePressed : c.fill })}
-              >
-                <Icon name="personAdd" size={14} color={c.label} />
-                <Text variant="subheadline" weight="700">
-                  Add friends
-                </Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={{ gap: 2 }}>
-              <SearchField value={q} onChange={setQ} placeholder="Search friends" style={{ marginBottom: space.sm }} />
-              {q.trim() && !friends.some((f) => matches(f.name, q)) ? <NoResults query={q} /> : null}
-              {friends.filter((f) => matches(f.name, q)).map((f) => {
-                const on = picked.includes(f.userId);
-                return (
-                  <Pressable
-                    key={f.userId}
-                    onPress={() => toggle(f)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on }}
-                    accessibilityLabel={f.name}
-                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, opacity: pressed ? 0.7 : 1 })}
-                  >
-                    <FriendAvatar f={f} size={44} />
-                    <Text variant="headline" weight="600" numberOfLines={1} style={{ flex: 1 }}>
-                      {f.name}
-                    </Text>
-                    <View style={{ width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.label : 'transparent', borderWidth: on ? 0 : 1.5, borderColor: c.separator }}>
-                      {on ? <Icon name="check" size={12} color={c.background} weight="bold" /> : null}
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
-        </SettingsCard>
-
-        <SettingsCard icon="eye" title="Who can see it" hint="Nobody gets in without you.">
-          <OptionList<CircleVisibility>
-            value={visibility}
-            onChange={setVisibility}
-            options={[
-              { key: 'PRIVATE', icon: 'lock', label: VISIBILITY_LABELS.PRIVATE, hint: 'Only members know it exists.' },
-              { key: 'FRIENDS', icon: 'people', label: VISIBILITY_LABELS.FRIENDS, hint: 'Your friends can find it and ask to join.' },
-              { key: 'PUBLIC', icon: 'globe', label: VISIBILITY_LABELS.PUBLIC, hint: 'Anyone can find it and ask.' },
-            ]}
-          />
-        </SettingsCard>
-
-        <Pressable
-          onPress={() => {
-            haptic.impact();
-            onCreate({ name: trimmed || null, bio: bio.trim() || null, visibility, cover, state: 'LAGOS', members: picked.map((userId) => ({ userId, vouch: 'KNOWN_PERSONALLY' as const, confirms: said[userId] })) });
-          }}
-          disabled={!ok || busy}
-          accessibilityRole="button"
-          accessibilityLabel={fresh ? 'Create circle' : 'Start my circle'}
-          style={({ pressed }) => ({ marginHorizontal: space.lg, marginTop: space.xs, height: 56, borderRadius: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: c.label, opacity: ok ? (pressed ? 0.85 : 1) : 0.35 })}
-        >
-          <Icon name="plus" size={14} color={c.background} />
-          <Text variant="headline" weight="800" style={{ color: c.background }}>
-            {busy ? 'Creating…' : !enough ? `Pick ${MIN_FRIENDS - picked.length} more ${MIN_FRIENDS - picked.length === 1 ? 'friend' : 'friends'}` : `Start with ${picked.length} friends`}
-          </Text>
-        </Pressable>
-      </View>
-    </Screen>
   );
 }
 

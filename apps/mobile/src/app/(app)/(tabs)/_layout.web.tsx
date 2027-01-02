@@ -52,7 +52,7 @@ export default function WebTabsLayout() {
             {slot ? (
               <Animated.View
                 pointerEvents="none"
-                style={[{ position: 'absolute', top: 6, bottom: 6, left: 6, width: slot, borderRadius: 25, backgroundColor: `${c.tint}1F` }, pill]}
+                style={[{ position: 'absolute', top: 6, bottom: 6, left: 6, width: slot, borderRadius: 25, backgroundColor: c.barPill }, pill]}
               />
             ) : null}
             <View style={{ flex: 1, flexDirection: 'row' }}>
@@ -73,7 +73,7 @@ type TabButtonProps = TabTriggerSlotProps & { icon: IconName; label: string; foc
 
 function TabButton({ icon, label, focused, isFocused: _isFocused, ref, ...props }: TabButtonProps) {
   const c = useColors();
-  const color = focused ? c.tint : c.secondaryLabel;
+  const color = focused ? c.onBarPill : c.secondaryLabel;
   return (
     <Pressable
       // expo-router types this ref as the View class; at runtime it is the element, as Pressable expects.

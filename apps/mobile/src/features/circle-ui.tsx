@@ -210,7 +210,7 @@ export function Segmented<T extends string>({
       <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: 'row' }}>
         {seg ? (
           <Animated.View
-            style={[{ position: 'absolute', top: 0, bottom: 0, borderRadius: radius.capsule, backgroundColor: c.surface, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 5, shadowOffset: { width: 0, height: 1 }, elevation: 2 }, pill]}
+            style={[{ position: 'absolute', top: 0, bottom: 0, borderRadius: radius.capsule, backgroundColor: c.tabPill, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 5, shadowOffset: { width: 0, height: 1 }, elevation: 2 }, pill]}
           />
         ) : null}
         {options.map((o) => {
@@ -229,7 +229,7 @@ export function Segmented<T extends string>({
               accessibilityState={{ selected: on }}
               style={{ flex: 1, height: 38, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }}
             >
-              <Text variant="subheadline" weight={on ? '700' : '600'} color={on ? 'label' : 'secondaryLabel'}>
+              <Text variant="subheadline" weight={on ? '700' : '600'} color="secondaryLabel" style={on ? { color: '#111114' } : undefined}>
                 {o.label}
               </Text>
               {o.badge ? (

@@ -32,11 +32,14 @@ export function BecomeRecommender({
   onApproved,
   approvedLabel = 'Start my circle',
   onSetUp,
+  forCircle,
 }: {
   onApproved: () => void;
   approvedLabel?: string;
   /** Offered while the application is pending: set up your circle now, invites wait for approval. */
   onSetUp?: () => void;
+  /** Came here to start a circle: say how that goes, with the quick application as its first step. */
+  forCircle?: boolean;
 }) {
   const { data, error, reload, setData } = useLoad(() => api<MyRecommenderStatus>(recommenderPath));
   if (data === undefined) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="form" />;
@@ -70,7 +73,7 @@ export function BecomeRecommender({
       </Standing>
     );
   }
-  return <ApplyFlow again={data.status === 'DECLINED'} onSent={setData} />;
+  return <ApplyFlow again={data.status === 'DECLINED'} forCircle={forCircle} onSent={setData} />;
 }
 
 /* ───────────────────────── Applying: intro + three questions ───────────────────────── */
@@ -79,7 +82,7 @@ const HEARD_PICKS = ['A friend', 'Instagram', 'WhatsApp', 'An event'] as const;
 const PROMISES = ['I only vouch for people I know personally', 'If someone I vouch for breaks the rules, I’ll talk it through with the team'] as const;
 const isPick = (v: string) => (HEARD_PICKS as readonly string[]).includes(v);
 
-function ApplyFlow({ again, onSent }: { again: boolean; onSent: (s: MyRecommenderStatus) => void }) {
+function ApplyFlow({ again, forCircle, onSent }: { again: boolean; forCircle?: boolean; onSent: (s: MyRecommenderStatus) => void }) {
   const c = useColors();
   const [step, setStep] = useState(0);
   const [about, setAbout] = useState('');
@@ -106,7 +109,7 @@ function ApplyFlow({ again, onSent }: { again: boolean; onSent: (s: MyRecommende
     }
   }
 
-  if (step === 0) return <Intro again={again} onStart={() => setStep(1)} />;
+  if (step === 0) return <Intro again={again} forCircle={forCircle} onStart={() => setStep(1)} />;
 
   if (step === 1) {
     const n = about.trim().length;
@@ -191,7 +194,7 @@ function ApplyFlow({ again, onSent }: { again: boolean; onSent: (s: MyRecommende
 }
 
 /** The first screen: floating photos, a big promise, one button. */
-function Intro({ again, onStart }: { again: boolean; onStart: () => void }) {
+function Intro({ again, forCircle, onStart }: { again: boolean; forCircle?: boolean; onStart: () => void }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
@@ -204,7 +207,7 @@ function Intro({ again, onStart }: { again: boolean; onStart: () => void }) {
         </View>
         <Animated.View entering={reduce ? undefined : FadeIn.duration(500)}>
           <PhotoCollage
-            height={Math.min(400, height * 0.44)}
+            height={Math.min(400, height * (forCircle ? 0.36 : 0.44))}
             main="friendsGreen"
             side="womanLocs"
             tags={[
@@ -216,20 +219,52 @@ function Intro({ again, onStart }: { again: boolean; onStart: () => void }) {
         </Animated.View>
         <Animated.View entering={reduce ? undefined : FadeInDown.delay(120).duration(400)} style={{ paddingHorizontal: space.xl, marginTop: space.xl, gap: space.md }}>
           <Text variant="caption1" weight="800" color="tint" style={{ textTransform: 'uppercase', letterSpacing: 1.4 }}>
-            {again ? 'Apply again' : 'Become a recommender'}
+            {again ? 'Apply again' : forCircle ? 'Start a circle' : 'Become a recommender'}
           </Text>
           <Display variant="hero">
             Bring your <Em>friends</Em> in.
           </Display>
-          <Text variant="body" color="secondaryLabel" style={{ maxWidth: 320 }}>
-            Every single here is vouched for by someone our team trusts. That could be you.
-          </Text>
+          {forCircle ? (
+            <Road />
+          ) : (
+            <Text variant="body" color="secondaryLabel" style={{ maxWidth: 320 }}>
+              Every single here is vouched for by someone our team trusts. That could be you.
+            </Text>
+          )}
         </Animated.View>
       </ScrollView>
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.xl, paddingBottom: insets.bottom + space.md, marginTop: -space.xxl }}>
         <LinearGradient colors={[`${c.background}00`, c.background, c.background]} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
-        <ContinueButton title="Apply · takes a minute" onPress={onStart} />
+        <ContinueButton title={forCircle ? 'Tell us about you' : 'Apply · takes a minute'} onPress={onStart} />
       </View>
+    </View>
+  );
+}
+
+/** How starting a circle goes, start to finish. */
+function Road() {
+  const c = useColors();
+  return (
+    <View style={{ gap: space.md, marginTop: space.xs }}>
+      {[
+        ['Tell us about you', 'A minute. Our team approves it.'],
+        ['Pick friends, name your circle', 'You can do this while you wait.'],
+        ['They say yes', 'Your circle opens with two friends in.'],
+      ].map(([title, sub], i) => (
+        <View key={title} style={{ flexDirection: 'row', gap: space.lg }}>
+          <Text weight="800" style={{ width: 20, fontSize: 24, lineHeight: 28, color: i ? c.tertiaryLabel : c.tint, fontFamily: rounded }}>
+            {i + 1}
+          </Text>
+          <View style={{ flex: 1, gap: 1 }}>
+            <Text variant="headline" weight="700">
+              {title}
+            </Text>
+            <Text variant="footnote" color="secondaryLabel">
+              {sub}
+            </Text>
+          </View>
+        </View>
+      ))}
     </View>
   );
 }
