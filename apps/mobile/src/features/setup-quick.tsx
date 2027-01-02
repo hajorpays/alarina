@@ -312,7 +312,7 @@ export default function SetupQuick() {
                   />
                 </Part>
               ) : null}
-              <Part label="Your birthday" note="People only see your age">
+              <Part label="Your birthday" note="18+. Only your age shows">
                 <BirthdayPicker bare value={f.dob} onChange={(dob) => set({ dob, ...(f.agesSet ? {} : { ages: around(ageFrom(dob)) }) })} />
               </Part>
             </>

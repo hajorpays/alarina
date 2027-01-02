@@ -51,7 +51,7 @@ import { radius, rounded, space } from '@/theme/tokens';
 import { useColors, useIsDark } from '@/theme/use-theme';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { fromIsoDate, toIsoDate } from '@/ui/date-row';
-import { WebDateInput } from '@/ui/web-date-input';
+import { WebBirthday } from '@/ui/web-birthday';
 import { ChoiceSection, FormActions, PickerRow, ToggleRow, UsageNote } from '@/ui/forms';
 import { router } from 'expo-router';
 import { Icon, type IconName } from '@/ui/icon';
@@ -164,7 +164,7 @@ export function BirthdayPicker({ value, onChange, bare }: { value: string | null
     <View style={{ alignItems: 'center', gap: space.sm }}>
       {bare ? null : <BigNumber value={value ? String(ageFrom(value)) : '–'} caption="years old" />}
       {Platform.OS === 'web' ? (
-        <WebDateInput label="Your birthday" value={value} onChange={onChange} minimumDate={min} maximumDate={max} wide />
+        <WebBirthday value={value} onChange={onChange} minimumDate={min} maximumDate={max} />
       ) : Platform.OS === 'ios' ? (
         <DateTimePicker
           value={date}
