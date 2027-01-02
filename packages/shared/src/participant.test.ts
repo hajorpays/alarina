@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   ageBand,
   ageOn,
+  birthdayFits,
   buildDisclosurePreview,
   defaultDisclosure,
   isLevelAllowed,
   isPairingAllowed,
   isValidIsoDate,
+  latestAdultBirthday,
   parseAllowedPairings,
   type DisclosableProfile,
 } from './participant';
@@ -150,5 +152,25 @@ describe('disclosure preview', () => {
       });
       expect(JSON.stringify(hidden)).not.toMatch(/Recommend/);
     });
+  });
+});
+
+describe('birthday lists', () => {
+  const latest = latestAdultBirthday(new Date(2027, 0, 2, 12));
+
+  it('stops at people who are 18 today', () => {
+    expect(latest).toBe('2009-01-02');
+    expect(birthdayFits({ y: 2009, m: 1, d: 2 }, latest)).toBe(true);
+    expect(birthdayFits({ y: 2009, m: 1, d: 3 }, latest)).toBe(false);
+    expect(birthdayFits({ y: 2009, m: 2, d: 0 }, latest)).toBe(false);
+    expect(birthdayFits({ y: 2009, m: 0, d: 3 }, latest)).toBe(false);
+    expect(birthdayFits({ y: 2010, m: 0, d: 0 }, latest)).toBe(false);
+  });
+
+  it('only allows real dates', () => {
+    expect(birthdayFits({ y: 0, m: 2, d: 29 }, latest)).toBe(true);
+    expect(birthdayFits({ y: 1996, m: 2, d: 29 }, latest)).toBe(true);
+    expect(birthdayFits({ y: 1995, m: 2, d: 29 }, latest)).toBe(false);
+    expect(birthdayFits({ y: 0, m: 2, d: 30 }, latest)).toBe(false);
   });
 });

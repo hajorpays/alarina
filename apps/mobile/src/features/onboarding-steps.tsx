@@ -164,7 +164,7 @@ export function BirthdayPicker({ value, onChange, bare }: { value: string | null
     <View style={{ alignItems: 'center', gap: space.sm }}>
       {bare ? null : <BigNumber value={value ? String(ageFrom(value)) : '–'} caption="years old" />}
       {Platform.OS === 'web' ? (
-        <WebBirthday value={value} onChange={onChange} minimumDate={min} maximumDate={max} />
+        <WebBirthday value={value} onChange={onChange} firstYear={min.getFullYear()} />
       ) : Platform.OS === 'ios' ? (
         <DateTimePicker
           value={date}

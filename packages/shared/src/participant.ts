@@ -191,6 +191,28 @@ export function isValidIsoDate(value: string): boolean {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
+/** A birthday picked from day, month and year lists; 0 = not chosen yet. */
+export type BirthdayParts = { y: number; m: number; d: number };
+
+export const birthdayIso = ({ y, m, d }: BirthdayParts): string =>
+  `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+/** The latest birthday (YYYY-MM-DD) of someone who is 18 today, in the person's own time zone. */
+export function latestAdultBirthday(now: Date = new Date()): string {
+  return birthdayIso({ y: now.getFullYear() - MIN_AGE, m: now.getMonth() + 1, d: now.getDate() });
+}
+
+/**
+ * Whether some real date no later than `latest` fits what's chosen so far. The lists on the web
+ * grey out everything else, because a browser's own date box treats its latest date as a hint.
+ */
+export function birthdayFits({ y, m, d }: BirthdayParts, latest: string): boolean {
+  const day = d || 1;
+  const months = m ? [m] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  // With no year yet, a leap year keeps 29 February open.
+  return months.some((mm) => isValidIsoDate(birthdayIso({ y: y || 2000, m: mm, d: day })) && (!y || birthdayIso({ y, m: mm, d: day }) <= latest));
+}
+
 /** Coarse age band shown at the anonymous-preview stage (ADR 0005). */
 export function ageBand(age: number): string {
   if (age < 25) return '18–24';

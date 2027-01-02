@@ -17,6 +17,7 @@ import {
 } from '@alarina/shared';
 import { api, ApiError } from '@/lib/api';
 import { Button } from '@/components/ui';
+import { BirthdayLists } from './birthday-lists';
 
 type Answers = Omit<ShowMyProfile, 'token' | 'confirmAdultAndSingle' | 'acceptTerms'>;
 type Screen = 'intro' | 'quiz' | 'shown' | 'self' | 'no' | 'closed' | 'open-app';
@@ -260,18 +261,14 @@ export function SetUpFlow({ token }: { token: string }) {
         {q === 'birthday' ? (
           <>
             <Title>When’s your birthday?</Title>
-            <input
-              type="date"
-              value={a.dateOfBirth ?? ''}
-              max={maxBirthday()}
-              onChange={(e) => {
-                const dateOfBirth = e.target.value;
-                const ag = dateOfBirth ? ageOf(dateOfBirth) : null;
-                set({ dateOfBirth, ...(ag && !a.ageMin ? { ageMin: Math.max(18, ag - 5), ageMax: Math.min(80, ag + 10) } : {}) });
+            <BirthdayLists
+              value={a.dateOfBirth}
+              onChange={(dateOfBirth) => {
+                const ag = ageOf(dateOfBirth);
+                set({ dateOfBirth, ...(a.ageMin ? {} : { ageMin: Math.max(18, ag - 5), ageMax: Math.min(80, ag + 10) }) });
               }}
-              className="h-14 w-full rounded-2xl bg-white px-4 text-title3 text-ink ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-clay"
             />
-            <p className="text-footnote text-ink-soft">{age !== null && age < 18 ? 'MyAlárinà is for adults aged 18 and over.' : 'Members see your age, never your birthday.'}</p>
+            <p className="text-footnote text-ink-soft">18 and over. Members see your age, never your birthday.</p>
           </>
         ) : null}
 
@@ -563,10 +560,4 @@ function ageOf(dob: string): number {
   let age = now.getFullYear() - y;
   if (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d)) age--;
   return age;
-}
-
-function maxBirthday(): string {
-  const d = new Date();
-  d.setFullYear(d.getFullYear() - 18);
-  return d.toISOString().slice(0, 10);
 }
