@@ -103,7 +103,7 @@ describe('Set up a friend’s profile', () => {
   async function setUp(r: Who, email = FRIEND_EMAIL) {
     const { id } = (await ctx.http().put('/api/v1/circles/mine/set-ups/photo').set(H).set('Cookie', r.cookie).set('Content-Type', 'image/jpeg').send(fakeJpeg(1080, 1350)).expect(200)).body;
     const list = (await r.a.post(`/circles/mine/set-ups/${id}/send`, { name: 'Ada', email, message: 'Kind, funny, loves jollof' }).expect(200)).body;
-    expect(list).toContainEqual(expect.objectContaining({ id, name: 'Ada', status: 'WAITING' }));
+    expect(list).toContainEqual(expect.objectContaining({ id, name: null, status: 'WAITING' }));
     const inv = await ctx.prisma.invitation.findFirstOrThrow({ where: { sendCount: 0 }, orderBy: { createdAt: 'desc' } });
     await expect(delivery.deliverEmail({ invitationId: inv.id, sendNumber: 1 })).resolves.toBe('SENT');
     const mail = ctx.email.latestFor(email.toLowerCase())!;
@@ -133,7 +133,7 @@ describe('Set up a friend’s profile', () => {
     expect(shown.outcome).toBe('SHOWN');
     expect((await pub('show', { token, ...ANSWERS }).expect(409)).body.code).toBe('INVITATION_CLOSED');
     expect((await pub('view', { token }).expect(200)).body.status).toBe('SHOWN');
-    expect((await r.a.get('/circles/mine/set-ups').expect(200)).body).toEqual([expect.objectContaining({ status: 'SHOWN' })]);
+    expect((await r.a.get('/circles/mine/set-ups').expect(200)).body).toEqual([expect.objectContaining({ name: 'Ada', status: 'SHOWN' })]);
 
     // Consents are recorded as their own answers.
     const hosted = await ctx.prisma.user.findFirstOrThrow({ where: { hostedAt: { not: null } }, include: { consents: true, sessions: true } });
@@ -205,6 +205,7 @@ describe('Set up a friend’s profile', () => {
     expect(await ctx.prisma.circleMember.count({ where: { userId: hostedId } })).toBe(0);
     expect((await pub('view', { token }).expect(200)).body.status).toBe('CLOSED');
     await pub('photo', { token }).expect(404);
+    expect(await kept()).toEqual(GONE);
     // Shown → hidden reads "Waiting" until the invite expires: the coordinator never sees a no.
     expect((await r.a.get('/circles/mine/set-ups').expect(200)).body).toEqual([expect.objectContaining({ status: 'WAITING' })]);
     // And she asked not to be contacted again.
@@ -221,11 +222,57 @@ describe('Set up a friend’s profile', () => {
     expect((await r.a.get('/circles/mine/set-ups').expect(200)).body).toEqual([expect.objectContaining({ status: 'WAITING' })]);
   });
 
+  /** Everything stored about the friend for this set-up, apart from the invite's keyed fingerprint. */
+  const kept = async () =>
+    (await ctx.prisma.nomination.findMany({ where: { circleId: { not: null } }, include: { draft: true } })).map((n) => ({
+      name: n.nomineeNameEncrypted,
+      email: n.contactEncrypted,
+      note: n.messageEncrypted,
+      photo: n.draft?.photoEncrypted || null,
+    }));
+  const GONE = [{ name: null, email: null, note: null, photo: null }];
+
+  it('a "no" deletes the photo, name, email and note at once, and the coordinator can’t tell', async () => {
+    const { r } = await coordinator();
+    const { token, id } = await setUp(r);
+    const lists = async () => ({
+      setUps: (await r.a.get('/circles/mine/set-ups').expect(200)).body,
+      nominations: (await r.a.get('/nominations').expect(200)).body,
+      invites: (await r.a.get('/circles/mine/email-invites').expect(200)).body,
+    });
+    const before = await lists();
+    expect(before.setUps).toEqual([expect.objectContaining({ id, name: null, status: 'WAITING' })]);
+
+    await pub('hide', { token }).expect(200);
+    expect(await kept()).toEqual(GONE);
+    expect(await lists()).toEqual(before);
+    await pub('photo', { token }).expect(404);
+    await pub('show', { token, ...ANSWERS }).expect(409);
+
+    // The bare row goes when the invite would have run out.
+    await drafts.sweep(new Date(Date.now() + 15 * 86_400_000));
+    expect(await ctx.prisma.profileDraft.count()).toBe(0);
+  });
+
+  it('no answer by the deadline deletes everything; until then it only waits', async () => {
+    const { r } = await coordinator();
+    const { token } = await setUp(r);
+    await drafts.sweep(new Date(Date.now() + 13 * 86_400_000));
+    expect((await kept())[0]!.photo).not.toBeNull();
+    expect((await pub('view', { token }).expect(200)).body.status).toBe('OPEN');
+
+    expect((await drafts.sweep(new Date(Date.now() + 15 * 86_400_000))).forgotten).toBe(1);
+    expect(await kept()).toEqual(GONE);
+    expect(await ctx.prisma.profileDraft.count()).toBe(0);
+    expect(await ctx.prisma.user.count({ where: { hostedAt: { not: null } } })).toBe(0);
+    await pub('show', { token, ...ANSWERS }).expect(404);
+    expect((await r.a.get('/circles/mine/set-ups').expect(200)).body).toEqual([]);
+  });
+
   it('the coordinator can take it back; strangers get nothing; unsent photos and ended profiles are cleaned up', async () => {
     const { r } = await coordinator();
     const { token, id } = await setUp(r);
     const stranger = await named(p(50, 'Kola'));
-    await stranger.a.get(`/circles/mine/set-ups/${id}/photo`).expect(404);
     await stranger.a.del(`/circles/mine/set-ups/${id}`).expect(404);
     await pub('view', { token: 'x'.repeat(43) }).expect(404);
 

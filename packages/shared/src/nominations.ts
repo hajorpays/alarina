@@ -233,6 +233,7 @@ export function profileDraftEmail(
     '',
     `You can show it without an account, set up the app yourself, or say no thanks. ${coordinator} isn't told which you chose.`,
     `The link works for ${expiresInDays} days. Please don't forward it — it's yours alone.`,
+    `If you say no thanks, or don't answer by then, we delete your photo, name and email.`,
     '',
     '— MyAlárinà',
   ].join('\n');

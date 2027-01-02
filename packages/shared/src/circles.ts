@@ -726,6 +726,7 @@ export type ProfileDraftStatus = 'WAITING' | 'SHOWN' | 'JOINED';
 
 export interface ProfileDraftView {
   id: string;
+  /** Null while WAITING: a "no" deletes the name at once, and its absence must never say so. */
   name: string | null;
   status: ProfileDraftStatus;
   createdAt: string;

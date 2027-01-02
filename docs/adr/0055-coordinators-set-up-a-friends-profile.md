@@ -1,6 +1,7 @@
 # 0055 — A coordinator sets up a friend's profile; the friend says yes by email
 
 - Status: Accepted (product owner, 2026-12-07)
+- Updated: 2027-01-02 (owner): without a yes, the friend's details are deleted; the page is in the member app.
 - Refines: 0037 (circle email invites), 0032 (who can be in a circle), 0030 (people without an account).
 
 ## Context
@@ -37,6 +38,17 @@ on Alárinà*" and links to `/s/<token>`, which shows the photo and name Lolade 
 If the address already has an account, the page says to open the app instead, and nothing is
 shown (the account's own settings and consents stay in charge).
 
+**No yes, no details (2027-01-02).** "No thanks" deletes the friend's photo, name, email and note
+at once; so does no answer by the invite's expiry (14 days), and Hide, the coordinator taking it
+back, or 30 days shown without signing up. All that stays is the invite's keyed fingerprint, so the
+same address isn't asked again and again (0009); the row goes after 180 days as for any invite.
+Because a missing name would give a "no" away, the coordinator sees every waiting set-up as "Your
+friend, sent 2 Jan", with no name or photo; the name shows once the friend has said yes.
+
+**Where the page lives.** `/s/<token>` is a page of the member app's web build
+(`apps/mobile/src/app/s/[token].tsx`), open with or without an account. The separate website that
+served it was stopped on 2026-12-14, and until 2027-01-02 these links opened nothing.
+
 **While shown.** Saying yes creates a *hosted* account (`users.hosted_at`) with the profile, the
 consents (source `HOSTED_PROFILE`) and an active membership of that one circle. It is shown only to
 that circle's members, never to visitors, in open Discover, Spotlight, Match Two Members or
@@ -64,4 +76,4 @@ after a day.
 - The link in the email is the proof of the address (as for 0037's web page); a forwarded email
   lets the reader answer. The questions are the friend's own answers, kept as consents and audit
   records.
-- The web page is the only part outside the app, because the friend may not have it yet.
+- The page needs no account or download, because the friend may have neither yet.

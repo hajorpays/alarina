@@ -20,7 +20,6 @@ import { radius, rounded, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { confirm, showActionSheet } from '@/ui/action-sheet';
 import { Icon, type IconName } from '@/ui/icon';
-import { PersonPhoto } from '@/ui/kit';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { Banner, Button, haptic, Text } from '@/ui/primitives';
 
@@ -336,7 +335,7 @@ function SetUpFriend() {
 
             <View style={{ gap: space.sm }}>
               {[
-                { icon: 'lock' as const, text: 'Nobody sees it until they say yes by email' },
+                { icon: 'lock' as const, text: 'Nobody sees it until they say yes by email. Without a yes, their details are deleted' },
                 { icon: 'eye' as const, text: 'Then only your circle, for 30 days' },
                 { icon: 'hand' as const, text: 'You’re never told if they say no' },
               ].map((p) => (
@@ -448,13 +447,14 @@ function SetUpFriend() {
                       borderTopColor: c.separator,
                     })}
                   >
-                    <PersonPhoto
-                      path={d.status === 'WAITING' ? `/circles/mine/set-ups/${d.id}/photo` : null}
-                      style={{ width: 44, height: 44, borderRadius: 22 }}
-                    />
-                    <Text variant="headline" weight="600" style={{ flex: 1 }} numberOfLines={1}>
-                      {d.name ?? 'Your friend'}
-                    </Text>
+                    <View style={{ flex: 1, minHeight: 40, justifyContent: 'center', gap: 1 }}>
+                      <Text variant="headline" weight="600" numberOfLines={1}>
+                        {d.name ?? 'Your friend'}
+                      </Text>
+                      <Text variant="footnote" color="secondaryLabel">
+                        Sent {new Date(d.createdAt).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })}
+                      </Text>
+                    </View>
                     <View
                       style={{
                         flexDirection: 'row',

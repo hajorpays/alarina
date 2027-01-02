@@ -53,7 +53,8 @@ export class CircleEmailInvitesService {
     const circle = await this.ownedCircle(ownerId, circleId);
     const now = new Date();
     const rows = await this.prisma.nomination.findMany({
-      where: { circleId: circle.id, nominatorId: ownerId, invitation: { is: { status: { in: ['PENDING', 'ACCEPTED'] } } } },
+      // Friend set-ups have their own list, which never shows a "no" (ADR 0055).
+      where: { circleId: circle.id, nominatorId: ownerId, draft: { is: null }, invitation: { is: { status: { in: ['PENDING', 'ACCEPTED'] } } } },
       include: { invitation: true },
       orderBy: { createdAt: 'desc' },
     });

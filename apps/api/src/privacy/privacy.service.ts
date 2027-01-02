@@ -135,7 +135,7 @@ export class PrivacyService {
         recommendationsGave: { include: { participant: { select: { preferredName: true } } } },
         trustedMatchmakers: { include: { matchmaker: { select: { preferredName: true } } } },
         trustedBy: { include: { participant: { select: { preferredName: true } } } },
-        nominations: { include: { invitation: true } },
+        nominations: { include: { invitation: true, draft: { select: { shownAt: true, closedAt: true, claimedAt: true } } } },
         introductionParties: {
           include: {
             proposal: {
@@ -247,15 +247,19 @@ export class PrivacyService {
         permission: t.permission,
         status: t.status,
       })),
-      nominationsYouMade: u.nominations.map((n) => ({
-        name: this.dec(n.nomineeNameEncrypted),
-        contact: n.contactEncrypted ? maskContact(this.crypto.decrypt(n.contactEncrypted)) : null,
-        relationship: n.relationship,
-        message: this.dec(n.messageEncrypted),
-        createdAt: n.createdAt.toISOString(),
-        // Whether they joined is theirs to share; only "closed" or "open" is shown.
-        invitation: n.invitation ? (n.invitation.status === 'PENDING' ? 'OPEN' : 'CLOSED') : null,
-      })),
+      nominationsYouMade: u.nominations.map((n) => {
+        // A friend set-up's details go on a "no" (ADR 0055): unnamed until a yes, so a gap never says so.
+        const unnamed = !!n.draft && !n.draft.claimedAt && (!n.draft.shownAt || !!n.draft.closedAt);
+        return {
+          name: unnamed ? null : this.dec(n.nomineeNameEncrypted),
+          contact: !unnamed && n.contactEncrypted ? maskContact(this.crypto.decrypt(n.contactEncrypted)) : null,
+          relationship: n.relationship,
+          message: unnamed ? null : this.dec(n.messageEncrypted),
+          createdAt: n.createdAt.toISOString(),
+          // Whether they joined is theirs to share; only "closed" or "open" is shown.
+          invitation: n.invitation ? (unnamed ? (n.invitation.expiresAt > new Date() ? 'OPEN' : 'CLOSED') : n.invitation.status === 'PENDING' ? 'OPEN' : 'CLOSED') : null,
+        };
+      }),
       introductions: u.introductionParties
         .filter((x) => x.proposal.status !== 'QUEUED')
         .map((x) => {

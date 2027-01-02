@@ -211,7 +211,8 @@ export class NominationsService {
 
   async list(nominatorId: string): Promise<NominationSummary[]> {
     const rows = await this.prisma.nomination.findMany({
-      where: { nominatorId },
+      // Friend set-ups have their own list, which never shows a "no" (ADR 0055).
+      where: { nominatorId, draft: { is: null } },
       include: { invitation: true },
       orderBy: { createdAt: 'desc' },
       take: 100,

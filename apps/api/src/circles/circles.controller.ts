@@ -150,12 +150,6 @@ export class CirclesController {
     return this.drafts.send(auth.userId, id, dto, requestIdOf(req));
   }
 
-  @Get('mine/set-ups/:id/photo')
-  @Header('Cache-Control', 'private, no-store')
-  async setUpPhotoView(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string): Promise<StreamableFile> {
-    return new StreamableFile(await this.drafts.coordinatorPhoto(auth.userId, id), { type: 'image/jpeg' });
-  }
-
   @Delete('mine/set-ups/:id')
   @ApiOperation({ summary: 'Take it back. A profile shown but not yet claimed is deleted.' })
   setUpWithdraw(@CurrentAuth() auth: AuthContext, @Param('id', UUID) id: string, @Req() req: AppRequest): Promise<ProfileDraftView[]> {

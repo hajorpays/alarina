@@ -77,14 +77,14 @@ interface Form {
 }
 
 const MINE: Page[] = ['you', 'promise', 'meet', 'life', 'done'];
-const KIDS = { NO: 'No', YES: 'Yes' } as const;
-const WANT: Record<WantsChildren, string> = { YES: 'Yes', NO: 'No', UNSURE: 'Not sure' };
+export const KIDS = { NO: 'No', YES: 'Yes' } as const;
+export const WANT: Record<WantsChildren, string> = { YES: 'Yes', NO: 'No', UNSURE: 'Not sure' };
 /** Short enough to sit side by side. */
-const HOPES: Record<RelationshipIntention, string> = { MARRIAGE_ORIENTED: 'Marriage', SERIOUS_RELATIONSHIP: 'Something serious', OPEN_TO_EXPLORING: 'Open, but intentional' };
+export const HOPES: Record<RelationshipIntention, string> = { MARRIAGE_ORIENTED: 'Marriage', SERIOUS_RELATIONSHIP: 'Something serious', OPEN_TO_EXPLORING: 'Open, but intentional' };
 const GENOTYPE_KEYS: Genotype[] = ['AA', 'AS', 'AC', 'SS', 'SC', 'UNKNOWN'];
 
 /** A starting range around their own age, there to be changed. */
-const around = (age: number): [number, number] => [Math.max(MIN_AGE, age - 5), Math.min(MAX_AGE, age + 7)];
+export const around = (age: number): [number, number] => [Math.max(MIN_AGE, age - 5), Math.min(MAX_AGE, age + 7)];
 const begun = (v: ParticipantView) => v.status === 'ONBOARDING' || v.status === 'ACTIVE';
 
 function finished(p: Page, v: ParticipantView): boolean {
@@ -454,7 +454,7 @@ export default function SetupQuick() {
 }
 
 /** One question on a page: its name, a quiet note beside it, and how you answer. */
-function Part({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
+export function Part({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
   const c = useColors();
   return (
     <View style={{ gap: 9 }}>
@@ -479,7 +479,7 @@ function Goal({ text, onChange }: { text: string; onChange: () => void }) {
   );
 }
 
-function Chips<K extends string>({ options, value, onPick }: { options: Record<K, string>; value: K | null; onPick: (k: K) => void }) {
+export function Chips<K extends string>({ options, value, onPick }: { options: Record<K, string>; value: K | null; onPick: (k: K) => void }) {
   return (
     <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {(Object.keys(options) as K[]).map((k) => (

@@ -86,6 +86,8 @@ export class SuggestionsService {
         where: {
           nominatorId: matchmakerId,
           redactedAt: null,
+          // A friend set-up loses its name on a "no" (ADR 0055), so none are listed until they join.
+          draft: { is: null },
           // Declined nominees stay listed, so the list never reveals a decline (ADR 0005).
           invitation: { status: { in: ['PENDING', 'ACCEPTED', 'DECLINED'] } },
         },

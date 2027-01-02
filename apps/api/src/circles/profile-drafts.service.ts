@@ -154,19 +154,13 @@ export class ProfileDraftsService {
       return [
         {
           id: d.id,
-          name: d.nomination.nomineeNameEncrypted ? this.crypto.decrypt(d.nomination.nomineeNameEncrypted) : null,
+          // A "no" deletes the name at once, so nobody waiting is named: a missing name would say it.
+          name: status && d.nomination.nomineeNameEncrypted ? this.crypto.decrypt(d.nomination.nomineeNameEncrypted) : null,
           status: status ?? 'WAITING',
           createdAt: d.createdAt.toISOString(),
         },
       ];
     });
-  }
-
-  /** The photo they chose, for their own list. Gone once the friend has decided. */
-  async coordinatorPhoto(ownerId: string, id: string): Promise<Buffer> {
-    const d = await this.prisma.profileDraft.findFirst({ where: { id, coordinatorId: ownerId }, select: { photoEncrypted: true } });
-    if (!d?.photoEncrypted) throw notFound();
-    return Buffer.from(this.crypto.decrypt(d.photoEncrypted), 'base64');
   }
 
   /** Take it back: the invite closes, and a profile shown but not yet claimed is deleted. */
@@ -179,6 +173,7 @@ export class ProfileDraftsService {
         await tx.invitation.updateMany({ where: { nominationId: d.nominationId, status: { in: ['PENDING'] } }, data: { status: 'WITHDRAWN', closedAt: now } });
       }
       if (d.hostedUserId && !d.claimedAt) await this.removeHosted(tx, d.hostedUserId);
+      if (d.nominationId && !d.claimedAt) await this.forget(tx, d.nominationId, now);
       // A profile they already joined with is theirs; only the coordinator's record goes.
       await tx.profileDraft.delete({ where: { id: d.id } });
       await this.audit.record({ actorType: 'USER', actorUserId: ownerId, action: 'circle.set_up_withdrawn', targetType: 'profile_draft', targetId: d.id, requestId }, tx);
@@ -323,7 +318,7 @@ export class ProfileDraftsService {
     });
   }
 
-  /** "No thanks" or "Hide my profile": closes it and deletes a hosted profile at once. */
+  /** "No thanks" or "Hide my profile": their photo, name, email, note and any hosted profile are deleted at once. */
   async hide(token: string, doNotContactAgain: boolean, requestId?: string): Promise<{ status: 'CLOSED' }> {
     await this.prisma.$transaction(async (tx) => {
       const d = await this.byToken(tx, token);
@@ -334,6 +329,7 @@ export class ProfileDraftsService {
       await tx.profileDraft.update({ where: { id: d.id }, data: { closedAt: d.closedAt ?? now, photoEncrypted: '', hostedUserId: null, manageTokenHash: null } });
       const n = d.nomination!;
       await tx.invitation.updateMany({ where: { nominationId: n.id, status: 'PENDING' }, data: { status: 'DECLINED', respondedAt: now, closedAt: now } });
+      await this.forget(tx, n.id, now);
       if (doNotContactAgain) {
         await tx.contactSuppression.upsert({ where: { contactHash: n.contactHash }, update: {}, create: { contactHash: n.contactHash, reason: 'NOMINEE_OPT_OUT' } });
       }
@@ -347,7 +343,7 @@ export class ProfileDraftsService {
   // ─── Maintenance ──────────────────────────────────────────────────────────
 
   /** Interest emails, expiry and clean-up. Run from maintenance every few minutes. */
-  async sweep(now = new Date()): Promise<{ digests: number; expired: number; unsent: number }> {
+  async sweep(now = new Date()): Promise<{ digests: number; expired: number; unsent: number; forgotten: number }> {
     // Photos nobody sent on.
     const unsent = await this.prisma.profileDraft.deleteMany({ where: { nominationId: null, createdAt: { lt: new Date(now.getTime() - UNSENT_HOURS * 3_600_000) } } });
 
@@ -363,13 +359,41 @@ export class ProfileDraftsService {
         await this.audit.record({ actorType: 'SYSTEM', action: 'circle.set_up_expired', targetType: 'profile_draft', targetId: d.id }, tx);
       });
     }
-    // An invite nobody answered: the photo goes with it.
+    // Joined by opening the invite in the app instead: their own photo is used, not this one.
     await this.prisma.profileDraft.updateMany({
-      where: { shownAt: null, photoEncrypted: { not: '' }, nomination: { invitation: { is: { OR: [{ expiresAt: { lte: now } }, { status: { notIn: ['PENDING'] } }] } } } },
+      where: { shownAt: null, photoEncrypted: { not: '' }, nomination: { invitation: { is: { status: 'ACCEPTED' } } } },
       data: { photoEncrypted: '' },
     });
 
-    return { digests: await this.digests(now), expired: ended.length, unsent: unsent.count };
+    // No yes: a "no" given anywhere goes at once, and silence when the invite runs out.
+    const over = await this.prisma.profileDraft.findMany({
+      where: {
+        claimedAt: null,
+        hostedUserId: null,
+        nominationId: { not: null },
+        OR: [
+          { closedAt: { not: null } },
+          { nomination: { invitation: { is: { OR: [{ status: { in: ['DECLINED', 'WITHDRAWN', 'EXPIRED'] } }, { status: 'PENDING', expiresAt: { lte: now } }] } } } },
+        ],
+      },
+      select: { id: true, nominationId: true, photoEncrypted: true, nomination: { select: { redactedAt: true, invitation: { select: { expiresAt: true } } } } },
+    });
+    let forgotten = 0;
+    for (const d of over) {
+      const ended = !d.nomination?.invitation || d.nomination.invitation.expiresAt <= now;
+      if (!ended && d.nomination?.redactedAt && !d.photoEncrypted) continue; // already done; reads Waiting until the invite ends
+      await this.prisma.$transaction(async (tx) => {
+        await tx.invitation.updateMany({ where: { nominationId: d.nominationId!, status: 'PENDING' }, data: { status: 'EXPIRED', closedAt: now } });
+        await this.forget(tx, d.nominationId!, now);
+        // The bare row stays until then, so an early "no" never shows in the coordinator's list.
+        if (ended) await tx.profileDraft.deleteMany({ where: { id: d.id } });
+        else await tx.profileDraft.updateMany({ where: { id: d.id }, data: { photoEncrypted: '' } });
+        await this.audit.record({ actorType: 'SYSTEM', action: 'circle.set_up_details_deleted', targetType: 'profile_draft', targetId: d.id }, tx);
+      });
+      forgotten++;
+    }
+
+    return { digests: await this.digests(now), expired: ended.length, unsent: unsent.count, forgotten };
   }
 
   private async digests(now: Date): Promise<number> {
@@ -460,6 +484,17 @@ export class ProfileDraftsService {
     const pairing = this.config.participation.allowedPairings.find((p) => p.gender === dto.gender);
     if (!pairing) throw invalid('MyAlárinà can’t show this profile yet.');
     return { seeking: pairing.seekingGender };
+  }
+
+  /**
+   * Without a yes nothing that identifies the friend is kept: name, email and note go. What's left
+   * is the invite's keyed fingerprint, so the same address isn't asked again and again (ADR 0009).
+   */
+  private async forget(tx: Db, nominationId: string, now: Date): Promise<void> {
+    await tx.nomination.update({
+      where: { id: nominationId },
+      data: { nomineeNameEncrypted: null, contactEncrypted: null, messageEncrypted: null, redactedAt: now },
+    });
   }
 
   /** Everything the hosted account holds goes with it (consents, profile, photo, interests). */

@@ -76,6 +76,8 @@ function RootStack() {
         <Stack.Protected guard={status === 'signedIn' || status === 'locked'}>
           <Stack.Screen name="(app)" />
         </Stack.Protected>
+        {/* A friend answering a profile set up for them, signed in or not (ADR 0055). */}
+        <Stack.Screen name="s/[token]" />
       </Stack>
       {status === 'locked' || status === 'offline' ? <UnlockScreen ready={!launching} /> : null}
       {launching ? <LaunchSplash onDone={launched} /> : null}

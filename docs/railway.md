@@ -193,5 +193,6 @@ else. `migrate` has run once with the bootstrap URL, which was then removed.
 the app address, so email links and the Dojah ID check go through the app's `/api`. Dojah's
 webhook is `<app>/api/v1/verification/dojah/webhook`. Pages that only the website serves don't
 work until it is back: legal pages (`/legal`), friend-code links (`/f/`), guest matchmaker pages
-(`/help-a-friend`, `/g/`, `/t/`) and the friend set-up page (`/s/`, ADR 0055). To bring it back:
+(`/help-a-friend`, `/g/`, `/t/`). The friend set-up page (`/s/`, ADR 0055) has been in the app's
+web build since 2027-01-02. To bring the website back:
 reconnect `web` to GitHub, deploy, and set both addresses back to the website.
