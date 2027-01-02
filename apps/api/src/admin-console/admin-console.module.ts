@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { SafetyModule } from '../safety/safety.module';
 import { AdminCirclesController, AdminListsController, AdminMembersController } from './admin-console.controller';
 import { AdminCirclesService } from './circles.service';
+import { AdminLaunchController } from './launch.controller';
+import { AdminLaunchService } from './launch.service';
 import { AdminListsService } from './lists.service';
 import { AdminMembersService } from './members.service';
 
@@ -11,7 +13,7 @@ import { AdminMembersService } from './members.service';
  */
 @Module({
   imports: [SafetyModule],
-  controllers: [AdminMembersController, AdminCirclesController, AdminListsController],
-  providers: [AdminMembersService, AdminCirclesService, AdminListsService],
+  controllers: [AdminMembersController, AdminCirclesController, AdminListsController, AdminLaunchController],
+  providers: [AdminMembersService, AdminCirclesService, AdminListsService, AdminLaunchService],
 })
 export class AdminConsoleModule {}

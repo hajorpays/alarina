@@ -32,6 +32,7 @@ import { CryptoService } from '../crypto/crypto.service';
 import { lockKey } from '../common/db-lock';
 import { PrismaService, type Db } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { LaunchService } from '../operations/launch.service';
 import { PausesService } from '../operations/pauses.service';
 import { PlusService } from '../plus/plus.service';
 
@@ -85,6 +86,7 @@ export class MatchingService {
     private readonly notifications: NotificationsService,
     private readonly pauses: PausesService,
     private readonly plus: PlusService,
+    private readonly launch: LaunchService,
   ) {}
 
   private get pairings() {
@@ -352,12 +354,21 @@ export class MatchingService {
   }
 
   /**
+   * Founding Circles (ADR 0083): while it's on, nobody sees anyone through the open pool. Circles
+   * aren't touched, and the App Store review world always has the full app.
+   */
+  private async poolClosed(reviewDemo: boolean): Promise<boolean> {
+    return !reviewDemo && (await this.launch.founding());
+  }
+
+  /**
    * Open = ready, opted in to being seen by other open singles (the pool setting and
    * PLATFORM_DISCOVERY consent), and has a photo.
    */
   async isOpen(db: Db, userId: string, now = new Date()): Promise<boolean> {
     const me = (await this.ready(db, now, [userId])).get(userId);
-    return !!me?.discoverable && (await this.withPhotos(db, [userId])).has(userId);
+    if (!me || (await this.poolClosed(me.reviewDemo))) return false;
+    return me.discoverable && (await this.withPhotos(db, [userId])).has(userId);
   }
 
   /**
@@ -369,7 +380,7 @@ export class MatchingService {
     if (this.pairings.length === 0) return [];
     const all = await this.ready(db, now, undefined, { travel: true });
     const me = all.get(userId);
-    if (!me?.discoverable) return [];
+    if (!me?.discoverable || (await this.poolClosed(me.reviewDemo))) return [];
     const others = [...all.values()].filter((r) => r.discoverable && r.profile.userId !== userId && r.reviewDemo === me.reviewDemo);
     const photos = await this.withPhotos(db, [userId, ...others.map((o) => o.profile.userId)]);
     if (!photos.has(userId)) return [];
@@ -412,7 +423,7 @@ export class MatchingService {
     const ready = await this.ready(db, now, [viewer, subject], { travel: true });
     const a = ready.get(viewer);
     const b = ready.get(subject);
-    if (!a?.discoverable || !b?.discoverable) return false;
+    if (!a?.discoverable || !b?.discoverable || (await this.poolClosed(a.reviewDemo))) return false;
     if ((await this.withPhotos(db, [viewer, subject])).size < 2) return false;
     if (await this.isBlocked(db, viewer, subject)) return false;
     return checkEligibility(a.profile, b.profile, this.pairings).length === 0;
@@ -445,7 +456,8 @@ export class MatchingService {
       });
       return { ran: false, reason: 'PROPOSALS_OFF', evaluated: 0, eligible: 0, proposed: 0 };
     }
-    if (await this.pauses.isPaused('MATCHING_ENGINE')) {
+    // Founding Circles (ADR 0083): nobody is suggested across networks until the pool opens.
+    if ((await this.pauses.isPaused('MATCHING_ENGINE')) || (await this.launch.founding())) {
       // ADR 0020: an operator paused discovery. Expiry and queued activations still run.
       return { ran: false, reason: 'PAUSED', evaluated: 0, eligible: 0, proposed: 0 };
     }

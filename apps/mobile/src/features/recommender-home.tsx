@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { greeting } from '@/lib/format';
 import { useScreen } from '@/lib/screen';
 import { useLoad } from '@/lib/use-load';
+import { FoundingHero } from '@/features/founding';
 import { setActiveCircle } from '@/features/active-circle';
 import { CircleCover } from '@/features/circle-ui';
 import { radius, rounded, space } from '@/theme/tokens';
@@ -25,7 +26,7 @@ import { TourTarget } from '@/features/tour';
 /** Counts "open this circle" requests, so the Circles tab acts on each one once. */
 let opened = 0;
 
-export function RecommenderHome() {
+export function RecommenderHome({ founding }: { founding?: boolean }) {
   const c = useColors();
   const reduce = useReducedMotion();
   const { data } = useLoad(async () => {
@@ -69,20 +70,20 @@ export function RecommenderHome() {
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 140, gap: space.xl }} showsVerticalScrollIndicator={false}>
-      {/* Hello */}
-      <Animated.View entering={enter(0)} style={{ paddingHorizontal: space.xl, gap: 4 }}>
+      {/* Hello (or, while circles come first, the one thing that matters: filling theirs. ADR 0083) */}
+      {founding ? <FoundingHero helper /> : <Animated.View entering={enter(0)} style={{ paddingHorizontal: space.xl, gap: 4 }}>
         <Text variant="subheadline" weight="700" style={{ color: c.tint }}>
           {`${hello.local} · ${hello.en}`}
         </Text>
         <Text weight="800" style={{ fontFamily: rounded, fontSize: 30, lineHeight: 35, letterSpacing: -0.6 }}>
           {me?.preferredName ? `${me.preferredName.split(' ')[0]}, who’s next?` : 'Who’s next?'}
         </Text>
-      </Animated.View>
+      </Animated.View>}
 
       {/* How it's going: faces and a sentence, not a row of numbers */}
       <Animated.View entering={enter(1)} style={{ paddingHorizontal: space.lg }}>
         <TourTarget id="discover.pulse">
-        <Pulse friends={friends} singles={singles} circles={owned.length} waiting={waiting} loaded={!!data} onOpen={mine} onWaiting={waitingFor} />
+        {founding && !waiting ? null : <Pulse friends={friends} singles={singles} circles={owned.length} waiting={waiting} loaded={!!data} onOpen={mine} onWaiting={waitingFor} />}
         </TourTarget>
       </Animated.View>
 
@@ -109,7 +110,7 @@ export function RecommenderHome() {
             ))}
             <NewTile onPress={start} />
           </ScrollView>
-        ) : data ? (
+        ) : data && !founding ? (
           <StartCard onPress={start} />
         ) : null}
       </Animated.View>

@@ -1,3 +1,4 @@
+import { Linking, Platform } from 'react-native';
 import type { CircleLinkView, PassLinkView } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { WEB_URL } from '@/lib/config';
@@ -16,6 +17,28 @@ export async function shareCircleLink(circleId: string): Promise<void> {
     const url = `${WEB_URL}/c/${link.token}`;
     const r = await shareMessage(`Be my friend on MyAlárinà and join my circle: ${url}`);
     if (r === 'copied') toast.success('Link copied. Paste it to a friend.');
+  } catch (e) {
+    toast.error(errorMessage(e));
+  }
+}
+
+/**
+ * The circle link straight into WhatsApp (ADR 0083), where you pick who gets it. The share sheet
+ * instead where WhatsApp can't be opened, and on the web.
+ */
+export async function shareCircleOnWhatsApp(circleId: string): Promise<void> {
+  try {
+    const link = await api<CircleLinkView>(`/circles/${circleId}/link`, { method: 'POST' });
+    const message = `I’m putting together a small circle of people I trust on MyAlárinà, and I’d like you in it. It’s private: no public profiles, and you only meet people friends vouch for.\n\n${WEB_URL}/c/${link.token}`;
+    if (Platform.OS !== 'web') {
+      try {
+        await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(message)}`);
+        return;
+      } catch {
+        // No WhatsApp and no browser: the share sheet below.
+      }
+    }
+    if ((await shareMessage(message)) === 'copied') toast.success('Link copied. Paste it to a friend.');
   } catch (e) {
     toast.error(errorMessage(e));
   }

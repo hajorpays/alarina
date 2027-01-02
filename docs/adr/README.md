@@ -84,5 +84,6 @@
 | [0080](0080-introduce-a-friend-and-safe-date-location.md) | Introduce a Friend in friend chats (the person you chat with says Sure before the friend is asked; the friend gets a labelled friend request; a no reads like no answer); Share my location with your Safe Date friend only, while the app is open, deleted when you're home safe or the plan ends; chats stay location-free | Accepted |
 | [0081](0081-active-recently.md) | "Active today" / "Active this week" on Discover cards from when someone last used the app; never a live dot or a time; two-way and on by default, off in Privacy; never changes who appears or the order | Accepted |
 | [0082](0082-questions-before-sign-up.md) | Get Started opens one question per screen, type and a sheet only with a personal reply and a plan built from the answers, all before sign-up; answers stay on the phone, only the intention pre-fills setup | Accepted |
+| [0083](0083-founding-circles.md) | Founding Circles: a launch mode the team switches on and off in the dashboard; the open pool is closed on the server while circles work as always; Discover says "Opening soon" with a circle goal of 5; the Launch page shows vouched singles by gender and state, opening goals and circles short of 5 | Accepted |
 
 All numeric limits in these ADRs are **initial configurable defaults**, not hard-coded constants.

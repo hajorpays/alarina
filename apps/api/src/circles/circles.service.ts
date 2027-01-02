@@ -61,6 +61,7 @@ import { CryptoService } from '../crypto/crypto.service';
 import { befriend, FriendsService } from '../friends/friends.service';
 import { RecommendersService } from '../recommenders/recommenders.service';
 import { AudienceService } from '../plus/audience.service';
+import { LaunchService } from '../operations/launch.service';
 import { PlusStatsService } from '../plus/plus-stats.service';
 import { PlusService } from '../plus/plus.service';
 import { blurredTeaser } from '../plus/teaser-image';
@@ -175,6 +176,7 @@ export class CirclesService {
     private readonly plus: PlusService,
     private readonly audience: AudienceService,
     private readonly plusStats: PlusStatsService,
+    private readonly launch: LaunchService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -1863,7 +1865,9 @@ export class CirclesService {
     const circles = await this.browsable(this.prisma, userId, now);
     const interestsLeft =
       Math.max(0, (await this.plus.interestsPerDay(userId, now)) - (await this.sentToday(this.prisma, userId, now))) + (await this.plus.bonusLeft(userId));
+    const founding = await this.launch.foundingFor(userId);
     const view = {
+      founding,
       passes: circles.map((c) => ({
         id: c.id,
         kind: c.kind,
@@ -1880,7 +1884,8 @@ export class CirclesService {
       open: await this.matching.isOpen(this.prisma, userId, now),
     };
     // ADR 0065: the one-time Plus trial starts the first time someone who can be seen opens Discover.
-    await this.plus.startTrialIfEligible(userId, view.open || circles.some((c) => c.kind === 'MEMBER'), now).catch(() => undefined);
+    // Not during Founding Circles (ADR 0083): the week would run out before there's a pool to see.
+    if (!founding) await this.plus.startTrialIfEligible(userId, view.open || circles.some((c) => c.kind === 'MEMBER'), now).catch(() => undefined);
     if (!circles.length) {
       if (view.open) view.cards = await this.openCards(userId, new Set(), now);
       if (!opts.peek) view.cards = await this.withLikesAndSecondLooks(userId, view.cards, [], view.open, null, now);

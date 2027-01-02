@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import type { PoolView } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { shortDate } from '@/lib/format';
+import { launchNow, useLaunch } from '@/lib/launch';
 import { radius, rounded, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { confirm, confirmPoints } from '@/ui/action-sheet';
@@ -22,7 +23,9 @@ export const BE_OPEN_POINTS: { icon: IconName; text: string }[] = [
 
 /** Asks once, with the full picture, before turning "Everyone who fits" on. */
 export function confirmBeOpen(onYes: () => void) {
-  confirmPoints(BE_OPEN_TITLE, BE_OPEN_POINTS, 'Yes, Let Them See Me', onYes, 'Not Now');
+  // While circles come first (ADR 0083) it starts on opening day, so it says so.
+  const points = launchNow().founding ? [{ icon: 'calendar' as const, text: 'It starts when MyAlárinà opens to everyone. Until then, only your circles see you.' }, ...BE_OPEN_POINTS] : BE_OPEN_POINTS;
+  confirmPoints(BE_OPEN_TITLE, points, 'Yes, Let Them See Me', onYes, 'Not Now');
 }
 
 /**
@@ -33,6 +36,7 @@ export function confirmBeOpen(onYes: () => void) {
 export function OpenSwitch({ pool, onChange }: { pool: PoolView; onChange: (p: PoolView) => void }) {
   const c = useColors();
   const [busy, setBusy] = useState(false);
+  const { founding } = useLaunch();
   const on = pool.status === 'OPTED_IN';
   const paused = pool.status === 'PAUSED';
   const ready = on && pool.considered;
@@ -66,7 +70,7 @@ export function OpenSwitch({ pool, onChange }: { pool: PoolView; onChange: (p: P
     : paused
       ? { color: c.orange, icon: 'pause' as const, text: `Paused${pool.pausedUntil ? ` until ${shortDate(pool.pausedUntil)}` : ''}. Tap “Everyone who fits” to come back.` }
       : ready
-        ? { color: c.green, icon: 'checkCircle' as const, text: 'You’re visible to singles who fit. Never public or searchable.' }
+        ? { color: c.green, icon: 'checkCircle' as const, text: founding ? 'You’re in for opening day. Until then, only your circles see you.' : 'You’re visible to singles who fit. Never public or searchable.' }
         : null;
 
   return (

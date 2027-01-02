@@ -10,9 +10,9 @@ import { track } from './telemetry';
  * opens with a message already written for the moment and your own friend link. Whoever joins
  * with it and adds their photo, you both get extra Interested. No code to copy, no contacts read.
  */
-export type InviteMoment = 'limit' | 'match' | 'milestone' | 'matchmaker' | 'general';
+export type InviteMoment = 'limit' | 'match' | 'milestone' | 'matchmaker' | 'founding' | 'general';
 
-const MOMENTS: readonly InviteMoment[] = ['limit', 'match', 'milestone', 'matchmaker', 'general'];
+const MOMENTS: readonly InviteMoment[] = ['limit', 'match', 'milestone', 'matchmaker', 'founding', 'general'];
 export const asMoment = (v: unknown): InviteMoment => (MOMENTS.includes(v as InviteMoment) ? (v as InviteMoment) : 'general');
 
 let code: string | null = null;
@@ -68,6 +68,8 @@ export function inviteMessage(moment: InviteMoment, link: string, bonus: number)
       return `I’ve been on MyAlárinà a week now and it’s honestly different: no strangers, no public profiles, only people your friends vouch for.\n\n${both}\n${link}`;
     case 'matchmaker':
       return `You know the best single people 😄 Be their alárinà on MyAlárinà: nobody is seen unless a friend vouches for them.\n\nJoin with my link:\n${link}`;
+    case 'founding': // before the pool opens (ADR 0083): single or not, they're useful here
+      return `MyAlárinà opens soon and friends are getting in first. Single? You only meet people friends vouch for. Not single? You know someone who is 😄 It’s private, with no public profiles.\n\n${both}\n${link}`;
     default:
       return `I’m on MyAlárinà, a private way to meet someone through friends. ${PRIVATE}\n\n${both}\n${link}`;
   }

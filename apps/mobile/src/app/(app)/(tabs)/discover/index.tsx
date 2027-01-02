@@ -22,6 +22,7 @@ import { Banner, Button, haptic, Loading, Text, ErrorState } from '@/ui/primitiv
 import { MatchSheet } from '@/features/match-sheet';
 import { TourTarget, useTour } from '@/features/tour';
 import { SetupHero } from '@/features/setup-hero';
+import { OpeningSoon } from '@/features/founding';
 import { RecommenderHome } from '@/features/recommender-home';
 import { CircleCover } from '@/features/circle-ui';
 import { untilDate } from '@/features/circle-cards';
@@ -35,6 +36,7 @@ import { syncPassActivity } from '@/lib/pass-activity';
 import { isPlusRequired, refreshPlus, usePlus, type PlusFeature } from '@/lib/plus';
 import { PlusSheet } from '@/features/plus-sheet';
 import { useInvite } from '@/lib/invite';
+import { loadLaunch } from '@/lib/launch';
 import { track } from '@/lib/telemetry';
 
 /** Whether the last Discover load was for someone who helps friends (picks the loading shape). */
@@ -65,6 +67,7 @@ export default function Discover() {
     if (front.length) discover.cards.sort((a, b) => rank(front, b.userId) - rank(front, a.userId));
     rememberPeople(discover.cards);
     lastHelper = me.recommenderOnly;
+    if (discover.founding) await loadLaunch().catch(() => undefined);
     return { discover, me };
   });
   const [match, setMatch] = useState<{ person: PersonCard; conversationId: string | null } | null>(null);
@@ -330,9 +333,12 @@ export default function Discover() {
     );
   };
 
+  // Founding Circles (ADR 0083) brings its own title, so the page opens straight on the cards.
+  const founding = !!discover.founding && (me.recommenderOnly || (me.status === 'ACTIVE' && !!me.photos.length && !card && !saved.length && !passes.some((p) => p.left > 0)));
+
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <TabHeader
+      {founding ? null : <TabHeader
         title="Discover"
         trailing={
           me.status === 'ACTIVE' ? (
@@ -366,16 +372,18 @@ export default function Discover() {
             </View>
           ) : undefined
         }
-      />
+      />}
       {error ? <Banner message={error} /> : null}
 
       {me.recommenderOnly ? (
-        <RecommenderHome />
+        <RecommenderHome founding={founding} />
       ) : me.status !== 'ACTIVE' ? (
         <SetupHero view={me} />
       ) : !me.photos.length ? (
         <PhotoGate />
-      ) : !passes.length && !discover.open ? (
+      ) : founding ? (
+        <OpeningSoon me={me} met={passes.length > 0} onChanged={() => void reload()} onRefresh={refresh} refreshing={refreshing} />
+      ) : !passes.length && !discover.open && !(discover.founding && card) ? (
         <GetStarted state={me.state} pool={me.pool} canBeOpen={me.canBeOpen} onOpened={() => void reload()} onRefresh={refresh} refreshing={refreshing} />
       ) : (
         <>
@@ -391,7 +399,7 @@ export default function Discover() {
           {/* One quiet line: where you're browsing. */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.xl, paddingBottom: space.sm, minHeight: 28 }}>
             <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {!passes.length ? (
+              {!passes.length && discover.open ? (
                 <>
                   <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: c.green }} />
                   <Text variant="footnote" weight="700" color="secondaryLabel">

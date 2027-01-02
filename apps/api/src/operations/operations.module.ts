@@ -10,6 +10,8 @@ import {
   PausesController,
   SupportController,
 } from './operations.controller';
+import { LaunchController } from './launch.controller';
+import { LaunchService } from './launch.service';
 import { OverviewController } from './overview.controller';
 import { PauseGuard, RecentSignInGuard } from './operations.guards';
 import { PausesService } from './pauses.service';
@@ -26,15 +28,17 @@ import { SupportService } from './support.service';
     AppealsAdminController,
     FeedbackController,
     OverviewController,
+    LaunchController,
   ],
   providers: [
     PausesService,
+    LaunchService,
     SupportService,
     AppealsService,
     FeedbackService,
     PauseGuard,
     RecentSignInGuard,
   ],
-  exports: [PausesService, AppealsService, PauseGuard, RecentSignInGuard],
+  exports: [PausesService, LaunchService, AppealsService, PauseGuard, RecentSignInGuard],
 })
 export class OperationsModule {}

@@ -549,6 +549,8 @@ export interface DiscoverView {
   interestsLeft: number;
   /** You chose to be open (ADR 0034) and can see other open singles; cards with circleId null. */
   open: boolean;
+  /** Founding Circles (ADR 0083): only circles for now; `open` is false for everyone until the team opens. */
+  founding?: boolean;
 }
 
 /**

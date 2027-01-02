@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, type ScrollView, View } from 'react-native';
-import { CIRCLE_OPENS_AT, VISIBILITY_LABELS, VOUCH_LABELS, type FriendRequestView, type FriendSettings, type FriendView, type IncomingPassOffer, type JoinRequestView, type MembershipView, type MyCircleView, type OwnedCircleSummary, type OwnerMemberView, type ParticipantView } from '@alarina/shared';
+import { CIRCLE_GOAL, CIRCLE_OPENS_AT, VISIBILITY_LABELS, VOUCH_LABELS, type FriendRequestView, type FriendSettings, type FriendView, type IncomingPassOffer, type JoinRequestView, type MembershipView, type MyCircleView, type OwnedCircleSummary, type OwnerMemberView, type ParticipantView } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { useLoad } from '@/lib/use-load';
@@ -21,7 +21,9 @@ import { Heading, InboxButton, JoinedCard, WaitingRow } from '@/features/joined-
 import { getActiveCircle, minePath, setActiveCircle, useActiveCircle } from '@/features/active-circle';
 import { CircleSwitcher } from '@/features/circle-switcher';
 import { CircleTools, MemberRail } from '@/features/circle-tools';
-import { shareCircleLink } from '@/features/circle-link';
+import { shareCircleLink, shareCircleOnWhatsApp } from '@/features/circle-link';
+import { GoalBars, goalTitle } from '@/features/founding';
+import { useLaunch } from '@/lib/launch';
 import { matches, NoResults, SearchField } from '@/ui/search-field';
 import { Toggle } from '@/ui/toggle';
 
@@ -310,14 +312,15 @@ function ExploreBanner() {
  * someone is) and more ways to help. The circle's own page holds everything else.
  */
 function Mine({ circle, owned, active, busy, run, onPick }: { circle: MyCircleView | null; owned: OwnedCircleSummary[]; active: string | null; busy?: string; run: Run; onPick: (id: string) => void }) {
+  const { founding } = useLaunch();
   // No circle yet: matching two members and asking around both need people in a circle you run,
   // so only the way to start one is shown.
   if (!circle) return <StartCircle />;
   return (
     <View style={{ gap: space.lg }}>
       <CircleSwitcher circles={owned} active={active} onPick={onPick} />
-      <CircleSummary circle={circle} />
-      <MainActions circle={circle} />
+      <CircleSummary circle={circle} founding={founding} />
+      <MainActions circle={circle} founding={founding} />
       <Waiting circle={circle} busy={busy} run={run} />
       <MemberRail circle={circle} onOpen={() => router.push('/circle/members')} />
       <View style={{ gap: space.sm }}>
@@ -334,7 +337,7 @@ function Mine({ circle, owned, active, busy, run, onPick }: { circle: MyCircleVi
  * The two things a coordinator does most, side by side: add a friend already on MyAlárinà, or share
  * a link with someone who isn't. Flat and equal, so neither shouts.
  */
-function MainActions({ circle }: { circle: MyCircleView }) {
+function MainActions({ circle, founding }: { circle: MyCircleView; founding: boolean }) {
   const c = useColors();
   const [sharing, setSharing] = useState(false);
   const count = circle.members.length;
@@ -360,20 +363,20 @@ function MainActions({ circle }: { circle: MyCircleView }) {
             if (sharing) return;
             haptic.tap();
             setSharing(true);
-            await shareCircleLink(circle.circle.id);
+            await (founding ? shareCircleOnWhatsApp : shareCircleLink)(circle.circle.id);
             setSharing(false);
           }}
           accessibilityRole="button"
           accessibilityLabel="Share a link to join"
           style={({ pressed }) => ({ flex: 1, height: 50, borderRadius: 25, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: pressed ? c.surfacePressed : c.surface, opacity: sharing ? 0.6 : 1 })}
         >
-          <Icon name="link" size={15} color={c.label} />
+          <Icon name={founding ? 'invite' : 'link'} size={15} color={c.label} />
           <Text variant="headline" weight="700">
-            {sharing ? 'Getting link…' : 'Share link'}
+            {sharing ? 'Getting link…' : founding ? 'WhatsApp' : 'Share link'}
           </Text>
         </Pressable>
       </View>
-      {count < CIRCLE_OPENS_AT ? (
+      {count < CIRCLE_OPENS_AT && !founding ? (
         <Text variant="caption1" color="secondaryLabel" align="center">
           It opens at {CIRCLE_OPENS_AT} singles · {count} in so far
         </Text>
@@ -383,7 +386,7 @@ function MainActions({ circle }: { circle: MyCircleView }) {
 }
 
 /** Your circle in one compact card; tap to manage it. */
-function CircleSummary({ circle }: { circle: MyCircleView }) {
+function CircleSummary({ circle, founding }: { circle: MyCircleView; founding: boolean }) {
   const title = circle.circle.name ?? 'My Circle';
   const faces = circle.members.filter((m) => m.photoCount > 0).map((m) => m.userId);
   const passes = circle.members.filter((m) => m.pass).length;
@@ -398,7 +401,7 @@ function CircleSummary({ circle }: { circle: MyCircleView }) {
       accessibilityHint="Name, cover, who can see it and members"
       style={({ pressed }) => ({ marginHorizontal: space.lg, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', transform: [{ scale: pressed ? 0.985 : 1 }] })}
     >
-      <CircleCover id={circle.circle.id} cover={circle.circle.cover} faces={faces} faceSize={44} style={{ height: 168 }} />
+      <CircleCover id={circle.circle.id} cover={circle.circle.cover} faces={founding ? [] : faces} faceSize={44} style={{ height: 168 }} />
       <LinearGradient colors={['transparent', 'rgba(0,0,0,0.6)']} locations={[0.3, 1]} style={{ position: 'absolute', inset: 0 }} pointerEvents="none" />
       <View style={{ position: 'absolute', top: space.md, right: space.md, height: 34, paddingHorizontal: 13, borderRadius: 17, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFFFF' }}>
         <Icon name="pencil" size={13} color="#111114" />
@@ -413,8 +416,16 @@ function CircleSummary({ circle }: { circle: MyCircleView }) {
           </Text>
           <Icon name="chevron" size={14} color="#FFFFFF" />
         </View>
+        {founding ? (
+          <View style={{ gap: 2, marginBottom: 2 }}>
+            <GoalBars count={Math.min(circle.members.length, CIRCLE_GOAL)} onPhoto />
+            <Text variant="subheadline" weight="700" style={{ color: '#FFFFFF' }}>
+              {goalTitle(circle.members.length)}
+            </Text>
+          </View>
+        ) : null}
         {/* Plain text, not chips: facts about the circle, so nothing here looks tappable but the card. */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, display: founding ? 'none' : 'flex' }}>
           <Icon name={circle.circle.visibility === 'PUBLIC' ? 'globe' : circle.circle.visibility === 'FRIENDS' ? 'people' : 'lock'} size={12} color="rgba(255,255,255,0.85)" />
           <Text variant="subheadline" weight="600" numberOfLines={1} style={{ color: 'rgba(255,255,255,0.85)', flexShrink: 1 }}>
             {[VISIBILITY_LABELS[circle.circle.visibility], `${circle.members.length} ${circle.members.length === 1 ? 'member' : 'members'}`, passes ? `${passes} on a pass` : null].filter(Boolean).join(' · ')}
