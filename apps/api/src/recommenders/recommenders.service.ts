@@ -8,6 +8,8 @@ import {
   type AdminRecommenderDetail,
   type AdminRecommenderRow,
   type AdminVouch,
+  sortConfirms,
+  type VouchConfirm,
   type MyRecommenderStatus,
   type RecommenderApplyRequest,
   type RecommenderStatus,
@@ -108,13 +110,13 @@ export class RecommendersService {
   }
 
   /** Has an approved recommender vouched for this person: their circle, or their accepted recommendation? */
-  async vouchFacts(db: Db, userId: string): Promise<{ inCircle: boolean; acceptedRecommendations: number }> {
+  async vouchFacts(db: Db, userId: string): Promise<{ inCircle: boolean; acceptedRecommendations: number; confirms: VouchConfirm[] }> {
     const by = this.vouchingFilter();
-    const [circles, acceptedRecommendations] = await Promise.all([
+    const [circles, accepted] = await Promise.all([
       db.circleMember.count({ where: { userId, status: 'ACTIVE', ...(by ? { circle: { owner: by } } : {}) } }),
-      db.recommendation.count({ where: { participantId: userId, status: 'ACCEPTED', ...(by ? { recommender: by } : {}) } }),
+      db.recommendation.findMany({ where: { participantId: userId, status: 'ACCEPTED', ...(by ? { recommender: by } : {}) }, select: { confirms: true } }),
     ]);
-    return { inCircle: circles > 0, acceptedRecommendations };
+    return { inCircle: circles > 0, acceptedRecommendations: accepted.length, confirms: sortConfirms(accepted.flatMap((r) => r.confirms)) };
   }
 
   // ─── Members ──────────────────────────────────────────────────────────────
@@ -268,12 +270,13 @@ export class RecommendersService {
         select: {
           joinedAt: true,
           decidedAt: true,
+          confirms: true,
           circle: { select: { name: true, owner: { select: { id: true, preferredName: true, recommenderApproval: { select: { status: true } } } } } },
         },
       }),
       this.prisma.recommendation.findMany({
         where: { participantId: userId, status: 'ACCEPTED', ...(by ? { recommender: by } : {}) },
-        select: { respondedAt: true, createdAt: true, recommender: { select: { id: true, preferredName: true, recommenderApproval: { select: { status: true } } } } },
+        select: { respondedAt: true, createdAt: true, confirms: true, recommender: { select: { id: true, preferredName: true, recommenderApproval: { select: { status: true } } } } },
       }),
     ]);
     return [
@@ -283,6 +286,7 @@ export class RecommendersService {
         recommenderStatus: m.circle.owner.recommenderApproval?.status ?? null,
         how: 'CIRCLE' as const,
         circleName: m.circle.name,
+        confirms: sortConfirms(m.confirms),
         since: (m.joinedAt ?? m.decidedAt ?? new Date(0)).toISOString(),
       })),
       ...recs.map((r) => ({
@@ -291,6 +295,7 @@ export class RecommendersService {
         recommenderStatus: r.recommender.recommenderApproval?.status ?? null,
         how: 'RECOMMENDATION' as const,
         circleName: null,
+        confirms: sortConfirms(r.confirms),
         since: (r.respondedAt ?? r.createdAt).toISOString(),
       })),
     ].sort((a, b) => a.since.localeCompare(b.since));

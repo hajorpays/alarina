@@ -20,6 +20,7 @@ import {
   type AdminSuspensionResult,
   type Role,
   type VerificationStatus,
+  workLine,
 } from '@alarina/shared';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
@@ -91,6 +92,8 @@ export class AdminMembersService {
       { roles: { none: { role: { in: [...ADMIN_ROLES] } } } },
     ];
     if (q.status) where.push(statusWhere(q.status));
+    // The same people the sign-ups trend counts (analytics/trends.service.ts).
+    if (q.signedUpFrom) where.push({ createdAt: { gte: new Date(q.signedUpFrom) }, guestAt: null, hostedAt: null });
     const rows = await this.prisma.user.findMany({
       where: { AND: where },
       select: ROW_SELECT,
@@ -108,6 +111,7 @@ export class AdminMembersService {
       targetType: 'user',
       metadata: {
         ...(q.status ? { status: q.status } : {}),
+        ...(q.signedUpFrom ? { signedUpFrom: q.signedUpFrom } : {}),
         page: q.cursor ? 'next' : 'first',
         results: items.length,
         resultIds: items.map((i) => i.id),
@@ -348,6 +352,8 @@ export class AdminMembersService {
           state: true,
           area: true,
           bio: true,
+          workStatus: true,
+          workTitle: true,
           activatedAt: true,
           withdrawnAt: true,
           intention: { select: { intention: true, marriageTimeline: true, availableToMeet: true } },
@@ -372,6 +378,7 @@ export class AdminMembersService {
       state: prof?.state ?? null,
       area: prof?.area ?? null,
       bio: prof?.bio ?? null,
+      work: prof?.workStatus ? workLine({ status: prof.workStatus, title: prof.workTitle }) : null,
       intention: prof?.intention?.intention ?? null,
       marriageTimeline: prof?.intention?.marriageTimeline ?? null,
       availableToMeet: prof?.intention?.availableToMeet ?? null,

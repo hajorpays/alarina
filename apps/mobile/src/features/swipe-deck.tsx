@@ -350,6 +350,14 @@ function CardPhotos({
             <Text variant="title1" weight="800" style={{ color: '#FFFFFF' }} numberOfLines={1}>
               {nameAge(card)}
             </Text>
+            {card.work ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Icon name="workLine" size={13} color="rgba(255,255,255,0.95)" />
+                <Text variant="subheadline" weight="600" style={{ color: 'rgba(255,255,255,0.95)', flexShrink: 1 }} numberOfLines={1}>
+                  {card.work}
+                </Text>
+              </View>
+            ) : null}
             {card.location ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Icon name="location" size={13} color="rgba(255,255,255,0.85)" />

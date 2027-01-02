@@ -2,7 +2,9 @@ import { joined, JOINED_SELECT } from '../common/face';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Prisma, Recommendation } from '@prisma/client';
 import {
+  confirmsComplete,
   recommenderVisibleStatus,
+  sortConfirms,
   type GivenRecommendation,
   type ReceivedRecommendation,
 } from '@alarina/shared';
@@ -15,6 +17,7 @@ import { PrismaService, type Db } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RecommendersService } from '../recommenders/recommenders.service';
 import type { CreateRecommendationDto } from './dto';
+import { vouchIncomplete } from './vouch-confirms';
 
 const FALLBACK_NAME = 'A friend';
 const notFound = () => new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', "We couldn't find that.");
@@ -149,7 +152,11 @@ export class RecommendationsService {
           "You've already written a recommendation for them.",
         );
       }
+      // ADR 0084: single and serious are the least a vouch says. Older apps send none at all.
+      const confirms = sortConfirms(dto.confirms ?? []);
+      if (confirms.length && !confirmsComplete(confirms)) throw vouchIncomplete();
       const data = {
+        confirms,
         relationship: dto.relationship,
         acquaintance: dto.acquaintance ?? null,
         noteEncrypted: dto.note ? this.crypto.encrypt(dto.note) : null,
@@ -169,6 +176,7 @@ export class RecommendationsService {
       await this.log(tx, recommenderId, 'recommendation.submitted', rec.id, requestId, {
         relationship: dto.relationship,
         hasNote: Boolean(dto.note),
+        confirms,
         hideRecommender: dto.hideMyName ?? false,
       });
       return toGiven(rec);
@@ -184,7 +192,7 @@ export class RecommendationsService {
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.recommendation.updateMany({
         where: { id, recommenderId, status: { in: ['PENDING', 'ACCEPTED'] } },
-        data: { status: 'REVOKED', revokedAt: new Date(), noteEncrypted: null, shareNote: false },
+        data: { status: 'REVOKED', revokedAt: new Date(), noteEncrypted: null, shareNote: false, confirms: [] },
       });
       if (count === 0) throw notFound();
       await this.log(tx, recommenderId, 'recommendation.revoked', id, requestId);
@@ -222,6 +230,7 @@ export class RecommendationsService {
       relationship: r.relationship,
       acquaintance: r.acquaintance,
       note: r.noteEncrypted ? this.crypto.decrypt(r.noteEncrypted) : null,
+      confirms: sortConfirms(r.confirms),
       status: r.status as 'PENDING' | 'ACCEPTED',
       shareNote: r.shareNote,
       createdAt: r.createdAt.toISOString(),
@@ -269,6 +278,7 @@ export class RecommendationsService {
           respondedAt: new Date(),
           noteEncrypted: null,
           shareNote: false,
+          confirms: [],
         },
       });
       if (count === 0) throw notFound();

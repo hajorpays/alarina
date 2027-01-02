@@ -141,6 +141,7 @@ function Reveal({ card, reasons, onClose, onDecide }: { card: PersonCard; reason
           photos={card.photos.length ? card.photos : [0]}
           name={card.firstName}
           age={card.age}
+          work={card.work}
           location={card.location}
           badge={card.vouch}
           chips={

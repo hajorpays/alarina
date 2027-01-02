@@ -1,7 +1,8 @@
 import { ApiPropertyOptional, ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, Equals, IsArray, ValidateNested, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
-import { PASS_OFFER_DAYS, LIKE_COMMENT_MAX, REMOVE_NOTE_MAX, REMOVE_REASONS, type RemoveReason, ENTRY_REQUIREMENTS, type EntryRequirement, CIRCLE_COVER_KEYS, JOIN_INTRO_MAX, JOIN_INTRO_MIN, STATE_KEYS, type CircleCoverKey, type CircleJoinRelation, type JoinApplication, type NigerianState } from '@alarina/shared';
+import { type VouchConfirm, PASS_OFFER_DAYS, LIKE_COMMENT_MAX, REMOVE_NOTE_MAX, REMOVE_REASONS, type RemoveReason, ENTRY_REQUIREMENTS, type EntryRequirement, CIRCLE_COVER_KEYS, JOIN_INTRO_MAX, JOIN_INTRO_MIN, STATE_KEYS, type CircleCoverKey, type CircleJoinRelation, type JoinApplication, type NigerianState } from '@alarina/shared';
+import { VouchConfirmsField } from '../recommendations/vouch-confirms';
 
 export class UpsertCircleDto {
   @ApiPropertyOptional({
@@ -89,6 +90,9 @@ export class AddMemberDto {
   @ApiProperty({ enum: ['KNOWN_PERSONALLY', 'THROUGH_FRIEND'] })
   @IsIn(['KNOWN_PERSONALLY', 'THROUGH_FRIEND'])
   vouch!: 'KNOWN_PERSONALLY' | 'THROUGH_FRIEND';
+
+  @VouchConfirmsField()
+  confirms?: VouchConfirm[];
 }
 
 export class BringInDto {

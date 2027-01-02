@@ -125,6 +125,8 @@ type Demo = {
   area: string;
   interests: string[];
   bio: string;
+  /** ADR 0084. */
+  work: ['EMPLOYED' | 'BUSINESS_OWNER' | 'SELF_EMPLOYED', string];
   photo: string;
   email?: string;
   /** ADR 0038; AA when not given. */
@@ -132,22 +134,22 @@ type Demo = {
 };
 
 const demoMembers: Demo[] = [
-  { name: 'Yosola', email: 'zainab@example.com', gender: 'WOMAN', age: 29, area: 'LEKKI_AJAH', interests: ['READING', 'TRAVEL', 'FOOD_SPOTS'], bio: 'Product designer. Sunday brunch, long walks, better playlists.', photo: 'w-zainab' },
-  { name: 'Ken', email: 'tunde@example.com', gender: 'MAN', age: 33, area: 'IKEJA_MARYLAND', interests: ['FOOTBALL', 'AFROBEATS_MUSIC', 'COOKING'], bio: 'Engineer who laughs too loud. My jollof is undefeated.', photo: 'm-tunde' },
-  { name: 'Uncle Sam', gender: 'MAN', age: 31, area: 'YABA_SURULERE', interests: ['TECH', 'FITNESS', 'TRAVEL'], bio: 'Building a fintech by day, learning the saxophone by night.', photo: 'm-emeka' },
-  { name: 'Bamzy', gender: 'MAN', age: 30, area: 'LEKKI_AJAH', interests: ['ART_DESIGN', 'PHOTOGRAPHY', 'FILM_SERIES'], bio: 'Architect. I notice good light and good people.', photo: 'm-dayo' },
-  { name: 'Segun', gender: 'MAN', age: 34, area: 'IKOYI_VI_ISLAND', interests: ['ENTREPRENEURSHIP', 'BEACH_OUTDOORS', 'LIVE_MUSIC'], bio: 'Runs a small logistics company. Beach on Saturdays, church on Sundays.', photo: 'm-segun' },
-  { name: 'Zakii', genotype: 'AS', gender: 'MAN', age: 36, area: 'GBAGADA_MAGODO_KETU', interests: ['READING', 'VOLUNTEERING', 'FOOTBALL'], bio: 'Doctor. Quiet until you mention Arsenal.', photo: 'm-chidi' },
-  { name: 'Vic Riches', gender: 'MAN', age: 35, area: 'IKOYI_VI_ISLAND', interests: ['FASHION', 'DANCING', 'FOOD_SPOTS'], bio: 'Lawyer with a soft spot for owambe.', photo: 'm-femi' },
-  { name: 'Emmanuel', gender: 'MAN', age: 32, area: 'YABA_SURULERE', interests: ['LIVE_MUSIC', 'TECH', 'COOKING'], bio: 'Sound engineer. I make playlists for every mood.', photo: 'm-ayo' },
-  { name: 'Tola', gender: 'WOMAN', age: 28, area: 'YABA_SURULERE', interests: ['DANCING', 'NOLLYWOOD', 'COOKING'], bio: 'Teacher. I will absolutely make you try my pepper soup.', photo: 'w-amara' },
-  { name: 'Adebola', gender: 'WOMAN', age: 32, area: 'IKEJA_MARYLAND', interests: ['FAITH_COMMUNITY', 'READING', 'VOLUNTEERING'], bio: 'Accountant, choir alto, aunty to five.', photo: 'w-ifeoma' },
-  { name: 'Yinka', gender: 'WOMAN', age: 30, area: 'LEKKI_AJAH', interests: ['TECH', 'TRAVEL', 'PHOTOGRAPHY'], bio: 'Data analyst. 14 countries and counting.', photo: 'w-tolu' },
-  { name: 'Tosan', genotype: 'AS', gender: 'WOMAN', age: 31, area: 'IKOYI_VI_ISLAND', interests: ['FITNESS', 'BEACH_OUTDOORS', 'FOOD_SPOTS'], bio: 'Physio. Early runs, late dinners.', photo: 'w-kemi' },
-  { name: 'Tobi', gender: 'WOMAN', age: 27, area: 'FESTAC_APAPA_AMUWO', interests: ['ART_DESIGN', 'FASHION', 'AFROBEATS_MUSIC'], bio: 'Fashion designer. Ankara everything.', photo: 'w-adaeze' },
-  { name: 'Tope', gender: 'WOMAN', age: 29, area: 'IKEJA_MARYLAND', interests: ['READING', 'FILM_SERIES', 'TRAVEL'], bio: 'Journalist. Ask me about the best suya in every city.', photo: 'w-nneka' },
-  { name: 'Mofesola', gender: 'WOMAN', age: 33, area: 'GBAGADA_MAGODO_KETU', interests: ['ENTREPRENEURSHIP', 'FASHION', 'FAITH_COMMUNITY'], bio: 'I run a bakery. Yes, I will bring cake.', photo: 'w-bisi' },
-  { name: 'Ada', gender: 'WOMAN', age: 26, area: 'LEKKI_AJAH', interests: ['DANCING', 'LIVE_MUSIC', 'BEACH_OUTDOORS'], bio: 'Junior doctor, weekend dancer, terrible at goodbyes.', photo: 'w-ada' },
+  { name: 'Yosola', email: 'zainab@example.com', gender: 'WOMAN', age: 29, area: 'LEKKI_AJAH', interests: ['READING', 'TRAVEL', 'FOOD_SPOTS'], bio: 'Product designer. Sunday brunch, long walks, better playlists.', work: ['EMPLOYED', 'Product designer'], photo: 'w-zainab' },
+  { name: 'Ken', email: 'tunde@example.com', gender: 'MAN', age: 33, area: 'IKEJA_MARYLAND', interests: ['FOOTBALL', 'AFROBEATS_MUSIC', 'COOKING'], bio: 'Engineer who laughs too loud. My jollof is undefeated.', work: ['EMPLOYED', 'Civil engineer'], photo: 'm-tunde' },
+  { name: 'Uncle Sam', gender: 'MAN', age: 31, area: 'YABA_SURULERE', interests: ['TECH', 'FITNESS', 'TRAVEL'], bio: 'Building a fintech by day, learning the saxophone by night.', work: ['BUSINESS_OWNER', 'Fintech'], photo: 'm-emeka' },
+  { name: 'Bamzy', gender: 'MAN', age: 30, area: 'LEKKI_AJAH', interests: ['ART_DESIGN', 'PHOTOGRAPHY', 'FILM_SERIES'], bio: 'Architect. I notice good light and good people.', work: ['EMPLOYED', 'Architect'], photo: 'm-dayo' },
+  { name: 'Segun', gender: 'MAN', age: 34, area: 'IKOYI_VI_ISLAND', interests: ['ENTREPRENEURSHIP', 'BEACH_OUTDOORS', 'LIVE_MUSIC'], bio: 'Runs a small logistics company. Beach on Saturdays, church on Sundays.', work: ['BUSINESS_OWNER', 'Logistics'], photo: 'm-segun' },
+  { name: 'Zakii', genotype: 'AS', gender: 'MAN', age: 36, area: 'GBAGADA_MAGODO_KETU', interests: ['READING', 'VOLUNTEERING', 'FOOTBALL'], bio: 'Doctor. Quiet until you mention Arsenal.', work: ['EMPLOYED', 'Doctor'], photo: 'm-chidi' },
+  { name: 'Vic Riches', gender: 'MAN', age: 35, area: 'IKOYI_VI_ISLAND', interests: ['FASHION', 'DANCING', 'FOOD_SPOTS'], bio: 'Lawyer with a soft spot for owambe.', work: ['EMPLOYED', 'Lawyer'], photo: 'm-femi' },
+  { name: 'Emmanuel', gender: 'MAN', age: 32, area: 'YABA_SURULERE', interests: ['LIVE_MUSIC', 'TECH', 'COOKING'], bio: 'Sound engineer. I make playlists for every mood.', work: ['SELF_EMPLOYED', 'Sound engineer'], photo: 'm-ayo' },
+  { name: 'Tola', gender: 'WOMAN', age: 28, area: 'YABA_SURULERE', interests: ['DANCING', 'NOLLYWOOD', 'COOKING'], bio: 'Teacher. I will absolutely make you try my pepper soup.', work: ['EMPLOYED', 'Teacher'], photo: 'w-amara' },
+  { name: 'Adebola', gender: 'WOMAN', age: 32, area: 'IKEJA_MARYLAND', interests: ['FAITH_COMMUNITY', 'READING', 'VOLUNTEERING'], bio: 'Accountant, choir alto, aunty to five.', work: ['EMPLOYED', 'Accountant'], photo: 'w-ifeoma' },
+  { name: 'Yinka', gender: 'WOMAN', age: 30, area: 'LEKKI_AJAH', interests: ['TECH', 'TRAVEL', 'PHOTOGRAPHY'], bio: 'Data analyst. 14 countries and counting.', work: ['EMPLOYED', 'Data analyst'], photo: 'w-tolu' },
+  { name: 'Tosan', genotype: 'AS', gender: 'WOMAN', age: 31, area: 'IKOYI_VI_ISLAND', interests: ['FITNESS', 'BEACH_OUTDOORS', 'FOOD_SPOTS'], bio: 'Physio. Early runs, late dinners.', work: ['EMPLOYED', 'Physiotherapist'], photo: 'w-kemi' },
+  { name: 'Tobi', gender: 'WOMAN', age: 27, area: 'FESTAC_APAPA_AMUWO', interests: ['ART_DESIGN', 'FASHION', 'AFROBEATS_MUSIC'], bio: 'Fashion designer. Ankara everything.', work: ['BUSINESS_OWNER', 'Fashion design'], photo: 'w-adaeze' },
+  { name: 'Tope', gender: 'WOMAN', age: 29, area: 'IKEJA_MARYLAND', interests: ['READING', 'FILM_SERIES', 'TRAVEL'], bio: 'Journalist. Ask me about the best suya in every city.', work: ['EMPLOYED', 'Journalist'], photo: 'w-nneka' },
+  { name: 'Mofesola', gender: 'WOMAN', age: 33, area: 'GBAGADA_MAGODO_KETU', interests: ['ENTREPRENEURSHIP', 'FASHION', 'FAITH_COMMUNITY'], bio: 'I run a bakery. Yes, I will bring cake.', work: ['BUSINESS_OWNER', 'Bakery'], photo: 'w-bisi' },
+  { name: 'Ada', gender: 'WOMAN', age: 26, area: 'LEKKI_AJAH', interests: ['DANCING', 'LIVE_MUSIC', 'BEACH_OUTDOORS'], bio: 'Junior doctor, weekend dancer, terrible at goodbyes.', work: ['EMPLOYED', 'Doctor'], photo: 'w-ada' },
 ];
 
 /** Recommenders who only run a circle (no matchmaking profile of their own). */
@@ -364,6 +366,8 @@ async function seedCircles(): Promise<number> {
         genderEncrypted: crypto.encrypt(d.gender),
         seekingGenderEncrypted: crypto.encrypt(d.gender === 'WOMAN' ? 'MAN' : 'WOMAN'),
         bio: d.bio,
+        workStatus: d.work[0],
+        workTitle: d.work[1],
         intention: { create: { intention: 'MARRIAGE_ORIENTED', availableToMeet: true, confirmedAt: now } },
         preferences: {
           create: {

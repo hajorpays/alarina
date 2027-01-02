@@ -42,6 +42,7 @@ export function Rail() {
   useLayoutEffect(() => {
     const el = active ? listRef.current?.querySelector<HTMLElement>(`[data-href="${active}"]`) : null;
     stretchy.current?.moveTo(el ?? null);
+    el?.scrollIntoView({ block: 'nearest' });
   }, [active, items.length]);
 
   useEffect(() => {
@@ -55,11 +56,11 @@ export function Rail() {
 
   return (
     <Tooltip.Provider delayDuration={250}>
-      <nav aria-label="Sections" className="glass-strong sticky top-3 z-40 hidden h-[calc(100dvh-24px)] w-[68px] shrink-0 flex-col md:flex items-center rounded-tile py-4">
-        <Link href="/" aria-label="MyAlárinà Admin" className="mb-5">
+      <nav aria-label="Sections" className="glass-strong sticky top-3 z-40 hidden h-[calc(100dvh-24px)] w-[68px] shrink-0 flex-col md:flex items-center overflow-hidden rounded-tile pt-4">
+        <Link href="/" aria-label="MyAlárinà Admin" className="mb-4 shrink-0">
           <Mark size={34} />
         </Link>
-        <div ref={listRef} className="relative flex w-full flex-1 flex-col items-center gap-1.5">
+        <div ref={listRef} className="relative flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain pb-7 [scrollbar-width:none] [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent)] [&::-webkit-scrollbar]:hidden">
           <span
             ref={pillRef}
             aria-hidden="true"
@@ -68,7 +69,7 @@ export function Rail() {
           {items.map((item) => (
             <RailLink key={item.href} item={item} active={item.href === active} />
           ))}
-          <div className="mt-auto" />
+          <div className="mt-auto shrink-0" />
           <RailLink item={SETTINGS_ITEM} active={SETTINGS_ITEM.href === active} />
         </div>
       </nav>
@@ -87,7 +88,7 @@ function RailLink({ item, active }: { item: NavItem; active: boolean }) {
           aria-label={item.label}
           aria-current={active ? 'page' : undefined}
           className={cn(
-            'relative z-10 grid size-11 place-items-center rounded-[calc(16px*var(--round))] transition-colors duration-300',
+            'relative z-10 grid size-11 shrink-0 place-items-center rounded-[calc(16px*var(--round))] transition-colors duration-300',
             active ? 'text-accent-fg' : 'text-fg-soft hover:bg-[var(--glass-hover)] hover:text-fg',
           )}
         >

@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarClock, Download, FileSpreadsheet, LineChart, ShieldCheck, Target } from 'lucide-react';
+import { CalendarClock, Download, FileSpreadsheet, LineChart, Target } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ReactNode } from 'react';
 import { TREND_METRICS, type TrendSeries } from '@alarina/shared';
@@ -8,7 +8,7 @@ import { Tile, TileHead } from '@/components/ui/tile';
 import { Button, Chip } from '@/components/ui/controls';
 import { Stagger } from '@/motion/stagger';
 import type { AnalyticsData } from './data';
-import { buildCsv, CSV_COLUMNS, csvFilename, heatmapCsvRows, reportCsvRows, trendCsvRows, type CsvRow } from './logic';
+import { buildCsv, csvFilename, heatmapCsvRows, reportCsvRows, trendCsvRows, type CsvRow } from './logic';
 import { Footnote } from './parts';
 
 /** Saves a CSV made in the browser. A BOM keeps "MyAlárinà" readable when opened in Excel. */
@@ -75,44 +75,19 @@ export function ExportTab({ data }: { data: AnalyticsData }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <Stagger className="grid gap-4 lg:grid-cols-3">
-        <Tile tone="mint" className="flex flex-col justify-between lg:col-span-1">
+      <Stagger>
+        <Tile tone="mint" className="flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2 text-[13.5px] font-semibold">
               <FileSpreadsheet className="size-[18px]" />
               Everything on screen
             </div>
             <div className="mt-4 font-display text-[40px] font-bold leading-none tracking-tight tabular-nums">{all.length.toLocaleString('en-NG')}</div>
-            <div className="mt-1 text-[12.5px] opacity-75">aggregate rows ready{hiddenCount ? `, ${hiddenCount} hidden` : ''}</div>
+            <div className="mt-1 text-[12.5px] opacity-75">rows ready{hiddenCount ? `, ${hiddenCount} hidden` : ''}</div>
           </div>
           <Button variant="glass" className="mt-5 self-start" icon={<Download className="size-4" />} disabled={!all.length} onClick={() => save('analytics', all)}>
             Download all
           </Button>
-        </Tile>
-        <Tile className="lg:col-span-2">
-          <TileHead
-            title={
-              <span className="inline-flex items-center gap-2">
-                <ShieldCheck className="size-[18px]" />
-                What’s in the file
-              </span>
-            }
-          />
-          <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[13px] text-fg-soft">
-            <li>Aggregates only: no ids, names or contact details.</li>
-            <li>
-              Hidden cells are exported empty, with <code className="text-fg">suppressed</code> set to <code className="text-fg">yes</code>.
-            </li>
-            <li>Untracked or not-yet-measured figures are empty, with their status (NOT_TRACKED, NO_DATA or BEFORE_DATA).</li>
-            <li>Made in your browser from the numbers already loaded. Nothing new is fetched.</li>
-          </ul>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {CSV_COLUMNS.map((c) => (
-              <code key={c} className="rounded-pill bg-[var(--glass)] px-2 py-0.5 text-[11px] text-fg-soft">
-                {c}
-              </code>
-            ))}
-          </div>
         </Tile>
       </Stagger>
 
@@ -142,7 +117,7 @@ export function ExportTab({ data }: { data: AnalyticsData }) {
           </Tile>
         ))}
       </Stagger>
-      <Footnote />
+      <Footnote always />
     </div>
   );
 }

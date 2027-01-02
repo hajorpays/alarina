@@ -8,6 +8,7 @@ import { PersonPhoto } from '@/ui/kit';
 import { haptic, Text } from '@/ui/primitives';
 import { Toggle } from '@/ui/toggle';
 import { untilDate } from './circle-cards';
+import { ConfirmedLines } from './vouch-confirms';
 import { CirclePeople } from './circle-people';
 
 type Field = 'showInCircle' | 'showToVisitors' | 'spotlightOptIn' | 'inSisterCircles';
@@ -166,6 +167,11 @@ function Privacy({ m, owner, onToggle }: { m: MembershipView; owner: string; onT
           <Text variant="footnote" weight="600" color="secondaryLabel" style={{ flex: 1 }}>
             Your card here says “{VOUCH_LABELS[m.vouch].replace('I know them', `${owner} knows you`)}”.
           </Text>
+        </View>
+      ) : null}
+      {m.confirms.length ? (
+        <View style={{ paddingHorizontal: space.xs }}>
+          <ConfirmedLines items={m.confirms} as="you" />
         </View>
       ) : null}
     </View>

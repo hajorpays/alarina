@@ -208,7 +208,7 @@ export class CirclesController {
   @Throttle({ default: { limit: 30, ttl: 60 * 60_000 } })
   @ApiOperation({ summary: 'Add a friend to your circle. They become a member once they say yes.' })
   addMember(@CurrentAuth() auth: AuthContext, @Body() dto: AddMemberDto, @Query() q: CircleQueryDto, @Req() req: AppRequest): Promise<MyCircleView> {
-    return this.circles.addMember(auth.userId, dto.userId, dto.vouch, requestIdOf(req), q.circle);
+    return this.circles.addMember(auth.userId, dto.userId, dto.vouch, requestIdOf(req), q.circle, dto.confirms);
   }
 
   @Get('mine/email-invites')

@@ -1,29 +1,26 @@
 'use client';
 
-import { BarChart3, Gauge, HeartHandshake, Layers, MailCheck, Minus, PieChart, TrendingDown, TrendingUp, UserPlus, UsersRound } from 'lucide-react';
+import { ArrowUpRight, BarChart3, HeartHandshake, Layers, MailCheck, Minus, PieChart, TrendingDown, TrendingUp, UserPlus, UsersRound } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { AnalyticsReport, Breakdown, TrendBucket, TrendMetric, TrendRange } from '@alarina/shared';
 import { Tile, TileHead, type TileTone } from '@/components/ui/tile';
-import { Chip } from '@/components/ui/controls';
 import { Segmented, type TabOption } from '@/components/ui/tabs';
-import { CountUp, Empty, Ring } from '@/components/ui/data';
+import { CountUp, Empty } from '@/components/ui/data';
 import { StackedBars, type SeriesDef } from '@/components/ui/charts';
 import { Stagger } from '@/motion/stagger';
+import { cn } from '@/lib/cn';
 import type { AnalyticsData } from './data';
 import {
   breakdownRows,
-  compareToHypothesis,
   countState,
   deltaText,
-  hypothesisLabel,
   mergeTrends,
-  pct,
-  rateValue,
   summarise,
   TREND_LABELS,
   type Delta,
 } from './logic';
-import { Bar, Dot, Footnote, Hidden, LoadError, RoleNote, SkeletonTile, Value } from './parts';
+import { MetricSheet } from './metric-sheet';
+import { Bar, Dot, Footnote, Hidden, LoadError, SkeletonTile, Value } from './parts';
 
 const TOP: { metric: TrendMetric; tone: TileTone; icon: ReactNode }[] = [
   { metric: 'signups', tone: 'sky', icon: <UserPlus className="size-[18px]" /> },
@@ -50,30 +47,34 @@ const GROUPS: Record<ChartGroup, SeriesDef[]> = {
 };
 
 export function OverviewTab({ data, range, bucket, onBucket }: { data: AnalyticsData; range: TrendRange; bucket: TrendBucket; onBucket: (b: TrendBucket) => void }) {
+  const [metric, setMetric] = useState<TrendMetric | null>(null);
+  const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-col gap-4">
-      {data.canTrends ? (
+      {data.canTrends && (
         <Stagger className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {TOP.map((t) => (
-            <StatTile key={t.metric} data={data} {...t} />
+            <StatTile
+              key={t.metric}
+              data={data}
+              {...t}
+              onOpen={() => {
+                setMetric(t.metric);
+                setOpen(true);
+              }}
+            />
           ))}
         </Stagger>
-      ) : (
-        <Tile>
-          <RoleNote>Trends are shared with analysts, operations admins and super admins.</RoleNote>
-        </Tile>
       )}
-      <Stagger className="grid gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">{data.canTrends && <ChartTile data={data} range={range} bucket={bucket} onBucket={onBucket} />}</div>
-        <RatesTile data={data} />
-      </Stagger>
-      <Stagger className="grid gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <WhereTile data={data} />
+      <Stagger className={cn('grid items-start gap-4', data.canReport && 'lg:grid-cols-3')}>
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
+          {data.canTrends && <ChartTile data={data} range={range} bucket={bucket} onBucket={onBucket} />}
+          {data.canReport && <WhereTile data={data} />}
         </div>
-        <CountsTile data={data} />
+        {data.canReport && <CountsTile data={data} />}
       </Stagger>
       <Footnote />
+      <MetricSheet metric={metric} series={metric ? data.trends[metric].data : undefined} open={open} onOpenChange={setOpen} />
     </div>
   );
 }
@@ -99,15 +100,25 @@ function DeltaLine({ delta }: { delta: Delta }) {
   );
 }
 
-function StatTile({ data, metric, tone, icon }: { data: AnalyticsData; metric: TrendMetric; tone: TileTone; icon: ReactNode }) {
+function StatTile({ data, metric, tone, icon, onOpen }: { data: AnalyticsData; metric: TrendMetric; tone: TileTone; icon: ReactNode; onOpen: () => void }) {
   const q = data.trends[metric];
   if (q.isLoading && !q.data) return <SkeletonTile />;
   const s = summarise(q.data);
   return (
-    <Tile tone={tone} className="flex min-h-[156px] flex-col justify-between">
+    <Tile
+      tone={tone}
+      interactive={!q.error}
+      role="button"
+      tabIndex={0}
+      aria-label={`${TREND_LABELS[metric]}: see more`}
+      onClick={() => !q.error && onOpen()}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !q.error && (e.preventDefault(), onOpen())}
+      className="flex min-h-[156px] flex-col justify-between"
+    >
       <div className="flex items-center gap-2 text-[13.5px] font-semibold">
         {icon}
-        {TREND_LABELS[metric]}
+        <span className="min-w-0 flex-1">{TREND_LABELS[metric]}</span>
+        <ArrowUpRight className="size-4 shrink-0 opacity-60" />
       </div>
       {q.error ? (
         <div className="mt-3">
@@ -204,105 +215,30 @@ function ChartTile({ data, range, bucket, onBucket }: { data: AnalyticsData; ran
   );
 }
 
-function RatesTile({ data }: { data: AnalyticsData }) {
-  if (!data.canReport) {
-    return (
-      <Tile className="h-full">
-        <TileHead title="Pilot rates" />
-        <RoleNote>Pilot rates are shared with analysts and super admins.</RoleNote>
-      </Tile>
-    );
-  }
-  const q = data.report;
-  if (q.isLoading && !q.data) return <SkeletonTile tall className="h-full" />;
-  if (q.error || !q.data) {
-    return (
-      <Tile className="h-full">
-        <TileHead title="Pilot rates" />
-        <LoadError error={q.error} onRetry={() => void q.refetch()} />
-      </Tile>
-    );
-  }
-  const r = q.data;
-  const main = r.introductions.mutualApprovalOverall;
-  const v = rateValue(main);
-  const goal = hypothesisLabel(main.hypothesis);
-  const lines = [
-    { label: 'Invitations accepted', m: r.acquisition.invitationAcceptance },
-    { label: 'Onboarding finished', m: r.participation.onboardingCompletionAfterAcceptance },
-    { label: 'Offered an introduction', m: r.introductions.participantsOffered },
-  ];
-  return (
-    <Tile className="flex h-full flex-col">
-      <TileHead
-        title={
-          <span className="inline-flex items-center gap-2">
-            <Gauge className="size-[18px]" />
-            Both said yes
-          </span>
-        }
-      />
-      <div className="grid place-items-center py-2">
-        <Ring value={v ?? 0} size={152} stroke={13} label={pct(v)} sub={goal ? `hypothesis ${goal}` : undefined} />
-        <p className="mt-2 text-[12px] text-fg-soft">
-          {main.status === 'OK' ? `${main.numerator} of ${main.denominator} decided` : 'Waiting for the first decisions'}
-        </p>
-      </div>
-      <div className="mt-auto flex flex-col gap-2.5 border-t border-edge pt-3">
-        {lines.map((l) => {
-          const rv = rateValue(l.m);
-          const cmp = compareToHypothesis(rv, l.m.hypothesis);
-          return (
-            <div key={l.label} className="flex items-center justify-between gap-2 text-[12.5px]">
-              <span className="text-fg-soft">{l.label}</span>
-              <span className="flex items-center gap-2">
-                <span className="font-semibold tabular-nums">{pct(rv)}</span>
-                {cmp && (
-                  <Chip tone={cmp === 'below' ? 'warn' : 'ok'} className="!h-5 !px-2 !text-[10.5px]">
-                    {hypothesisLabel(l.m.hypothesis)}
-                  </Chip>
-                )}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </Tile>
-  );
-}
-
-type Where = 'activity' | 'age' | 'area' | 'intention' | 'reports' | 'feedback';
+type Where = 'age' | 'area' | 'intention' | 'reports' | 'feedback';
 
 function WhereTile({ data }: { data: AnalyticsData }) {
-  const [view, setView] = useState<Where>(data.canTrends ? 'activity' : 'age');
+  const [view, setView] = useState<Where>('age');
   const r = data.report.data;
   const options: TabOption<Where>[] = [
-    ...(data.canTrends ? [{ value: 'activity' as const, label: 'Activity' }] : []),
-    ...(data.canReport
-      ? [
-          { value: 'age' as const, label: 'Age' },
-          { value: 'area' as const, label: 'Area' },
-          { value: 'intention' as const, label: 'Intention' },
-          { value: 'reports' as const, label: 'Reports' },
-          { value: 'feedback' as const, label: 'Feedback' },
-        ]
-      : []),
+    { value: 'age', label: 'Age' },
+    { value: 'area', label: 'Area' },
+    { value: 'intention', label: 'Intention' },
+    { value: 'reports', label: 'Reports' },
+    { value: 'feedback', label: 'Feedback' },
   ];
-  if (!options.length) return null;
   return (
     <Tile className="h-full">
       <TileHead
         title={
           <span className="inline-flex items-center gap-2">
             <PieChart className="size-[18px]" />
-            Where it went
+            Breakdown
           </span>
         }
       />
-      {options.length > 1 && <Segmented label="Breakdown" size="sm" className="mb-4 flex-wrap" value={view} onChange={setView} options={options} />}
-      {view === 'activity' ? (
-        <ActivityBreakdown data={data} />
-      ) : data.report.error ? (
+      <Segmented label="Breakdown" size="sm" className="mb-4 flex-wrap" value={view} onChange={setView} options={options} />
+      {data.report.error ? (
         <LoadError error={data.report.error} onRetry={() => void data.report.refetch()} />
       ) : !r ? (
         <SkeletonTile />
@@ -328,25 +264,6 @@ function WhereTile({ data }: { data: AnalyticsData }) {
   );
 }
 
-function ActivityBreakdown({ data }: { data: AnalyticsData }) {
-  const rows = (Object.keys(TREND_LABELS) as TrendMetric[]).map((m) => ({ m, s: summarise(data.trends[m].data), q: data.trends[m] }));
-  const max = Math.max(0, ...rows.map((x) => x.s?.total ?? 0));
-  return (
-    <div className="flex flex-col gap-3">
-      {rows.map(({ m, s, q }, i) => (
-        <div key={m} className="grid grid-cols-[92px_1fr_auto] items-center gap-2 sm:grid-cols-[150px_1fr_auto] sm:gap-3 text-[13px]">
-          <span className="truncate text-fg-soft">{TREND_LABELS[m]}</span>
-          <Bar share={s?.total != null && max ? s.total / max : 0} hidden={s != null && s.total == null && s.hidden > 0} delay={i * 0.06} label={TREND_LABELS[m]} />
-          <span className="min-w-[64px] text-right font-semibold tabular-nums">
-            {q.isLoading && !q.data ? '…' : s && s.total == null && s.hidden > 0 ? <Hidden /> : <CountUp value={s?.total ?? null} />}
-            {s && s.total != null && s.hidden > 0 && <span className="ml-1 text-[10.5px] font-medium text-fg-faint">+ hidden</span>}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function BreakdownBars({ breakdown, dropZeros, color }: { breakdown: Breakdown; dropZeros?: boolean; color: string }) {
   const { rows, zeros } = breakdownRows(breakdown, { dropZeros });
   if (!rows.length) {
@@ -369,14 +286,6 @@ function BreakdownBars({ breakdown, dropZeros, color }: { breakdown: Breakdown; 
 }
 
 function CountsTile({ data }: { data: AnalyticsData }) {
-  if (!data.canReport) {
-    return (
-      <Tile className="h-full">
-        <TileHead title="Pilot counts" />
-        <RoleNote>The pilot report is shared with analysts and super admins.</RoleNote>
-      </Tile>
-    );
-  }
   const r: AnalyticsReport | undefined = data.report.data;
   if (!r) return data.report.error ? null : <SkeletonTile tall className="h-full" />;
   const ttf = r.introductions.timeToFirstIntroduction;
@@ -391,11 +300,9 @@ function CountsTile({ data }: { data: AnalyticsData }) {
     { label: 'Reports', m: r.safety.reports },
     { label: 'Safety actions', m: r.safety.safetyActions },
     { label: 'Feedback ratings', m: r.safety.userFeedback },
-    { label: 'Marketing spend', m: r.acquisition.marketingSpend },
-    { label: 'Acquisition cost', m: r.acquisition.acquisitionCost },
   ];
   return (
-    <Tile className="h-full">
+    <Tile>
       <TileHead
         title={
           <span className="inline-flex items-center gap-2">

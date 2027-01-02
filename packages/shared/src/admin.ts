@@ -90,6 +90,7 @@ export interface AdminMemberProfile {
   state: string | null;
   area: string | null;
   bio: string | null;
+  work: string | null;
   intention: string | null;
   marriageTimeline: string | null;
   availableToMeet: boolean | null;
@@ -217,6 +218,8 @@ export interface AdminCircleRow {
   createdAt: string;
   memberCount: number;
   coordinatorId: string;
+  /** Super admins only (ADR 0062 amendment 4); null for every other role. */
+  coordinatorName: string | null;
   sisterCircleActive: boolean;
   openJoinRequests: number;
   activePasses: number;
@@ -225,8 +228,8 @@ export interface AdminCircleRow {
 export interface AdminCircleDetail extends AdminCircleRow {
   coordinatorFirstName: string | null;
   visibility: 'PRIVATE' | 'FRIENDS' | 'PUBLIC';
-  /** Only for SAFETY_REVIEWER and SUPER_ADMIN; null otherwise. Ids and join dates only. */
-  members: { userId: string; joinedAt: string | null }[] | null;
+  /** Only for SAFETY_REVIEWER and SUPER_ADMIN; null otherwise. `name` is for super admins only. */
+  members: { userId: string; name: string | null; joinedAt: string | null }[] | null;
 }
 
 // ─── Operations lists ───────────────────────────────────────────────────────
@@ -264,6 +267,8 @@ export const ADMIN_PASS_STATES: readonly AdminPassState[] = ['ACTIVE', 'EXPIRED'
 export interface AdminPassRow {
   id: string;
   circleId: string;
+  /** The circle's own name; null when it follows the coordinator's. */
+  circleName: string | null;
   state: AdminPassState;
   startsAt: string;
   endsAt: string;

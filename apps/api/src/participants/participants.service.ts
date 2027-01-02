@@ -27,6 +27,11 @@ import {
   type ParticipantView,
   type PoolView,
   PROFILE_PROMPTS,
+  WORK_TITLE_ASK,
+  cleanWorkTitle,
+  isWorkTitle,
+  workComplete,
+  type VouchConfirm,
   type ProfilePromptAnswer,
   type ProfilePromptKey,
 } from '@alarina/shared';
@@ -75,6 +80,8 @@ interface TrustFacts {
   relationshipStatus: RelationshipStatus | null;
   /** In at least one circle (a coordinator who knows you let you in). */
   inCircle: boolean;
+  /** What recommenders confirmed in recommendations this person accepted (ADR 0084). */
+  confirms: VouchConfirm[];
 }
 
 const recommenderOnlyMessage =
@@ -152,13 +159,14 @@ export class ParticipantsService {
       // ADR 0064: with recommender approval on, only approved recommenders' vouches count.
       this.recommenders.vouchFacts(this.prisma, userId),
     ]);
-    const { acceptedRecommendations, inCircle } = vouch;
+    const { acceptedRecommendations, inCircle, confirms } = vouch;
     return {
       verification,
       phoneVerified: user.phoneVerifiedAt !== null,
       acceptedRecommendations,
       relationshipStatus: user.relationshipStatus,
       inCircle,
+      confirms,
     };
   }
 
@@ -283,6 +291,8 @@ export class ParticipantsService {
       },
       photos: (p?.photos ?? []).map((x) => ({ position: x.position, updatedAt: x.updatedAt.toISOString(), discover: x.position === 0 || x.discover })),
       bio: p?.bio ?? null,
+      work: p?.workStatus ? { status: p.workStatus, title: p.workTitle } : null,
+      vouchConfirms: this.disclosureOf(p).RECOMMENDATIONS === 'PREVIEW' ? trust.confirms : [],
       pool: this.poolView(p, now, trust),
       verificationStatus: trust.verification.status,
       indicators: credibilityIndicators({
@@ -555,6 +565,8 @@ export class ParticipantsService {
           genderEncrypted: null,
           seekingGenderEncrypted: null,
           bio: null,
+          workStatus: null,
+          workTitle: null,
         },
       });
       await tx.userRole.deleteMany({ where: { userId, role: 'PARTICIPANT' } });
@@ -577,7 +589,7 @@ export class ParticipantsService {
       });
       await tx.circleMember.updateMany({
         where: { userId, status: { in: ['ACTIVE', 'REQUESTED', 'INVITED'] } },
-        data: { status: 'LEFT', showInCircle: false, spotlightOptIn: false, decidedAt: now },
+        data: { status: 'LEFT', confirms: [], showInCircle: false, spotlightOptIn: false, decidedAt: now },
       });
       // A circle never exists without people (ADR 0036).
       await closeEmptyCircles(tx, leaving.map((m) => m.circleId));
@@ -651,6 +663,17 @@ export class ParticipantsService {
       const bio = dto.bio?.replace(/\s+/g, ' ').trim() ?? '';
       data.bio = bio || null;
       changed.push('bio');
+    }
+    if (dto.workStatus !== undefined) {
+      // Required by the app's setup, never by the server: older apps don't ask (ADR 0084).
+      const title = dto.workStatus && WORK_TITLE_ASK[dto.workStatus] ? cleanWorkTitle(dto.workTitle) : null;
+      if (dto.workStatus && !workComplete(dto.workStatus, title)) throw invalid('Add what you do.');
+      if (title && !isWorkTitle(title)) throw invalid('Use a few words for what you do, without links or phone numbers.');
+      data.workStatus = dto.workStatus;
+      data.workTitle = title;
+      changed.push('work');
+    } else if (dto.workTitle !== undefined) {
+      throw invalid('Say how you work first.');
     }
 
     await this.prisma.$transaction(async (tx) => {

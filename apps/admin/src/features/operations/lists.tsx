@@ -10,7 +10,7 @@ import {
   type AdminPassState,
   type InvitationStatus,
 } from '@alarina/shared';
-import { ago, dayTime, shortId } from '@/lib/format';
+import { ago, dayTime } from '@/lib/format';
 import { useApiPages } from '@/lib/query';
 import { Chip } from '@/components/ui/controls';
 import { CountUp, ErrorNote } from '@/components/ui/data';
@@ -21,11 +21,9 @@ import { Stagger } from '@/motion/stagger';
 import { INVITATION_CHANNEL, INVITATION_STATUS, PASS_STATE, SETUP_STATE } from './logic';
 
 const When = ({ iso }: { iso: string | null }) => <span title={iso ? dayTime(iso) : undefined}>{ago(iso)}</span>;
-const Id = ({ id }: { id: string }) => <span className="font-mono text-[12px] text-fg-soft">{shortId(id)}</span>;
 
 const inv = columns<AdminInvitationRow>();
 const INV_COLS = inv.columns([
-  inv.accessor('id', { header: 'Ref', cell: (c) => <Id id={c.getValue()} />, enableSorting: false }),
   inv.accessor('channel', { header: 'Sent by', cell: (c) => INVITATION_CHANNEL[c.getValue()] ?? c.getValue() }),
   inv.accessor('status', {
     header: 'Status',
@@ -40,7 +38,6 @@ const INV_COLS = inv.columns([
 
 const fs = columns<AdminFriendSetupRow>();
 const SETUP_COLS = fs.columns([
-  fs.accessor('id', { header: 'Ref', cell: (c) => <Id id={c.getValue()} />, enableSorting: false }),
   fs.accessor('state', {
     header: 'State',
     cell: (c) => {
@@ -54,8 +51,7 @@ const SETUP_COLS = fs.columns([
 
 const ps = columns<AdminPassRow>();
 const PASS_COLS = ps.columns([
-  ps.accessor('id', { header: 'Ref', cell: (c) => <Id id={c.getValue()} />, enableSorting: false }),
-  ps.accessor('circleId', { header: 'Circle', cell: (c) => <Id id={c.getValue()} />, enableSorting: false }),
+  ps.accessor('circleName', { header: 'Circle', cell: (c) => c.getValue() ?? <span className="text-fg-soft">Named after its coordinator</span> }),
   ps.accessor('state', {
     header: 'State',
     cell: (c) => {

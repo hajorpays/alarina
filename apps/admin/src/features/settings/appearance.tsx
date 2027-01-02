@@ -10,7 +10,6 @@ import { Segmented } from '@/components/ui/tabs';
 import { PALETTES, useAppearance, useCalm, type Tint } from '@/lib/appearance';
 import { cn } from '@/lib/cn';
 import { clampRound, roundLabel, ROUND_MAX, ROUND_MIN, ROUND_STEP, themeChoice, type ThemeChoice } from './logic';
-import { Preview } from './preview';
 
 function Row({ title, hint, children, last }: { title: string; hint?: string; children: React.ReactNode; last?: boolean }) {
   return (
@@ -31,8 +30,8 @@ export function AppearanceSettings() {
   const calm = useCalm();
 
   return (
-    <div className="grid gap-4 xl:grid-cols-12">
-      <Tile className="xl:col-span-7">
+    <div className="max-w-[820px]">
+      <Tile>
         <TileHead title="Appearance" />
         <Row title="Theme">
           <Segmented<ThemeChoice>
@@ -133,9 +132,6 @@ export function AppearanceSettings() {
         </Row>
       </Tile>
 
-      <div className="xl:col-span-5">
-        <Preview theme={themeChoice(theme)} />
-      </div>
     </div>
   );
 }

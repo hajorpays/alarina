@@ -4,6 +4,8 @@
  * here is ever inferred (CLAUDE.md §4, §6.5).
  */
 import type { RelationshipIntention } from './intentions';
+import type { VouchConfirm } from './vouch';
+import type { Work } from './work';
 import { locationLabel, type City, type NigerianState } from './location';
 import {
   ACQUAINTANCE_DURATIONS,
@@ -529,6 +531,10 @@ export interface ParticipantView {
   photos: { position: number; updatedAt: string; discover: boolean }[];
   /** Your short "about me" (ADR 0031). */
   bio: string | null;
+  /** What you do (ADR 0084); null until you say. Shown on your profile. */
+  work: Work | null;
+  /** What your recommenders confirmed in vouches you accepted (ADR 0084). */
+  vouchConfirms: VouchConfirm[];
   pool: PoolView;
   verificationStatus: VerificationStatus;
   /** The owner's own credibility indicators (what others may see depends on disclosure). */

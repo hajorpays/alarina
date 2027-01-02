@@ -455,6 +455,7 @@ function PickReveal({ fit, guide, circleName, canLike, onClose, onDecide }: { fi
           photos={p.photos.length ? p.photos : [0]}
           name={p.firstName}
           age={p.age}
+          work={p.work}
           location={p.location}
           badge={p.vouch}
           chips={

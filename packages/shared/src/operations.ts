@@ -11,7 +11,7 @@ export const PAUSABLE_SURFACES = {
   INTRODUCTION_PROPOSALS: 'New friend introductions and referrals',
   MATCHING_ENGINE: 'Platform matching runs',
   MESSAGING: 'Sending messages',
-  TEXT_ALERTS: 'Text-message nudges',
+  TEXT_ALERTS: 'Email and push nudges',
 } as const;
 export type PausableSurface = keyof typeof PAUSABLE_SURFACES;
 export const PAUSABLE_SURFACE_KEYS = Object.keys(PAUSABLE_SURFACES) as PausableSurface[];

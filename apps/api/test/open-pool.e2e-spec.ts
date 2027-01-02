@@ -1,3 +1,4 @@
+import { PausesService } from '../src/operations/pauses.service';
 import { MatchingService } from '../src/matching/matching.service';
 import { fakeJpeg } from './jpeg-fixtures';
 import { api, createTestApp, givePlus, H, onboard, resetDb, signInNamed, type TestContext } from './helpers';
@@ -228,6 +229,8 @@ describe('Open singles', () => {
     });
     const run = await ctx.app.get(MatchingService).tick();
     expect(run).toMatchObject({ ran: false, reason: 'PROPOSALS_OFF', proposed: 0 });
+    // There's nothing to pause, so staff aren't shown a switch that would do nothing.
+    expect((await ctx.app.get(PausesService).list()).map((p) => p.surface)).not.toContain('MATCHING_ENGINE');
     expect(await ctx.prisma.introductionProposal.count({ where: { status: 'AWAITING_RESPONSES' } })).toBe(0);
     // With the old one closed, they still find each other in Discover.
     expect((await discover(w)).cards.map((c) => c.userId)).toEqual([m.id]);

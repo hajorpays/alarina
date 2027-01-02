@@ -128,11 +128,13 @@ export const SIGN_IN: Record<AdminSignInMethod, string> = {
   APPLE: 'Apple',
 };
 
-const MEMBER_ROLE_LABEL: Record<string, string> = { MATCHMAKER: 'Matchmaker', PARTICIPANT: 'Single' };
+const MEMBER_ROLE_LABEL: Record<string, string> = { PARTICIPANT: 'Single' };
 
 /** Role chips: staff roles first (they change what an action may do), then member roles. */
 export function roleChips(roles: readonly Role[]): { role: Role; label: string; staff: boolean }[] {
-  return [...roles]
+  // Every account is a matchmaker, so that says nothing about this one.
+  return roles
+    .filter((role) => role !== 'MATCHMAKER')
     .map((role) => ({ role, staff: isAdminRole(role), label: isAdminRole(role) ? roleLabel(role) : (MEMBER_ROLE_LABEL[role] ?? role) }))
     .sort((a, b) => Number(b.staff) - Number(a.staff));
 }

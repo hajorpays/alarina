@@ -128,7 +128,7 @@ export default function Friend() {
               onDone={(yes) => (yes ? router.push('/discover') : void reload())}
             />
           ) : k.yours === 'INVITED' ? (
-            <InviteCard circleId={k.id} circleName={k.name} owner={f.name} broughtBy={null} cover={k.cover} onDone={() => void reload()} />
+            <InviteCard circleId={k.id} circleName={k.name} owner={f.name} broughtBy={null} confirms={k.confirms} cover={k.cover} onDone={() => void reload()} />
           ) : k.yours === 'MEMBER' && k.id === circle?.id && !browse ? (
             <AskPass circleId={k.id} owner={f.name} askedAt={k.passAskedAt} onAsked={() => void reload()} />
           ) : null}

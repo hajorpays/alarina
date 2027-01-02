@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut, LinearTransition, useReducedMotion } from 'react-native-reanimated';
-import type { FriendRequestView, IncomingPassOffer, MembershipView } from '@alarina/shared';
+import { VOUCH_CONFIRMS, type FriendRequestView, type IncomingPassOffer, type MembershipView } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 import { radius, rounded, space } from '@/theme/tokens';
@@ -207,7 +207,7 @@ function InviteItem({ m, index, onDone }: { m: MembershipView; index: number; on
   const owner = m.ownerName.split(' ')[0];
   const send = (key: string, path: string, body?: object) => run(key, () => api(`/circles/${m.circleId}/${path}`, { method: 'POST', body }));
   const join = () =>
-    showActionSheet(broughtBy ? `Say yes to ${m.circleName}?` : `Join ${m.circleName}?`, broughtBy ? `${owner} will see your profile and decide.` : 'New members are shown first for 3 days.', [
+    showActionSheet(broughtBy ? `Say yes to ${m.circleName}?` : `Join ${m.circleName}?`, broughtBy ? `${owner} will see your profile and decide.` : m.confirms.length ? `${owner} vouches for you on your card there: ${m.confirms.map((k) => VOUCH_CONFIRMS[k].you.replace(/^(You|They)/, (x) => x.toLowerCase())).join(', ')}.` : 'New members are shown first for 3 days.', [
       { label: broughtBy ? 'Yes, Ask to Join' : 'Join', onPress: () => void send('yes', 'invite/accept', {}) },
       { label: 'Join Without an Announcement', onPress: () => void send('yes', 'invite/accept', { quietEntrance: true }) },
     ]);

@@ -14,11 +14,13 @@ import {
   notTracked,
   FEEDBACK_RATING_LABELS,
   rate,
+  smallestCell,
   suppress,
   type AnalyticsReport,
 } from '@alarina/shared';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
+import type { AuthContext } from '../common/request-context';
 import { MatchingService } from '../matching/matching.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -67,11 +69,13 @@ export class AnalyticsService {
   }
 
   async report(
-    analystId: string,
+    actor: AuthContext,
     range: { from?: string; to?: string },
     requestId?: string,
   ): Promise<AnalyticsReport> {
     const now = new Date();
+    // Small groups are hidden, except from super admins, who can open every account anyway.
+    const min = smallestCell(actor.roles);
     const { from, to } = this.window(range.from, range.to, now);
     const W = { gte: from, lt: to };
     const db = this.prisma;
@@ -269,9 +273,9 @@ export class AnalyticsService {
           PILOT_HYPOTHESES.onboardingCompletionAfterAcceptance,
         ),
         activeEligibleParticipants: count(eligible.size),
-        byAgeBand: suppress(ages, Object.fromEntries(AGE_BANDS.map((b) => [b, b]))),
-        byState: suppress(states, NIGERIAN_STATES),
-        byIntention: suppress(intents, INTENTION_LABELS),
+        byAgeBand: suppress(ages, Object.fromEntries(AGE_BANDS.map((b) => [b, b])), min),
+        byState: suppress(states, NIGERIAN_STATES, min),
+        byIntention: suppress(intents, INTENTION_LABELS, min),
       },
       trust: {
         verificationsStarted: count(verificationsStarted),
@@ -304,19 +308,21 @@ export class AnalyticsService {
         reportsByCategory: suppress(
           Object.fromEntries(reports.map((r) => [r.category, r._count._all])),
           REPORT_CATEGORIES,
+          min,
         ),
         safetyActions: count(actionsTaken),
         userFeedback: count(ratings.reduce((n, r) => n + r._count._all, 0)),
         feedbackByRating: suppress(
           Object.fromEntries(ratings.map((r) => [String(r.rating), r._count._all])),
           FEEDBACK_RATING_LABELS,
+          min,
         ),
       },
     };
 
     await this.audit.record({
       actorType: 'ADMIN',
-      actorUserId: analystId,
+      actorUserId: actor.userId,
       action: 'analytics.viewed',
       targetType: 'analytics',
       metadata: { from: report.window.from, to: report.window.to },

@@ -1,9 +1,9 @@
 import type { AdminCircleRow } from '@alarina/shared';
 import { describe, expect, it } from 'vitest';
-import { circleName, listPath, openingLabel, openingProgress, parseState, share, summarise } from './logic';
+import { circleName, listPath, openingLabel, parseState, share, summarise } from './logic';
 
 const row = (o: Partial<AdminCircleRow>): AdminCircleRow => ({
-  id: 'c1', name: null, state: 'OPEN', createdAt: '2026-12-01T00:00:00Z', memberCount: 3, coordinatorId: 'u1',
+  id: 'c1', name: null, state: 'OPEN', createdAt: '2026-12-01T00:00:00Z', memberCount: 3, coordinatorId: 'u1', coordinatorName: null,
   sisterCircleActive: false, openJoinRequests: 0, activePasses: 0, ...o,
 });
 
@@ -32,8 +32,6 @@ describe('helpers', () => {
     expect(parseState('CLOSED')).toBe('ALL');
   });
   it('measures progress toward opening', () => {
-    expect(openingProgress(1)).toBe(0.5);
-    expect(openingProgress(5)).toBe(1);
     expect(openingLabel(1)).toBe('1 more to open');
     expect(openingLabel(2)).toBe('Open');
   });

@@ -68,3 +68,5 @@ CLAUDE.md also requires us to never fabricate metrics, to separate missing analy
 - Suppression hides real signal in small cohorts early in the pilot. That is intended.
 - There are no product-usage analytics (page views, clicks). Add them only with a documented purpose and consent decision.
 - Prometheus and the log pipeline (Railway's logs, ADR 0059) are operator infrastructure. Their configuration lives in deployment, not in this repository.
+
+Amended 2027-01-02 (ADR 0062, amendment 4): super admins see exact counts on screen; every other role, and every exported file, keeps the limit.

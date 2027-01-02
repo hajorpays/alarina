@@ -145,3 +145,21 @@ no-store`. Each view is audited as `admin.member_photo_viewed` with the position
 `photoPositions` so the dashboard can show them. Chat photos and videos remain off limits; a
 reported chat item is still seen only in an opened safety case (ADR 0052).
 
+
+## Amendment 4 (2027-01-02): names and real counts for super admins
+
+The owner asked why Circles showed ids instead of names, and why Analytics hid small numbers from
+them. A super admin can already open every account, so neither protected anyone from them.
+
+- **Circles:** super admins read the coordinator's and members' names and press one to open the
+  account. Every other role still gets ids only. Who holds a pass is still never shown.
+- **Analytics:** for super admins every count is exact (`smallestCell`). Other roles keep the limit
+  of 5 (ADR 0018). Files saved from Export hide small counts for everyone, because a file travels
+  further than the dashboard.
+- **Sign-ups** opens the people behind the number (`GET /admin/users/list?signedUpFrom=`, super
+  admins only, each page audited). Matches, accepted invitations and circle joins open a list of
+  days, never of people. Staff accounts no longer count as sign-ups.
+- **Removed because they did nothing or repeated something:** the matching run and its pause switch
+  while anonymous suggestions are off (ADR 0034), marketing spend and acquisition cost (never
+  collected), the circle state rings (the filter says the same, and they read 0 once filtered), the
+  second copy of the trends, rates and weekly rhythm, and reference numbers that opened nothing.

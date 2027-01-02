@@ -23,9 +23,9 @@ export function ComponentTile({ c }: { c: SystemComponentView }) {
   const tone = STATUS_TONE[c.status];
   return (
     <Tile className="flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="truncate text-[15px] font-semibold">{c.label}</h3>
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div>
+          <h3 className="text-[15px] font-semibold leading-tight">{c.label}</h3>
           <p className="mt-0.5 text-[12.5px] text-fg-soft">
             {c.status === 'ok' || c.status === 'off' || c.status === 'unknown'
               ? c.latencyMs != null && c.status === 'ok' && c.key !== 'WORKERS'

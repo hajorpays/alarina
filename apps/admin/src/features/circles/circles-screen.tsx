@@ -8,8 +8,8 @@ import { Chip } from '@/components/ui/controls';
 import { ErrorNote } from '@/components/ui/data';
 import { columns, DataTable } from '@/components/ui/table';
 import { Segmented } from '@/components/ui/tabs';
-import { Tile, TileHead } from '@/components/ui/tile';
-import { ago, dayTime, shortId } from '@/lib/format';
+import { Tile } from '@/components/ui/tile';
+import { ago, dayTime } from '@/lib/format';
 import { useQuietPages } from '../members/quiet';
 import { CircleSheet } from './circle-sheet';
 import { CIRCLE_STATE, circleName, listPath, summarise, type StateFilter } from './logic';
@@ -20,11 +20,12 @@ const COLS = col.columns([
   col.accessor('name', {
     header: 'Circle',
     cell: (c) => {
-      const name = circleName(c.row.original);
+      const by = c.row.original.coordinatorName;
+      const name = circleName(c.row.original, by);
       return (
         <div className="min-w-0">
-          {name ? <span className="font-semibold">{name}</span> : <span className="italic text-fg-soft">Named after its coordinator</span>}
-          <div className="font-mono text-[11.5px] text-fg-faint">{shortId(c.row.original.id)}</div>
+          {name ? <span className="font-semibold">{name}</span> : <span className="text-fg-soft">Named after its coordinator</span>}
+          {by ? <div className="text-[12.5px] text-fg-soft">Run by {by}</div> : null}
         </div>
       );
     },
@@ -68,7 +69,7 @@ const FILTERS: { value: StateFilter; label: string }[] = [
   { value: 'LISTED', label: 'Listed' },
 ];
 
-/** Circles (ADR 0062): counts and states, never who's in them unless the role may see ids. */
+/** Circles (ADR 0062): counts and states for every role; names only for super admins. */
 export function CirclesScreen() {
   const [filter, setFilter] = useState<StateFilter>('ALL');
   const [selected, setSelected] = useState<AdminCircleRow | null>(null);
@@ -87,13 +88,10 @@ export function CirclesScreen() {
       {list.error ? (
         <ErrorNote error={list.error} onRetry={() => void list.refetch()} />
       ) : (
-        <CirclesSummary s={s} loading={list.isPending} more={more} filter={filter} onFilter={setFilter} />
+        <CirclesSummary s={s} loading={list.isPending} more={more} label={filter === 'ALL' ? 'Circles' : `${CIRCLE_STATE[filter].label} circles`} />
       )}
 
       <Tile className="p-4 sm:p-5">
-        <TileHead
-          title={filter === 'ALL' ? 'Every circle, newest first' : `${CIRCLE_STATE[filter].label} circles`}
-        />
         <DataTable
           columns={COLS}
           data={items}

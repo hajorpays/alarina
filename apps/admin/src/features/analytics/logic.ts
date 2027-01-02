@@ -1,8 +1,10 @@
+import { suppress } from '@alarina/shared';
 import type {
   ActivityHeatmap,
   ActivityMetric,
   AnalyticsReport,
   Breakdown,
+  BreakdownCell,
   CountMetric,
   MetricStatus,
   RateMetric,
@@ -92,9 +94,9 @@ export function compareToHypothesis(rate: number | null, h: RateMetric['hypothes
 }
 
 export const COMPARISON_TEXT: Record<Comparison, string> = {
-  below: 'Below the hypothesis so far',
-  within: 'Within the hypothesis',
-  above: 'Above the hypothesis',
+  below: 'Below the aim so far',
+  within: 'On aim',
+  above: 'Above the aim',
 };
 
 // ─── Trends ───────────────────────────────────────────────────────────────
@@ -443,8 +445,17 @@ function rateRow(base: CsvRow, metric: string, label: string, m: RateMetric): Cs
   };
 }
 
+/**
+ * A saved file travels further than the dashboard, so small counts are hidden in it even when the
+ * person saving it (a super admin) sees them on screen. Already-hidden figures stay as they are.
+ */
+function forFile(cells: readonly BreakdownCell[]): BreakdownCell[] {
+  if (cells.some((c) => c.count == null)) return [...cells];
+  return suppress(Object.fromEntries(cells.map((c) => [c.key, c.count!])), Object.fromEntries(cells.map((c) => [c.key, c.label]))).cells;
+}
+
 function breakdownCsv(base: CsvRow, metric: string, b: Breakdown): CsvRow[] {
-  return b.cells.map((c) => ({
+  return forFile(b.cells).map((c) => ({
     ...base,
     metric,
     key: c.key,
@@ -472,8 +483,6 @@ export function reportCsvRows(r: AnalyticsReport): CsvRow[] {
     rateRow(g('acquisition'), 'invitation_acceptance', 'Invitation acceptance', a.invitationAcceptance),
     countRow(g('acquisition'), 'network_referrals', 'Network referrals', a.networkReferrals),
     rateRow(g('acquisition'), 'referral_acceptance', 'Referral acceptance', a.referralAcceptance),
-    countRow(g('acquisition'), 'marketing_spend', 'Marketing spend', a.marketingSpend),
-    countRow(g('acquisition'), 'acquisition_cost', 'Acquisition cost', a.acquisitionCost),
     rateRow(g('participation'), 'onboarding_completion', 'Onboarding completion after acceptance', p.onboardingCompletionAfterAcceptance),
     countRow(g('participation'), 'active_eligible', 'Active eligible participants', p.activeEligibleParticipants),
     ...breakdownCsv(g('participation'), 'by_age_band', p.byAgeBand),
@@ -511,8 +520,12 @@ export function reportCsvRows(r: AnalyticsReport): CsvRow[] {
 
 /** One row per bucket. Hidden buckets: empty value, suppressed "yes". Before data: BEFORE_DATA. */
 export function trendCsvRows(series: readonly TrendSeries[]): CsvRow[] {
-  return series.flatMap((s) =>
-    s.points.map((p) => {
+  return series.flatMap((s) => {
+    // Keys keep their order: dates are never integer-like.
+    const safe = new Map(forFile(s.points.map((p) => ({ key: p.bucketStart, label: p.bucketStart, count: p.suppressed ? null : p.value }))).map((c) => [c.key, c.count]));
+    return s.points.map((point) => {
+      const value = safe.get(point.bucketStart) ?? null;
+      const p = { ...point, value, suppressed: value === null };
       const st = pointState(p, s);
       return {
         dataset: `trend_${s.bucket}`,
@@ -526,14 +539,16 @@ export function trendCsvRows(series: readonly TrendSeries[]): CsvRow[] {
         value: st === 'value' ? p.value : null,
         suppressed: st === 'hidden' ? 'yes' : 'no',
       };
-    }),
-  );
+    });
+  });
 }
 
 /** One row per weekday × hour cell (Lagos time). */
 export function heatmapCsvRows(h: ActivityHeatmap): CsvRow[] {
+  const safe = forFile(h.cells.flatMap((row, d) => row.map((count, hour) => ({ key: `${d}-${hour}`, label: '', count }))));
+  const hours = h.cells[0]?.length ?? 24;
   return h.cells.flatMap((row, d) =>
-    row.map((v, hour) => ({
+    row.map((_, hour) => ({ v: safe[d * hours + hour]!.count, hour })).map(({ v, hour }) => ({
       dataset: 'weekly_rhythm',
       window_from: day10(h.from),
       window_to: lastDay(h.to),

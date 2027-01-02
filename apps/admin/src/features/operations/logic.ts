@@ -35,7 +35,7 @@ export const PAUSE_EFFECTS: Record<PausableSurface, { title: string; stops: stri
     resumes: 'Members can send messages again.',
   },
   TEXT_ALERTS: {
-    title: 'Text nudges',
+    title: 'Nudges',
     stops: 'Out-of-app nudges wait. They go out, checked again, when you resume.',
     resumes: 'Waiting nudges go out again, each checked again first.',
   },

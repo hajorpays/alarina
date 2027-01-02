@@ -4,6 +4,8 @@
  * vouched launch, that vouch (not an ID check) is what lets a single be seen, browse and chat.
  */
 
+import type { VouchConfirm } from './vouch';
+
 export type RecommenderStatus = 'PENDING' | 'APPROVED' | 'DECLINED' | 'PAUSED';
 
 /** Your own standing as a recommender. */
@@ -57,6 +59,8 @@ export interface AdminVouch {
   how: 'CIRCLE' | 'RECOMMENDATION';
   /** The circle, when they were let into one. */
   circleName: string | null;
+  /** What they confirmed (ADR 0084). */
+  confirms: VouchConfirm[];
   since: string;
 }
 
@@ -99,4 +103,6 @@ export interface FriendRecommendationRequest {
   relationship: string;
   acquaintance?: string;
   note?: string;
+  /** What you personally know (ADR 0084). */
+  confirms?: VouchConfirm[];
 }

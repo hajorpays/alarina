@@ -1,6 +1,6 @@
 import { ApiPropertyOptional, ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import {
   ADMIN_ACCOUNT_STATUSES,
   ADMIN_CIRCLE_STATES,
@@ -62,6 +62,11 @@ export class MemberListQueryDto extends PageQueryDto {
   @IsOptional()
   @IsIn(ADMIN_ACCOUNT_STATUSES as AdminAccountStatus[])
   status?: AdminAccountStatus;
+
+  @ApiPropertyOptional({ format: 'date-time', description: 'Only people who signed up from this moment: no guests or set-up profiles, as Analytics counts sign-ups.' })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  signedUpFrom?: string;
 }
 
 export class SuspendDto {

@@ -31,16 +31,18 @@ interface Person {
   area: string;
   interests: string[];
   bio: string;
+  /** ADR 0084. */
+  work: ['EMPLOYED' | 'BUSINESS_OWNER' | 'SELF_EMPLOYED', string];
   photo: string;
 }
 
-const REVIEWER: Person = { name: 'Alex', gender: 'WOMAN', age: 30, area: 'LEKKI_AJAH', interests: ['READING', 'TRAVEL', 'FOOD_SPOTS'], bio: 'App Review account.', photo: 'w-tolu' };
+const REVIEWER: Person = { name: 'Alex', gender: 'WOMAN', age: 30, area: 'LEKKI_AJAH', interests: ['READING', 'TRAVEL', 'FOOD_SPOTS'], bio: 'App Review account.', work: ['EMPLOYED', 'Teacher'], photo: 'w-tolu' };
 const DEMO: Person[] = [
-  { name: 'Dayo', gender: 'MAN', age: 31, area: 'YABA_SURULERE', interests: ['TECH', 'FITNESS', 'TRAVEL'], bio: 'Demo profile. Builds apps by day, learning the saxophone by night.', photo: 'm-dayo' },
-  { name: 'Emeka', gender: 'MAN', age: 33, area: 'IKEJA_MARYLAND', interests: ['FOOTBALL', 'AFROBEATS_MUSIC', 'COOKING'], bio: 'Demo profile. Engineer who laughs too loud.', photo: 'm-emeka' },
-  { name: 'Femi', gender: 'MAN', age: 35, area: 'IKOYI_VI_ISLAND', interests: ['FASHION', 'DANCING', 'FOOD_SPOTS'], bio: 'Demo profile. Lawyer with a soft spot for owambe.', photo: 'm-femi' },
-  { name: 'Segun', gender: 'MAN', age: 34, area: 'LEKKI_AJAH', interests: ['ENTREPRENEURSHIP', 'BEACH_OUTDOORS', 'LIVE_MUSIC'], bio: 'Demo profile. Beach on Saturdays.', photo: 'm-segun' },
-  { name: 'Ayo', gender: 'MAN', age: 32, area: 'YABA_SURULERE', interests: ['LIVE_MUSIC', 'TECH', 'READING'], bio: 'Demo profile. I make playlists for every mood.', photo: 'm-ayo' },
+  { name: 'Dayo', gender: 'MAN', age: 31, area: 'YABA_SURULERE', interests: ['TECH', 'FITNESS', 'TRAVEL'], bio: 'Demo profile. Builds apps by day, learning the saxophone by night.', work: ['EMPLOYED', 'App developer'], photo: 'm-dayo' },
+  { name: 'Emeka', gender: 'MAN', age: 33, area: 'IKEJA_MARYLAND', interests: ['FOOTBALL', 'AFROBEATS_MUSIC', 'COOKING'], bio: 'Demo profile. Engineer who laughs too loud.', work: ['EMPLOYED', 'Engineer'], photo: 'm-emeka' },
+  { name: 'Femi', gender: 'MAN', age: 35, area: 'IKOYI_VI_ISLAND', interests: ['FASHION', 'DANCING', 'FOOD_SPOTS'], bio: 'Demo profile. Lawyer with a soft spot for owambe.', work: ['EMPLOYED', 'Lawyer'], photo: 'm-femi' },
+  { name: 'Segun', gender: 'MAN', age: 34, area: 'LEKKI_AJAH', interests: ['ENTREPRENEURSHIP', 'BEACH_OUTDOORS', 'LIVE_MUSIC'], bio: 'Demo profile. Beach on Saturdays.', work: ['BUSINESS_OWNER', 'Logistics'], photo: 'm-segun' },
+  { name: 'Ayo', gender: 'MAN', age: 32, area: 'YABA_SURULERE', interests: ['LIVE_MUSIC', 'TECH', 'READING'], bio: 'Demo profile. I make playlists for every mood.', work: ['SELF_EMPLOYED', 'Sound engineer'], photo: 'm-ayo' },
 ];
 const COORDINATOR = { name: 'Bayo', photo: 'c-bayo', email: 'review-coordinator@example.com' };
 
@@ -88,6 +90,8 @@ async function single(email: string, p: Person, now: Date): Promise<string> {
       genderEncrypted: crypto.encrypt(p.gender),
       seekingGenderEncrypted: crypto.encrypt(p.gender === 'WOMAN' ? 'MAN' : 'WOMAN'),
       bio: p.bio,
+      workStatus: p.work[0],
+      workTitle: p.work[1],
       intention: { create: { intention: 'MARRIAGE_ORIENTED', availableToMeet: true, confirmedAt: now } },
       preferences: {
         create: {

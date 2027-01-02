@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { MAX_PROMPTS, PROFILE_PROMPT_KEYS, PROMPT_ANSWER_MAX, RELATIONSHIP_STATUS_KEYS, type ProfilePromptKey, type RelationshipStatus } from '@alarina/shared';
+import { MAX_PROMPTS, WORK_STATUS_KEYS, WORK_TITLE_MAX, type WorkStatus, PROFILE_PROMPT_KEYS, PROMPT_ANSWER_MAX, RELATIONSHIP_STATUS_KEYS, type ProfilePromptKey, type RelationshipStatus } from '@alarina/shared';
 import {
   ArrayMaxSize,
   ArrayUnique,
@@ -120,6 +120,17 @@ export class UpdateBasicsDto {
   @IsString()
   @MaxLength(300)
   bio?: string | null;
+
+  @ApiPropertyOptional({ enum: WORK_STATUS_KEYS, nullable: true, description: 'What you do (ADR 0084). null clears it.' })
+  @IsOptional()
+  @IsIn(WORK_STATUS_KEYS)
+  workStatus?: WorkStatus | null;
+
+  @ApiPropertyOptional({ maxLength: WORK_TITLE_MAX, nullable: true, description: 'Your role, business or course; sent with workStatus.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(WORK_TITLE_MAX)
+  workTitle?: string | null;
 }
 
 export class SetIntentionDto {

@@ -45,6 +45,7 @@ export function ProfileTiles({ id, p }: { id: string; p: AdminMemberProfile }) {
         <Line label="Gender">{plain(p.gender)}</Line>
         <Line label="Looking for">{plain(p.seekingGender)}</Line>
         <Line label="Age">{p.age ?? '—'}</Line>
+        <Line label="Work">{p.work ?? '—'}</Line>
         <Line label="Lives in">{where || '—'}</Line>
         <Line label="Photos · prompts">
           {p.photoCount} · {p.promptCount}

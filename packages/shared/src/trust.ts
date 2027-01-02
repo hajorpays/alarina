@@ -2,6 +2,7 @@
 
 import type { AcquaintanceDuration, NomineeRelationship } from './nominations';
 import type { VerificationStatus } from './participant';
+import type { VouchConfirm } from './vouch';
 
 // ─── Identity verification ───────────────────────────────────────────────────
 
@@ -127,6 +128,8 @@ export interface ReceivedRecommendation {
   relationship: NomineeRelationship;
   acquaintance: AcquaintanceDuration | null;
   note: string | null;
+  /** What they confirm about you (ADR 0084): shown on your profile once you accept. */
+  confirms: VouchConfirm[];
   status: 'PENDING' | 'ACCEPTED';
   /** Whether the note may be shown after mutual approval (never the recommender's name). */
   shareNote: boolean;

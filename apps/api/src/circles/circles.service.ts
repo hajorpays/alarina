@@ -48,7 +48,12 @@ import {
   type CircleMemberEntry,
   type CircleMemberState,
   type CirclePeopleView,
+  confirmsComplete,
+  sortConfirms,
+  workLine,
+  type VouchConfirm,
 } from '@alarina/shared';
+import { vouchIncomplete } from '../recommendations/vouch-confirms';
 import { APP_CONFIG, type AppConfig } from '../config/env';
 import { AuditService } from '../audit/audit.service';
 import { AppError, type ErrorCode } from '../common/app-error';
@@ -198,7 +203,7 @@ export class CirclesService {
       visibility?: CircleVisibility;
       visitorPasses?: VisitorPassMode;
       requirements?: EntryRequirement[];
-      members?: { userId: string; vouch: CircleVouch }[];
+      members?: { userId: string; vouch: CircleVouch; confirms?: VouchConfirm[] }[];
     },
     requestId?: string,
     circleId?: string,
@@ -266,8 +271,10 @@ export class CirclesService {
         id = created.id;
         const invitedAt = new Date();
         for (const m of picks) {
+          const confirms = sortConfirms(m.confirms ?? []);
+          if (confirms.length && !confirmsComplete(confirms)) throw vouchIncomplete();
           const row = await tx.circleMember.create({
-            data: { circleId: created.id, userId: m.userId, status: 'INVITED', vouch: m.vouch, invitedAt },
+            data: { circleId: created.id, userId: m.userId, status: 'INVITED', vouch: m.vouch, confirms, invitedAt },
           });
           if (approved) await this.notifications.record(tx, [m.userId], 'CIRCLE_UPDATE', row.id);
           await this.log(tx, ownerId, 'circle.member_invited', row.id, requestId);
@@ -618,7 +625,7 @@ export class CirclesService {
   private async endMembership(tx: Db, id: string, circleId: string, userId: string, status: 'REMOVED' | 'LEFT') {
     await tx.circleMember.update({
       where: { id },
-      data: { status, showInCircle: false, spotlightOptIn: false, decidedAt: new Date() },
+      data: { status, confirms: [], showInCircle: false, spotlightOptIn: false, decidedAt: new Date() },
     });
     // Any pass they held for this circle ends with the membership.
     await tx.circlePass.updateMany({
@@ -916,6 +923,7 @@ export class CirclesService {
         // A coordinator's quiet "Not now" still reads as waiting.
         status: m.status === 'DECLINED' ? 'REQUESTED' : m.status,
         vouch: m.vouch,
+        confirms: sortConfirms(m.confirms),
         showInCircle: m.showInCircle,
         showToVisitors: m.showToVisitors,
         spotlightOptIn: m.spotlightOptIn,
@@ -985,7 +993,10 @@ export class CirclesService {
    * The coordinator adds a friend straight in (ADR 0032). They've vouched, so once the friend says
    * yes they're a member. Nothing happens until then.
    */
-  async addMember(ownerId: string, friendId: string, vouch: CircleVouch, requestId?: string, only?: string): Promise<MyCircleView> {
+  async addMember(ownerId: string, friendId: string, vouch: CircleVouch, requestId?: string, only?: string, said: VouchConfirm[] = []): Promise<MyCircleView> {
+    // ADR 0084: single and serious are the least a vouch says. Older apps send none at all.
+    const confirms = sortConfirms(said);
+    if (confirms.length && !confirmsComplete(confirms)) throw vouchIncomplete();
     let circleId = only;
     await this.prisma.$transaction(async (tx) => {
       const circle = await this.ownedCircle(tx, ownerId, only);
@@ -1002,7 +1013,8 @@ export class CirclesService {
         if (!approved) await this.recommenders.assertCanVouch(tx, ownerId);
         await tx.circleMember.update({
           where: { id: existing.id },
-          data: { status: 'ACTIVE', vouch, joinedAt: new Date(), decidedAt: new Date() },
+          // Not what the coordinator confirms: they said yes before seeing it (ADR 0084).
+          data: { status: 'ACTIVE', vouch, confirms: [], joinedAt: new Date(), decidedAt: new Date() },
         });
         await this.notifications.record(tx, [friendId], 'CIRCLE_UPDATE', existing.id);
         await this.log(tx, ownerId, 'circle.member_approved', existing.id, requestId);
@@ -1011,7 +1023,7 @@ export class CirclesService {
       // Said no recently: not asked again so soon. Same answer as success. (The coordinator's own
       // earlier "Not now" doesn't stop them changing their mind.)
       if (existing && !existing.quietDecline && this.declinedRecently(existing)) return;
-      const data = { status: 'INVITED' as const, quietDecline: false, vouch, broughtById: null, invitedAt: new Date(), decidedAt: null, joinedAt: null };
+      const data = { status: 'INVITED' as const, quietDecline: false, vouch, confirms, broughtById: null, invitedAt: new Date(), decidedAt: null, joinedAt: null };
       const row = existing
         ? await tx.circleMember.update({ where: { id: existing.id }, data })
         : await tx.circleMember.create({ data: { circleId: circle.id, userId: friendId, ...data } });
@@ -1055,7 +1067,7 @@ export class CirclesService {
     const existing = await tx.circleMember.findUnique({ where: { circleId_userId: { circleId, userId } } });
     if (existing?.status === 'ACTIVE' || existing?.status === 'INVITED') return;
     if (existing && existing.status !== 'REQUESTED' && this.declinedRecently(existing)) return;
-    const data = { status: 'INVITED' as const, quietDecline: false, vouch: 'THROUGH_FRIEND' as const, broughtById: null, invitedAt: new Date(), decidedAt: null, joinedAt: null };
+    const data = { status: 'INVITED' as const, quietDecline: false, vouch: 'THROUGH_FRIEND' as const, confirms: [], broughtById: null, invitedAt: new Date(), decidedAt: null, joinedAt: null };
     const row = existing
       ? await tx.circleMember.update({ where: { id: existing.id }, data })
       : await tx.circleMember.create({ data: { circleId, userId, ...data } });
@@ -1169,7 +1181,7 @@ export class CirclesService {
     await this.prisma.$transaction(async (tx) => {
       const m = await tx.circleMember.findFirst({ where: { circleId, userId, status: 'INVITED' } });
       if (!m) throw notFound();
-      await tx.circleMember.update({ where: { id: m.id }, data: { status: 'DECLINED', decidedAt: new Date() } });
+      await tx.circleMember.update({ where: { id: m.id }, data: { status: 'DECLINED', confirms: [], decidedAt: new Date() } });
       await this.log(tx, userId, 'circle.invite_declined', m.id, requestId);
     });
     return this.memberships(userId);
@@ -1516,7 +1528,7 @@ export class CirclesService {
           orderBy: { createdAt: 'asc' },
           include: {
             _count: { select: { members: { where: { status: 'ACTIVE' } } } },
-            members: { where: { userId }, select: { status: true, passAskedAt: true, passAskOpen: true } },
+            members: { where: { userId }, select: { status: true, confirms: true, passAskedAt: true, passAskOpen: true } },
             passes: { where: { seekerId: userId, revokedAt: null, expiresAt: { gt: now } }, select: { expiresAt: true }, take: 1 },
             passOffers: { where: { friendId: userId, status: 'PENDING', expiresAt: { gt: now } }, select: { id: true, days: true }, take: 1 },
           },
@@ -1542,6 +1554,7 @@ export class CirclesService {
         state: c.state,
         membersBand: band(c._count.members),
         yours,
+        confirms: yours === 'INVITED' ? sortConfirms(c.members[0]?.confirms ?? []) : [],
         pass: pass ? { expiresAt: pass.expiresAt.toISOString() } : null,
         passAskedAt: yours === 'MEMBER' && !pass && c.members[0] ? askShown(c.members[0], now) : null,
         left: pass ? (left.get(c.id) ?? 0) : null,
@@ -2633,6 +2646,7 @@ export class CirclesService {
         })
       ).map((v) => v.userId),
     );
+    const confirmed = await this.confirmsFor(sources);
     return sources.flatMap((s) => {
       const p = byId.get(s.userId);
       // A card always has a face (ADR 0069).
@@ -2645,6 +2659,8 @@ export class CirclesService {
           location: p.state ? locationLabel(p.state, (p.area ?? null) as City | null) : null,
           intention: p.intention ? INTENTION_SHORT[p.intention.intention] : null,
           bio: p.bio,
+          work: p.workStatus ? workLine({ status: p.workStatus, title: p.workTitle }) : null,
+          confirms: confirmed(s),
           prompts: p.prompts.filter((x) => x.prompt in PROFILE_PROMPTS).map((x) => ({ prompt: x.prompt as ProfilePromptKey, answer: x.answer })),
           verified: verified.has(s.userId),
           interests: ((p.preferences?.interests ?? []) as InterestKey[]).map((k) => INTERESTS[k]).filter(Boolean),
@@ -2658,6 +2674,37 @@ export class CirclesService {
         },
       ];
     });
+  }
+
+  /**
+   * What people who know them confirmed (ADR 0084), only ever with the person's own yes: in the
+   * circle the card comes from, and in recommendations they accepted from recommenders who may
+   * still vouch, unless they keep recommendations out of their preview. Never who said it.
+   */
+  private async confirmsFor(sources: Source[]): Promise<(s: Source) => VouchConfirm[]> {
+    const ids = [...new Set(sources.map((s) => s.userId))];
+    const circleIds = [...new Set(sources.flatMap((s) => s.circleId ?? []))];
+    const by = this.recommenders.vouchingFilter();
+    const [circles, recs, kept] = await Promise.all([
+      this.prisma.circleMember.findMany({
+        where: { userId: { in: ids }, circleId: { in: circleIds }, status: 'ACTIVE', confirms: { isEmpty: false }, ...(by ? { circle: { owner: by } } : {}) },
+        select: { userId: true, circleId: true, confirms: true },
+      }),
+      this.prisma.recommendation.findMany({
+        where: { participantId: { in: ids }, status: 'ACCEPTED', confirms: { isEmpty: false }, ...(by ? { recommender: by } : {}) },
+        select: { participantId: true, confirms: true },
+      }),
+      this.prisma.disclosurePermission.findMany({
+        where: { userId: { in: ids }, field: 'RECOMMENDATIONS', level: { not: 'PREVIEW' } },
+        select: { userId: true },
+      }),
+    ]);
+    const hidden = new Set(kept.map((k) => k.userId));
+    return (s) =>
+      sortConfirms([
+        ...circles.filter((m) => m.userId === s.userId && m.circleId === s.circleId).flatMap((m) => m.confirms),
+        ...(hidden.has(s.userId) ? [] : recs.filter((r) => r.participantId === s.userId).flatMap((r) => r.confirms)),
+      ]);
   }
 
   private async log(

@@ -44,6 +44,7 @@ export function ImmersiveProfile({
   version,
   name,
   age,
+  work,
   location,
   badge,
   chips,
@@ -66,6 +67,8 @@ export function ImmersiveProfile({
   version?: string | null;
   name: string;
   age?: number | null;
+  /** What they do (ADR 0084), e.g. "Civil engineer". */
+  work?: string | null;
   location?: string | null;
   /** A short line over the photo, e.g. how you know them or a vouch. */
   badge?: string | null;
@@ -286,6 +289,14 @@ export function ImmersiveProfile({
                 {name}
                 {age ? <Text weight="300" style={{ color: '#FFFFFF', fontSize: 38 }}>{`  ${age}`}</Text> : null}
               </Text>
+              {work ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Icon name="workLine" size={14} color="#FFFFFF" />
+                  <Text variant="callout" weight="700" numberOfLines={1} style={{ color: '#FFFFFF', flexShrink: 1 }}>
+                    {work}
+                  </Text>
+                </View>
+              ) : null}
               {location ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <Icon name="location" size={14} color="rgba(255,255,255,0.92)" />

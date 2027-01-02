@@ -7,7 +7,9 @@ import {
   NOMINEE_RELATIONSHIPS,
   type AcquaintanceDuration,
   type NomineeRelationship,
+  type VouchConfirm,
 } from '@alarina/shared';
+import { VouchConfirmsField } from './vouch-confirms';
 
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u0009\u000B-\u001F\u007F]/g;
@@ -38,6 +40,9 @@ export class CreateRecommendationDto {
   @IsString()
   @MaxLength(MAX_RECOMMENDATION_NOTE)
   note?: string;
+
+  @VouchConfirmsField()
+  confirms?: VouchConfirm[];
 
   @ApiPropertyOptional({
     default: false,
@@ -70,6 +75,9 @@ export class FriendRecommendationDto {
   @IsString()
   @MaxLength(MAX_RECOMMENDATION_NOTE)
   note?: string;
+
+  @VouchConfirmsField()
+  confirms?: VouchConfirm[];
 }
 
 export class ShareNoteDto {

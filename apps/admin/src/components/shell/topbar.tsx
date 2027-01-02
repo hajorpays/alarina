@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { isActive, NAV, SETTINGS_ITEM } from '@/lib/nav';
 import { useSession, useStaff } from '@/lib/session';
+import { isAdminRole } from '@alarina/shared';
 import { roleLabel } from '@/lib/format';
 import { IconButton } from '@/components/ui/controls';
 import dynamic from 'next/dynamic';
@@ -70,7 +71,7 @@ export function TopBar() {
             </span>
             <span className="hidden text-left leading-tight sm:block">
               <span className="block text-[13px] font-semibold">{name}</span>
-              <span className="block text-[11px] text-fg-faint">{roles.map(roleLabel).join(' · ')}</span>
+              <span className="block text-[11px] text-fg-faint">{roles.filter(isAdminRole).map(roleLabel).join(' · ')}</span>
             </span>
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>

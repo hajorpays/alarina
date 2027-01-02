@@ -1,15 +1,15 @@
 'use client';
 
-import { BarChart3, CalendarClock, EyeOff, LineChart, Target } from 'lucide-react';
+import { BarChart3, EyeOff, LineChart, Target } from 'lucide-react';
 import Link from 'next/link';
 import { keepPreviousData } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { ActivityHeatmap, ActivityMetric, AnalyticsReport, RateMetric, TrendSeries } from '@alarina/shared';
+import type { AnalyticsReport, RateMetric, TrendSeries } from '@alarina/shared';
 import { Tile, TileHead } from '@/components/ui/tile';
 import { Button, Chip } from '@/components/ui/controls';
 import { Segmented } from '@/components/ui/tabs';
 import { CountUp, Empty, Ring, Stat } from '@/components/ui/data';
-import { Heatmap, StackedBars, type SeriesDef } from '@/components/ui/charts';
+import { StackedBars, type SeriesDef } from '@/components/ui/charts';
 import { useApi } from '@/lib/query';
 import { day } from '@/lib/format';
 import { MorphTile, SkeletonTile, TileError } from './parts';
@@ -91,57 +91,6 @@ export function GrowthTile() {
             <p className="mt-2 flex items-center gap-1.5 text-[11.5px] text-fg-faint">
               <EyeOff className="size-3.5" />
               Small numbers are hidden so nobody can be singled out.
-            </p>
-          )}
-        </>
-      )}
-    </Tile>
-  );
-}
-
-/** Week × hour (Lagos time): when people sign up, or when reports come in. */
-export function RhythmTile() {
-  const [metric, setMetric] = useState<ActivityMetric>('signups');
-  const q = useApi<ActivityHeatmap>(`/admin/analytics/activity?metric=${metric}&range=30d`, SMOOTH);
-  if (q.isLoading && !q.data) return <SkeletonTile tall className="h-full" />;
-  return (
-    <Tile className="h-full">
-      <TileHead
-        title={
-          <span className="inline-flex items-center gap-2">
-            <CalendarClock className="size-[18px]" />
-            Weekly rhythm
-          </span>
-        }
-        right={
-          <Segmented
-            label="Rhythm metric"
-            size="sm"
-            value={metric}
-            onChange={setMetric}
-            options={[
-              { value: 'signups', label: 'Sign-ups' },
-              { value: 'reports', label: 'Reports' },
-            ]}
-          />
-        }
-      />
-      {q.error ? (
-        <TileError error={q.error} onRetry={() => void q.refetch()} />
-      ) : !q.data || q.data.status === 'NO_DATA' ? (
-        <Empty title="The rhythm builds over time">Each hour fills in as activity grows.</Empty>
-      ) : (
-        <>
-          <Heatmap
-            key={metric}
-            grid={q.data.cells}
-            label={`${metric === 'signups' ? 'Sign-ups' : 'Reports'} by weekday and hour, Lagos time`}
-            color={metric === 'signups' ? 'var(--hue-sky)' : 'var(--hue-coral)'}
-          />
-          {q.data.suppressed && (
-            <p className="mt-3 flex items-center gap-1.5 text-[11.5px] text-fg-faint">
-              <EyeOff className="size-3.5" />
-              Hatched hours have too few to show safely.
             </p>
           )}
         </>

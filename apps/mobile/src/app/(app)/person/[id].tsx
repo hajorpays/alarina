@@ -14,6 +14,7 @@ import { reportPerson } from '@/features/report-person';
 import { Icon, type IconName } from '@/ui/icon';
 import { Banner, Button, haptic, Text } from '@/ui/primitives';
 import { Chips, Detail, ImmersiveProfile } from '@/features/immersive-profile';
+import { ConfirmedLines } from '@/features/vouch-confirms';
 import { LikeSheet } from '@/features/like-sheet';
 import { MatchSheet } from '@/features/match-sheet';
 import { PersonPhoto } from '@/ui/kit';
@@ -121,6 +122,7 @@ export default function Person() {
         photos={p.photos?.length ? p.photos : [0]}
         name={p.firstName}
         age={p.age}
+        work={p.work}
         location={p.location}
         badge={p.vouch}
         chips={
@@ -145,6 +147,11 @@ export default function Person() {
         onMore={member || from === 'circle' ? more : undefined}
       >
         {error && !actions ? <Banner message={error} /> : null}
+        {p.confirms.length ? (
+          <Detail title="Someone who knows them">
+            <ConfirmedLines items={p.confirms} />
+          </Detail>
+        ) : null}
         {p.bio ? (
           <Detail title="About">
             <Text variant="body" style={{ fontSize: 18, lineHeight: 26 }}>

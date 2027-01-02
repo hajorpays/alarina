@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable, SetMetadata } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, SetMetadata } from '@nestjs/common';
 import {
   PAUSABLE_SURFACE_KEYS,
   PAUSABLE_SURFACES,
@@ -7,6 +7,7 @@ import {
 } from '@alarina/shared';
 import { AuditService } from '../audit/audit.service';
 import { AppError } from '../common/app-error';
+import { APP_CONFIG, type AppConfig } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Stored in `feature_flags` as `pause.<SURFACE>`; enabled = paused. */
@@ -35,6 +36,7 @@ export class PausesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   async isPaused(surface: PausableSurface): Promise<boolean> {
@@ -60,7 +62,10 @@ export class PausesService {
     const rows = await this.prisma.featureFlag.findMany({
       where: { key: { in: PAUSABLE_SURFACE_KEYS.map(key) } },
     });
-    return PAUSABLE_SURFACE_KEYS.map((surface) => {
+    // With anonymous proposals off (ADR 0034) there are no matching runs to pause, so that switch
+    // would do nothing: it isn't offered.
+    const shown = PAUSABLE_SURFACE_KEYS.filter((s) => s !== 'MATCHING_ENGINE' || this.config.matching.platformProposals);
+    return shown.map((surface) => {
       const row = rows.find((r) => r.key === key(surface));
       return {
         surface,

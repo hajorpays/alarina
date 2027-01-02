@@ -29,6 +29,7 @@ import { recommenderPath } from '@/features/become-recommender';
 import { AgeRange, Check, goalLine, Input, INTENTIONS, Lines, putIntention, STANDARDS } from '@/features/journey-steps';
 import { JOURNEY_DONE } from '@/features/onboarding';
 import { ageFrom, BirthdayPicker } from '@/features/onboarding-steps';
+import { WorkQuestion, workBody, workReady, type WorkAnswer } from '@/features/work-question';
 import { Answer, MoveOn, Quiet, Rise, Stage, useDissolve } from '@/features/scene';
 import { SetupWin } from '@/features/setup-win';
 import { startFor, startIntention, startStatus } from '@/features/start-flow';
@@ -57,6 +58,7 @@ interface Form {
   gender: Gender | null;
   seeking: Gender | null;
   dob: string | null;
+  work: WorkAnswer;
   ticks: [boolean, boolean, boolean];
   intention: RelationshipIntention | null;
   ages: [number, number];
@@ -89,7 +91,7 @@ const begun = (v: ParticipantView) => v.status === 'ONBOARDING' || v.status === 
 
 function finished(p: Page, v: ParticipantView): boolean {
   const pr = v.preferences;
-  if (p === 'you') return begun(v) && !!v.dateOfBirth && (!v.matchingDetailsEnabled || !!v.gender);
+  if (p === 'you') return begun(v) && !!v.dateOfBirth && !!v.work && (!v.matchingDetailsEnabled || !!v.gender);
   if (p === 'promise') return begun(v) && v.standardsAgreed;
   if (p === 'meet') return !!v.intention && !!v.state && pr.ageMin != null && (!v.matchingDetailsEnabled || !!v.seekingGender);
   return false;
@@ -120,6 +122,7 @@ export default function SetupQuick() {
           gender: v.gender,
           seeking: v.seekingGender,
           dob: v.dateOfBirth,
+          work: { status: v.work?.status ?? null, title: v.work?.title ?? '' },
           ticks: [begun(v), begun(v), v.standardsAgreed],
           intention: v.intention?.intention ?? hope,
           ages: p.ageMin != null && p.ageMax != null ? [p.ageMin, p.ageMax] : age ? around(age) : [25, 38],
@@ -230,7 +233,7 @@ export default function SetupQuick() {
     await refreshMe();
   }
   /** Who you are, once matchmaking has been agreed to (never before). */
-  const aboutYou = (form: Form) => patch('basics', { dateOfBirth: form.dob, ...(form.gender && form.seeking ? { gender: form.gender, seekingGender: form.seeking } : {}) });
+  const aboutYou = (form: Form) => patch('basics', { dateOfBirth: form.dob, ...workBody(form.work), ...(form.gender && form.seeking ? { gender: form.gender, seekingGender: form.seeking } : {}) });
 
   async function finish() {
     await prefs.set(JOURNEY_DONE, '1').catch(() => undefined);
@@ -315,10 +318,13 @@ export default function SetupQuick() {
               <Part label="Your birthday" note="18+. Only your age shows">
                 <BirthdayPicker bare value={f.dob} onChange={(dob) => set({ dob, ...(f.agesSet ? {} : { ages: around(ageFrom(dob)) }) })} />
               </Part>
+              <Part label="Your work" note="On your profile">
+                <WorkQuestion value={f.work} onChange={(work) => set({ work })} />
+              </Part>
             </>
           ),
           button: 'Continue',
-          off: !f.name.trim() || !f.dob || (view.matchingDetailsEnabled && !f.gender),
+          off: !f.name.trim() || !f.dob || !workReady(f.work) || (view.matchingDetailsEnabled && !f.gender),
           go: () =>
             void save(async () => {
               await saveName(f);

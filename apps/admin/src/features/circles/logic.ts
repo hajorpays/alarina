@@ -58,11 +58,6 @@ export function share(s: CircleSummary, state: AdminCircleState): number {
   return s.total ? s.byState[state] / s.total : 0;
 }
 
-/** Progress toward opening for a forming circle (members / CIRCLE_OPENS_AT, capped at 1). */
-export function openingProgress(memberCount: number): number {
-  return Math.min(1, Math.max(0, memberCount / CIRCLE_OPENS_AT));
-}
-
 /** "2 more to open" / "Open". */
 export function openingLabel(memberCount: number): string {
   const left = CIRCLE_OPENS_AT - memberCount;

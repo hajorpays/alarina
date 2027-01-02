@@ -181,7 +181,7 @@ export default function CircleDetail() {
           </View>
 
           {status === 'INVITED' && m ? (
-            <InviteCard circleId={id} circleName={name} owner={owner} broughtBy={m.invite?.broughtBy ?? null} cover={m.cover} onDone={() => void reload()} />
+            <InviteCard circleId={id} circleName={name} owner={owner} broughtBy={m.invite?.broughtBy ?? null} confirms={m.confirms} cover={m.cover} onDone={() => void reload()} />
           ) : status === 'REQUESTED' ? (
             <Note icon="clock" tone="orange" title="Request sent" body={`${owner} sees your profile and decides. We'll let you know.`} />
           ) : status === null && !helper ? (

@@ -54,12 +54,12 @@ export class TrendsController {
   @Get('trends')
   @ApiOperation({ summary: 'One metric over time, in UTC day or week buckets. Small buckets are suppressed.' })
   series(@CurrentAuth() auth: AuthContext, @Query() q: TrendsQueryDto, @Req() req: AppRequest): Promise<TrendSeries> {
-    return this.trends.trends(auth.userId, q.metric, q.range ?? '30d', q.bucket ?? 'day', requestIdOf(req));
+    return this.trends.trends(auth, q.metric, q.range ?? '30d', q.bucket ?? 'day', requestIdOf(req));
   }
 
   @Get('activity')
   @ApiOperation({ summary: 'Weekday × hour (Lagos time) counts. Small cells are suppressed.' })
   activity(@CurrentAuth() auth: AuthContext, @Query() q: ActivityQueryDto, @Req() req: AppRequest): Promise<ActivityHeatmap> {
-    return this.trends.activity(auth.userId, q.metric, q.range ?? '30d', requestIdOf(req));
+    return this.trends.activity(auth, q.metric, q.range ?? '30d', requestIdOf(req));
   }
 }

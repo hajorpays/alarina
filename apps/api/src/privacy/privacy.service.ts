@@ -228,6 +228,7 @@ export class PrivacyService {
         relationship: r.relationship,
         acquaintance: r.acquaintance,
         note: this.dec(r.noteEncrypted),
+        confirms: r.confirms,
         status: r.status,
         createdAt: r.createdAt.toISOString(),
       })),
@@ -235,6 +236,7 @@ export class PrivacyService {
         about: r.participant.preferredName,
         relationship: r.relationship,
         note: this.dec(r.noteEncrypted),
+        confirms: r.confirms,
         createdAt: r.createdAt.toISOString(),
       })),
       trustedCircle: u.trustedMatchmakers.map((t) => ({

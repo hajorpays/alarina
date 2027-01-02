@@ -1,12 +1,13 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { ACQUAINTANCE_DURATIONS, MAX_RECOMMENDATION_NOTE, NOMINEE_RELATIONSHIPS, type AcquaintanceDuration, type NomineeRelationship } from '@alarina/shared';
+import { confirmsComplete, type VouchConfirm, ACQUAINTANCE_DURATIONS, MAX_RECOMMENDATION_NOTE, NOMINEE_RELATIONSHIPS, type AcquaintanceDuration, type NomineeRelationship } from '@alarina/shared';
+import { ConfirmList } from '@/features/vouch-confirms';
 import { BigInput, LockLine, PhotoPage, Pick, PickGroup } from '@/features/vouch-ui';
 import { api, errorMessage } from '@/lib/api';
-import { space } from '@/theme/tokens';
+import { rounded, space } from '@/theme/tokens';
 import { ContinueButton, OnboardFrame } from '@/ui/onboard';
-import { haptic } from '@/ui/primitives';
+import { haptic, Text } from '@/ui/primitives';
 import { Em } from '@/ui/vibe';
 
 /**
@@ -18,6 +19,7 @@ export default function RecommendFriend() {
   const first = (name ?? 'your friend').split(' ')[0];
   const [relationship, setRelationship] = useState<NomineeRelationship>();
   const [acquaintance, setAcquaintance] = useState<AcquaintanceDuration>();
+  const [confirms, setConfirms] = useState<VouchConfirm[]>([]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -29,7 +31,7 @@ export default function RecommendFriend() {
     setBusy(true);
     setError(undefined);
     try {
-      await api('/recommendations/friend', { method: 'POST', body: { friendId: id, relationship, acquaintance, note: note.trim() || undefined } });
+      await api('/recommendations/friend', { method: 'POST', body: { friendId: id, relationship, acquaintance, confirms, note: note.trim() || undefined } });
       haptic.success();
       setSent(true);
     } catch (e) {
@@ -72,7 +74,7 @@ export default function RecommendFriend() {
         }
         intro="Your name stands behind them."
         error={error}
-        footer={<ContinueButton title="Send recommendation" arrow={false} disabled={!relationship} busy={busy} onPress={() => void send()} />}
+        footer={<ContinueButton title="Send recommendation" arrow={false} disabled={!relationship || !confirmsComplete(confirms)} busy={busy} onPress={() => void send()} />}
       >
         <PickGroup title={`How do you know ${first}?`}>
           {(Object.keys(NOMINEE_RELATIONSHIPS) as NomineeRelationship[]).map((k) => (
@@ -84,8 +86,14 @@ export default function RecommendFriend() {
             <Pick key={k} label={ACQUAINTANCE_DURATIONS[k]} on={acquaintance === k} onPress={() => setAcquaintance(acquaintance === k ? undefined : k)} />
           ))}
         </PickGroup>
+        <View style={{ marginHorizontal: space.xl, marginBottom: space.xxl, gap: space.md }}>
+          <Text variant="headline" weight="700" style={{ fontFamily: rounded }}>
+            What can you vouch for?
+          </Text>
+          <ConfirmList value={confirms} onChange={setConfirms} />
+        </View>
         <BigInput value={note} onChange={setNote} max={MAX_RECOMMENDATION_NOTE} multiline placeholder={`What makes ${first} special? (optional)`} label={`A few words about ${first} (optional)`} />
-        <LockLine>{`Only ${first} sees this`}</LockLine>
+        <LockLine>{`Your ticks show without your name, once ${first} accepts. Only ${first} sees your words.`}</LockLine>
       </OnboardFrame>
     </>
   );

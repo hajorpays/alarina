@@ -27,3 +27,5 @@ export * from './love-profile';
 export * from './date-plans';
 export * from './friend-introductions';
 export * from './launch';
+export * from './work';
+export * from './vouch';

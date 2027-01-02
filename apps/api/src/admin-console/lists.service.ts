@@ -115,7 +115,7 @@ export class AdminListsService {
     const rows = await this.prisma.circlePass.findMany({
       where,
       // Never the holder.
-      select: { id: true, circleId: true, grantedAt: true, expiresAt: true, revokedAt: true },
+      select: { id: true, circleId: true, circle: { select: { name: true } }, grantedAt: true, expiresAt: true, revokedAt: true },
       orderBy: [{ grantedAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
       ...cursorArgs(q),
@@ -126,6 +126,7 @@ export class AdminListsService {
       items: p.rows.map((r) => ({
         id: r.id,
         circleId: r.circleId,
+        circleName: r.circle.name,
         state: passState(r, now),
         startsAt: r.grantedAt.toISOString(),
         endsAt: r.expiresAt.toISOString(),

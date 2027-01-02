@@ -73,7 +73,7 @@ const CHIP: Record<ChipTone, string> = {
 
 export function Chip({ tone = 'neutral', children, className, dot }: { tone?: ChipTone; children: ReactNode; className?: string; dot?: boolean }) {
   return (
-    <span className={cn('inline-flex h-6 items-center gap-1.5 rounded-pill px-2.5 text-[11.5px] font-semibold', CHIP[tone], className)}>
+    <span className={cn('inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-pill px-2.5 text-[11.5px] font-semibold', CHIP[tone], className)}>
       {dot && <span className="size-1.5 rounded-full bg-current" />}
       {children}
     </span>

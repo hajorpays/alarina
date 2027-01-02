@@ -16,11 +16,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { CircleListQueryDto } from './dto';
 
 const MEMBER_LIST_ROLES: Role[] = ['SAFETY_REVIEWER', 'SUPER_ADMIN'];
+const isSuper = (actor: AuthContext) => actor.roles.includes('SUPER_ADMIN');
+const named = (name: string | null | undefined) => name?.trim() || null;
 
 /**
  * Circles overview for the admin dashboard (ADR 0062). The list holds counts and the
- * coordinator's id only, never anyone's name or the members; the detail adds the coordinator's
- * first name, and member ids with join dates for safety reviewers. Detail views are audited.
+ * coordinator's id only, never the members; the detail adds the coordinator's first name, and
+ * member ids with join dates for safety reviewers. Super admins, who can open every account, read
+ * names instead (amendment 4). Detail views are audited.
  */
 @Injectable()
 export class AdminCirclesService {
@@ -57,7 +60,7 @@ export class AdminCirclesService {
       ORDER BY created_at DESC, id DESC
       LIMIT ${limit + 1}`;
     const pageIds = ids.slice(0, limit).map((r) => r.id);
-    const rows = await this.rows(pageIds);
+    const rows = await this.rows(pageIds, isSuper(actor));
     await this.audit.record({
       actorType: 'ADMIN',
       actorUserId: actor.userId,
@@ -69,7 +72,7 @@ export class AdminCirclesService {
   }
 
   async detail(actor: AuthContext, id: string, requestId?: string): Promise<AdminCircleDetail> {
-    const row = (await this.rows([id])).get(id);
+    const row = (await this.rows([id], isSuper(actor))).get(id);
     if (!row) throw new AppError(HttpStatus.NOT_FOUND, 'NOT_FOUND', "We couldn't find that circle.");
     const circle = await this.prisma.circle.findUniqueOrThrow({
       where: { id },
@@ -79,7 +82,7 @@ export class AdminCirclesService {
     const members = listMembers
       ? await this.prisma.circleMember.findMany({
           where: { circleId: id, status: 'ACTIVE' },
-          select: { userId: true, joinedAt: true },
+          select: { userId: true, joinedAt: true, user: { select: { preferredName: true } } },
           orderBy: [{ joinedAt: 'asc' }, { userId: 'asc' }],
         })
       : null;
@@ -89,18 +92,18 @@ export class AdminCirclesService {
       action: 'admin.circle_viewed',
       targetType: 'circle',
       targetId: id,
-      metadata: { membersListed: listMembers },
+      metadata: { membersListed: listMembers, ...(isSuper(actor) ? { named: true } : {}) },
       requestId,
     });
     return {
       ...row,
       coordinatorFirstName: circle.owner.preferredName?.trim().split(/\s+/)[0] || null,
       visibility: circle.visibility,
-      members: members?.map((m) => ({ userId: m.userId, joinedAt: m.joinedAt?.toISOString() ?? null })) ?? null,
+      members: members?.map((m) => ({ userId: m.userId, name: isSuper(actor) ? named(m.user.preferredName) : null, joinedAt: m.joinedAt?.toISOString() ?? null })) ?? null,
     };
   }
 
-  private async rows(ids: string[]): Promise<Map<string, AdminCircleRow>> {
+  private async rows(ids: string[], names: boolean): Promise<Map<string, AdminCircleRow>> {
     if (!ids.length) return new Map();
     const now = new Date();
     const circles = await this.prisma.circle.findMany({
@@ -111,6 +114,7 @@ export class AdminCirclesService {
         visibility: true,
         createdAt: true,
         ownerId: true,
+        owner: { select: { preferredName: true } },
         _count: {
           select: {
             members: { where: { status: 'ACTIVE' } },
@@ -147,6 +151,7 @@ export class AdminCirclesService {
         createdAt: c.createdAt.toISOString(),
         memberCount: members,
         coordinatorId: c.ownerId,
+        coordinatorName: names ? named(c.owner.preferredName) : null,
         sisterCircleActive: withSister.has(c.id),
         openJoinRequests: requests.find((r) => r.circleId === c.id)?._count._all ?? 0,
         activePasses: c._count.passes,

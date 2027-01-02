@@ -1,6 +1,6 @@
 'use client';
 
-import type { AdminMemberDetail, AdminMemberRow } from '@alarina/shared';
+import { VOUCH_CONFIRMS, type AdminMemberDetail, type AdminMemberRow } from '@alarina/shared';
 import { ArrowLeft, BadgeCheck, CalendarDays, Clock, KeyRound, ShieldAlert, ShieldCheck, UserRound } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Chip } from '@/components/ui/controls';
@@ -212,6 +212,7 @@ function Body({ m }: { m: AdminMemberDetail }) {
                   <span className="font-semibold">{v.firstName ?? 'A recommender'}</span>
                   <span className="text-fg-soft"> · {v.how === 'CIRCLE' ? `let them into ${v.circleName ?? 'their circle'}` : 'recommended them'}</span>
                   <span className="text-[12.5px] text-fg-faint"> · since {day(v.since)}</span>
+                  {v.confirms.length ? <span className="block text-[12.5px] text-fg-soft">{v.confirms.map((k) => VOUCH_CONFIRMS[k].ask).join(' · ')}</span> : null}
                 </span>
                 {v.recommenderStatus === 'PAUSED' ? <Chip tone="warn">Recommender paused</Chip> : null}
               </li>

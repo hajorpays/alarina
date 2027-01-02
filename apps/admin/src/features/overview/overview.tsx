@@ -17,7 +17,7 @@ import { allowed, NAV } from '@/lib/nav';
 import { useApi } from '@/lib/query';
 import { useStaff } from '@/lib/session';
 import { cn } from '@/lib/cn';
-import { GrowthTile, PilotSlot, RhythmTile } from './insight-tiles';
+import { GrowthTile, PilotSlot } from './insight-tiles';
 import { oldestOf, queueSize} from './logic';
 import { ActivityTile, PausesTile, PeopleTile } from './ops-tiles';
 import { LagosClock, SkeletonTile, TileError } from './parts';
@@ -72,6 +72,9 @@ export function Overview() {
   const verificationsSize = isVerifier
     ? queueSize(verifications.data)
     : { value: ops.data?.queues.verificationsToReview ?? null, capped: false };
+
+  // Only worth a tile when something is off; Operations has the switches.
+  const paused = ops.data?.pauses.some((p) => p.paused) ?? false;
 
   const queueCell = me.roles.includes('SUPER_ADMIN') ? QUEUE_CELL.all : QUEUE_CELL.some;
 
@@ -181,9 +184,8 @@ export function Overview() {
         {isOps &&
           (ops.isLoading ? (
             <>
-              <SkeletonTile className="max-md:col-span-2 md:col-span-6 xl:col-span-5" tall />
-              <SkeletonTile className="max-md:col-span-2 md:col-span-3 xl:col-span-4" tall />
-              <SkeletonTile className="max-md:col-span-2 md:col-span-3 xl:col-span-3" tall />
+              <SkeletonTile className="max-md:col-span-2 md:col-span-3 xl:col-span-7" tall />
+              <SkeletonTile className="max-md:col-span-2 md:col-span-3 xl:col-span-5" tall />
             </>
           ) : ops.error || !ops.data ? (
             <div className="max-md:col-span-2 md:col-span-6 xl:col-span-12">
@@ -194,15 +196,17 @@ export function Overview() {
             </div>
           ) : (
             <>
-              <div className="max-md:col-span-2 md:col-span-6 xl:col-span-5">
+              <div className={cn('max-md:col-span-2', paused ? 'md:col-span-6 xl:col-span-5' : 'md:col-span-3 xl:col-span-7')}>
                 <PeopleTile data={ops.data} canOpenMembers={hrefFor('/members') !== null} />
               </div>
-              <div className="max-md:col-span-2 md:col-span-3 xl:col-span-4">
+              <div className={cn('max-md:col-span-2 md:col-span-3', paused ? 'xl:col-span-4' : 'xl:col-span-5')}>
                 <ActivityTile data={ops.data} />
               </div>
-              <div className="max-md:col-span-2 md:col-span-3 xl:col-span-3">
-                <PausesTile data={ops.data} href={hrefFor('/operations')} />
-              </div>
+              {paused && (
+                <div className="max-md:col-span-2 md:col-span-3 xl:col-span-3">
+                  <PausesTile data={ops.data} href={hrefFor('/operations')} />
+                </div>
+              )}
             </>
           ))}
 
@@ -214,11 +218,6 @@ export function Overview() {
         {canTrends && (
           <div className={cn('max-md:col-span-2 md:col-span-6', canAnalytics ? 'xl:col-span-7' : 'xl:col-span-12')}>
             <GrowthTile />
-          </div>
-        )}
-        {canTrends && (
-          <div className="max-md:col-span-2 md:col-span-6 xl:col-span-12">
-            <RhythmTile />
           </div>
         )}
       </Stagger>

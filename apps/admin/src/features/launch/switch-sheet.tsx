@@ -45,8 +45,13 @@ export function SwitchSheet({ open, opening, done, met, total, busy, error, onCl
                   transition={calm ? { duration: 0 } : { duration: 0.32, ease: OUT }}
                   className="pointer-events-auto relative grid max-h-[96dvh] w-full overflow-y-auto rounded-t-[32px] bg-bg text-fg md:w-[min(820px,100%)] md:grid-cols-[1fr_1.05fr] md:overflow-hidden md:rounded-[36px]"
                 >
-                  <div className="relative flex h-[300px] justify-center overflow-hidden bg-tile-ink pt-8 md:h-[480px] md:pt-12">
-                    <Phone opening={opening} />
+                  <div className="grid h-[340px] place-items-center bg-tile-ink md:h-[min(600px,92dvh)]">
+                    {/* The whole phone, always: scaled to fit rather than cut off. */}
+                    <div className="relative h-[308px] w-[138px] md:h-[504px] md:w-[225px] [@media(max-height:640px)]:md:h-[420px] [@media(max-height:640px)]:md:w-[188px]">
+                      <div className="absolute left-0 top-0 origin-top-left scale-[0.55] md:scale-90 [@media(max-height:640px)]:md:scale-75">
+                        <Phone opening={opening} />
+                      </div>
+                    </div>
                   </div>
 
                   <div className="flex flex-col p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:p-10">

@@ -32,6 +32,6 @@ export class AnalyticsController {
     @Query() q: AnalyticsQueryDto,
     @Req() req: AppRequest,
   ): Promise<AnalyticsReport> {
-    return this.analytics.report(auth.userId, q, requestIdOf(req));
+    return this.analytics.report(auth, q, requestIdOf(req));
   }
 }

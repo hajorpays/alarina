@@ -11,7 +11,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useScreen } from '@/lib/screen';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CREDIBILITY_INDICATORS, INTENTION_SHORT, INTERESTS, locationLabel, NIGERIAN_STATES, RELATIONSHIP_STATUS_KEYS, RELATIONSHIP_STATUSES, type Interest, type DiscoverView, type ParticipantView, type RelationshipStatus } from '@alarina/shared';
+import { CREDIBILITY_INDICATORS, INTENTION_SHORT, INTERESTS, locationLabel, NIGERIAN_STATES, RELATIONSHIP_STATUS_KEYS, RELATIONSHIP_STATUSES, workLine, type Interest, type DiscoverView, type ParticipantView, type RelationshipStatus } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
 import { setParticipation } from '@/lib/participation';
 import { RefreshScroll } from '@/ui/refresh-scroll';
@@ -27,6 +27,7 @@ import { Icon, type IconName } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { Banner, haptic, Text } from '@/ui/primitives';
 import { AppearancePicker } from '@/features/appearance-picker';
+import { WorkSheet } from '@/features/work-question';
 import { EditSheet, type EditSheetConfig } from '@/features/edit-sheet';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { biometry, setUnlockOn, unlockOn, type Biometry } from '@/lib/unlock';
@@ -100,6 +101,7 @@ export default function Profile() {
         await refreshMe();
       },
     });
+  const [workOpen, setWorkOpen] = useState(false);
   const editBio = (seed?: string) =>
     setSheet({
       title: 'About me',
@@ -145,7 +147,7 @@ export default function Profile() {
       {data ? (
         <>
           <Hero view={data} name={name} onEditPhotos={edit('photos')} />
-          <Strength view={data} />
+          <Strength view={data} onWork={() => setWorkOpen(true)} />
 
           <Heading title="Word for the day" />
           <View style={{ paddingHorizontal: space.lg }}>
@@ -163,7 +165,7 @@ export default function Profile() {
           ) : null}
 
           <Heading title="About you" />
-          <AboutYou view={data} edit={edit} onEditBio={editBio} />
+          <AboutYou view={data} edit={edit} onEditBio={editBio} onWork={() => setWorkOpen(true)} />
 
           <PhotoStrip view={data} />
 
@@ -261,6 +263,7 @@ export default function Profile() {
         MyAlárinà {Constants.expoConfig?.version ?? ''}
       </Text>
       <EditSheet config={sheet} onClose={() => setSheet(null)} />
+      {data ? <WorkSheet open={workOpen} view={data} onClose={() => setWorkOpen(false)} onSaved={setData} /> : null}
     </RefreshScroll>
   );
 }
@@ -340,10 +343,11 @@ function Hero({ view, name, onEditPhotos }: { view: ParticipantView; name: strin
   );
 }
 
-/** How complete your profile is, as six steps you can tap. */
-function Strength({ view }: { view: ParticipantView }) {
+/** How complete your profile is, as steps you can tap. */
+function Strength({ view, onWork }: { view: ParticipantView; onWork: () => void }) {
   const c = useColors();
   const steps: { done: boolean; label: string; step: string }[] = [
+    ...(started(view) ? [{ done: !!view.work, label: 'Work', step: 'work' }] : []),
     { done: view.photos.length >= 2, label: '2+ photos', step: 'photos' },
     { done: !!view.bio, label: 'About me', step: 'photos' },
     { done: !!view.intention, label: 'Looking for', step: 'intention' },
@@ -374,7 +378,7 @@ function Strength({ view }: { view: ParticipantView }) {
           <Pressable
             key={s.label}
             disabled={s.done}
-            onPress={() => router.push(s.step === 'verify' ? '/verify' : s.step === 'prompts' ? '/prompts' : `/onboarding/${s.step}`)}
+            onPress={() => s.step === 'work' ? onWork() : router.push(s.step === 'verify' ? '/verify' : s.step === 'prompts' ? '/prompts' : `/onboarding/${s.step}`)}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, paddingHorizontal: 10, borderRadius: 15, backgroundColor: s.done ? `${c.green}1A` : s === next ? c.tintedFill : c.fill, opacity: pressed ? 0.7 : 1 })}
           >
             <Icon name={s.done ? 'check' : 'plus'} size={11} color={s.done ? c.green : s === next ? c.tint : c.secondaryLabel} />
@@ -410,15 +414,19 @@ const styles = StyleSheet.create({
   glassPill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: 'rgba(18,18,22,0.45)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.3)' },
 });
 
+/** Work goes on a dating profile, so it's asked once there is one. */
+const started = (v: ParticipantView) => v.status === 'ONBOARDING' || v.status === 'ACTIVE';
+
 const LIFESTYLE_KEYS = ['hasChildren', 'wantsChildren', 'smoking', 'drinking', 'relocation', 'familyInvolvement', 'intercultural'] as const;
 
 /** Your words, then the basics as one clean list, then your interests. Everything opens its editor. */
-function AboutYou({ view, edit, onEditBio }: { view: ParticipantView; edit: (step: string) => () => void; onEditBio: (seed?: string) => void }) {
+function AboutYou({ view, edit, onEditBio, onWork }: { view: ParticipantView; edit: (step: string) => () => void; onEditBio: (seed?: string) => void; onWork: () => void }) {
   const c = useColors();
   const p = view.preferences;
   const answered = LIFESTYLE_KEYS.filter((k) => p[k] !== null).length;
   const meet = p.ageMin && p.ageMax ? `${p.ageMin}–${p.ageMax}${p.partnerStates.length ? ` · ${p.partnerStates.length === 1 ? NIGERIAN_STATES[p.partnerStates[0]!] : `${p.partnerStates.length} states`}` : ' · Anywhere'}` : null;
   const rows: { icon: IconName; title: string; value: string | null; step: string }[] = [
+    ...(started(view) ? [{ icon: 'workLine' as IconName, title: 'Work', value: workLine(view.work), step: 'work' }] : []),
     { icon: 'heartLine', title: 'Looking for', value: view.intention ? INTENTION_SHORT[view.intention.intention] : null, step: 'intention' },
     { icon: 'pinLine', title: 'Lives in', value: view.state ? locationLabel(view.state, view.area) : null, step: 'about' },
     { icon: 'slidersLine', title: 'Wants to meet', value: meet, step: 'partner' },
@@ -434,7 +442,8 @@ function AboutYou({ view, edit, onEditBio }: { view: ParticipantView; edit: (ste
             key={r.title}
             onPress={() => {
               haptic.tap();
-              edit(r.step)();
+              if (r.step === 'work') onWork();
+              else edit(r.step)();
             }}
             accessibilityRole="button"
             accessibilityLabel={`${r.title}: ${r.value ?? 'not set'}`}

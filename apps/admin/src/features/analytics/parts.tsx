@@ -7,6 +7,7 @@ import { MIN_CELL_SIZE } from '@alarina/shared';
 import { CountUp, ErrorNote, Skeleton } from '@/components/ui/data';
 import { useCalm } from '@/lib/appearance';
 import { cn } from '@/lib/cn';
+import { useStaff } from '@/lib/session';
 import { errorKind, type ValueState } from './logic';
 
 /** Diagonal hatch for hidden (suppressed) values, as in the kit's Heatmap. */
@@ -44,12 +45,14 @@ export function Value({
 }
 
 /** The suppression rule, said once at the foot of a view. */
-export function Footnote({ children }: { children?: ReactNode }) {
+export function Footnote({ always }: { /** Exports hide small counts for everyone, super admins included. */ always?: boolean }) {
+  const { has } = useStaff();
+  if (!always && has('SUPER_ADMIN')) return null;
   return (
     <p className="flex items-start gap-2 text-[11.5px] leading-relaxed text-fg-faint">
       <EyeOff className="mt-0.5 size-3.5 shrink-0" />
       <span>
-        Counts under {MIN_CELL_SIZE} are hidden. “—” is never zero.{children ? <> {children}</> : null}
+        Counts under {MIN_CELL_SIZE} are hidden{always ? ' in files' : ''}.
       </span>
     </p>
   );

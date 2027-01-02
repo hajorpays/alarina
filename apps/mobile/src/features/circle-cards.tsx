@@ -2,7 +2,7 @@ import { timeOfDay } from '@/lib/format';
 import { router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { REQUIREMENT_LABELS, VISITOR_PASS_HOURS, type CircleCoverKey, type RequirementCheck, type VisitView } from '@alarina/shared';
+import { REQUIREMENT_LABELS, VISITOR_PASS_HOURS, type CircleCoverKey, type RequirementCheck, type VisitView, type VouchConfirm } from '@alarina/shared';
 import { isPlusRequired, usePlus } from '@/lib/plus';
 import { PlusSheet } from './plus-sheet';
 import { radius, space } from '@/theme/tokens';
@@ -13,6 +13,7 @@ import { showActionSheet } from '@/ui/action-sheet';
 import { Button, haptic, Text } from '@/ui/primitives';
 import { CircleCover, CoverChip, daysLeft } from './circle-ui';
 import { JoinSheet } from './join-sheet';
+import { ConfirmedLines } from './vouch-confirms';
 
 /** "Sat, 6 Dec": when a pass ends. */
 export function untilDate(iso: string): string {
@@ -306,6 +307,7 @@ export function InviteCard({
   circleName,
   owner,
   broughtBy,
+  confirms,
   cover,
   onDone,
 }: {
@@ -313,6 +315,8 @@ export function InviteCard({
   circleName: string;
   owner: string;
   broughtBy: string | null;
+  /** What the coordinator says about you: on your card here once you say yes (ADR 0084). */
+  confirms: VouchConfirm[];
   cover: CircleCoverKey | null;
   onDone: () => void;
 }) {
@@ -361,6 +365,14 @@ export function InviteCard({
             {broughtBy ? `For singles only. Say yes and ${ownerFirst} sees your profile and decides.` : `For singles only. ${ownerFirst} knows you personally; say yes and you're in.`}
           </Text>
         </View>
+        {confirms.length ? (
+          <View style={{ gap: space.sm }}>
+            <Text variant="footnote" weight="700" color="secondaryLabel">
+              {`On your card here, from ${ownerFirst}`}
+            </Text>
+            <ConfirmedLines items={confirms} as="you" />
+          </View>
+        ) : null}
         {setup ? (
           <View style={{ gap: space.sm }}>
             <Text variant="subheadline" weight="600">

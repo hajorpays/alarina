@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
-  MIN_CELL_SIZE,
+  ADMIN_ROLES,
+  smallestCell,
   suppress,
   type ActivityHeatmap,
   type ActivityMetric,
@@ -11,6 +12,7 @@ import {
   type TrendSeries,
 } from '@alarina/shared';
 import { AuditService } from '../audit/audit.service';
+import type { AuthContext } from '../common/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 
 const DAY = 86_400_000;
@@ -21,8 +23,12 @@ const RANGE_DAYS: Record<TrendRange, number> = { '7d': 7, '30d': 30, '90d': 90 }
  * constants, never built from input, so they are safe to put in SQL as written.
  */
 const SOURCES: Record<TrendMetric, { table: string; column: string; where: string }> = {
-  // People who made an account: not guest matchmakers, set-up profiles or App Review demo people.
-  signups: { table: 'users', column: 'created_at', where: 'guest_at IS NULL AND hosted_at IS NULL AND review_demo = false' },
+  // People who made an account: not guest matchmakers, set-up profiles, staff or App Review demo people.
+  signups: {
+    table: 'users',
+    column: 'created_at',
+    where: `guest_at IS NULL AND hosted_at IS NULL AND review_demo = false AND NOT EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = users.id AND r.role::text IN (${ADMIN_ROLES.map((r) => `'${r}'`).join(', ')}))`,
+  },
   invitations_sent: { table: 'invitations', column: 'created_at', where: 'TRUE' },
   invitations_accepted: { table: 'invitations', column: 'responded_at', where: "status = 'ACCEPTED'" },
   circle_joins: { table: 'circle_members', column: 'joined_at', where: 'joined_at IS NOT NULL' },
@@ -38,6 +44,9 @@ const SOURCES: Record<TrendMetric, { table: string; column: string; where: strin
 const ACTIVITY_SOURCES: Record<ActivityMetric, TrendMetric> = { signups: 'signups', reports: 'reports_opened' };
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+
+/** Super admins can open every account, so nothing is hidden from them (ADR 0018, amended 2027-01-02). */
+const smallest = (actor: AuthContext) => smallestCell(actor.roles);
 
 /**
  * Time series and the weekday × hour heatmap for the admin dashboard (ADR 0062). Computed on
@@ -64,7 +73,7 @@ export class TrendsService {
   }
 
   async trends(
-    actorId: string,
+    actor: AuthContext,
     metric: TrendMetric,
     range: TrendRange,
     bucket: TrendBucket,
@@ -84,10 +93,10 @@ export class TrendsService {
         SELECT min(${col}) AS first FROM ${Prisma.raw(`"${s.table}"`)} WHERE ${Prisma.raw(s.where)}`,
     ]);
     const counts = Object.fromEntries(rows.map((r) => [r.b, Number(r.n)]));
-    const breakdown = suppress(counts, Object.fromEntries(buckets.map((b) => [b, b])));
+    const breakdown = suppress(counts, Object.fromEntries(buckets.map((b) => [b, b])), smallest(actor));
     await this.audit.record({
       actorType: 'ADMIN',
-      actorUserId: actorId,
+      actorUserId: actor.userId,
       action: 'analytics.trends_viewed',
       targetType: 'analytics',
       metadata: { metric, range, bucket },
@@ -102,12 +111,12 @@ export class TrendsService {
       to: to.toISOString(),
       status: rows.some((r) => Number(r.n) > 0) ? 'OK' : 'NO_DATA',
       firstRecordDay: firstAt ? isoDay(new Date(firstAt)) : null,
-      minCellSize: MIN_CELL_SIZE,
+      minCellSize: smallest(actor),
       points: breakdown.cells.map((c) => ({ bucketStart: c.key, value: c.count, suppressed: c.count === null })),
     };
   }
 
-  async activity(actorId: string, metric: ActivityMetric, range: TrendRange, requestId?: string): Promise<ActivityHeatmap> {
+  async activity(actor: AuthContext, metric: ActivityMetric, range: TrendRange, requestId?: string): Promise<ActivityHeatmap> {
     const { from, to } = this.window(range, 'day');
     const s = SOURCES[ACTIVITY_SOURCES[metric]];
     const col = Prisma.raw(`"${s.column}"`);
@@ -122,7 +131,7 @@ export class TrendsService {
     const key = (d: number, h: number) => `${d}-${h}`;
     const labels: Record<string, string> = {};
     for (let d = 1; d <= 7; d++) for (let h = 0; h < 24; h++) labels[key(d, h)] = key(d, h);
-    const breakdown = suppress(Object.fromEntries(rows.map((r) => [key(Number(r.d), Number(r.h)), Number(r.n)])), labels);
+    const breakdown = suppress(Object.fromEntries(rows.map((r) => [key(Number(r.d), Number(r.h)), Number(r.n)])), labels, smallest(actor));
     const byKey = new Map(breakdown.cells.map((c) => [c.key, c.count]));
     const cells: (number | null)[][] = [];
     for (let d = 1; d <= 7; d++) {
@@ -135,7 +144,7 @@ export class TrendsService {
     }
     await this.audit.record({
       actorType: 'ADMIN',
-      actorUserId: actorId,
+      actorUserId: actor.userId,
       action: 'analytics.activity_viewed',
       targetType: 'analytics',
       metadata: { metric, range },
@@ -148,7 +157,7 @@ export class TrendsService {
       from: from.toISOString(),
       to: to.toISOString(),
       status: rows.some((r) => Number(r.n) > 0) ? 'OK' : 'NO_DATA',
-      minCellSize: MIN_CELL_SIZE,
+      minCellSize: smallest(actor),
       cells,
       suppressed: breakdown.suppressed,
     };

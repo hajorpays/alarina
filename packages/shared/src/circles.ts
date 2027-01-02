@@ -5,6 +5,7 @@
  */
 import type { NigerianState } from './location';
 import type { RelationshipIntention } from './intentions';
+import type { VouchConfirm } from './vouch';
 
 /**
  * - INVITED: the coordinator added you, or a member wants to bring you in; waiting for your yes.
@@ -113,6 +114,10 @@ export interface PersonCard {
   location: string | null;
   intention: string | null;
   bio: string | null;
+  /** What they do, as one line (ADR 0084): "Product designer". */
+  work: string | null;
+  /** What a recommender who knows them confirmed, with their yes (ADR 0084). Never who. */
+  confirms: VouchConfirm[];
   /** Their prompt answers, in their order (ADR 0046). */
   prompts: ProfilePromptAnswer[];
   /** Identity verified (ADR 0046): a separate indicator, never a promise of character (§3.4). */
@@ -426,6 +431,8 @@ export interface MembershipView {
   ownerFriendId: string | null;
   status: CircleMemberStatus;
   vouch: CircleVouch | null;
+  /** What the coordinator confirms about you, shown on your card here once you say yes (ADR 0084). */
+  confirms: VouchConfirm[];
   showInCircle: boolean;
   /** Also shown to visitors on a 24-hour pass. */
   showToVisitors: boolean;
@@ -513,6 +520,8 @@ export interface FriendCircle {
   state: NigerianState | null;
   membersBand: string | null;
   yours: 'MEMBER' | 'REQUESTED' | 'INVITED' | null;
+  /** INVITED only: what they confirm about you, to read before you say yes (ADR 0084). */
+  confirms: VouchConfirm[];
   pass: { expiresAt: string } | null;
   /** When you asked them for a pass, while that ask still stands. */
   passAskedAt: string | null;

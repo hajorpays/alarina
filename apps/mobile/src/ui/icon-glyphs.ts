@@ -116,4 +116,5 @@ export const WEB_GLYPHS: Record<string, number> = {
   title: 0xe264,
   warning: 0xe002,
   wifi_off: 0xe648,
+  work: 0xe8f9,
 };

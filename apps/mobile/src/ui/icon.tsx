@@ -98,6 +98,7 @@ const ICONS = {
   bubble: ['bubble.left.fill', 'chat_bubble'],
   // Settings rows: one family of thin outline symbols, drawn in one colour, like iOS Settings.
   heartLine: ['heart', 'favorite'],
+  workLine: ['briefcase', 'work'],
   pinLine: ['mappin.and.ellipse', 'location_on'],
   slidersLine: ['slider.horizontal.3', 'tune'],
   leafLine: ['leaf', 'eco'],

@@ -269,6 +269,7 @@ function Page({
   const eyebrow = (p.newcomer ? 'New here' : note ?? circle ?? '').toUpperCase();
   const quote = p.prompts[0] ? { label: PROFILE_PROMPTS[p.prompts[0].prompt], text: p.prompts[0].answer } : p.bio ? { label: 'About me', text: p.bio } : null;
   const facts: { icon: IconName; text: string }[] = [
+    ...(p.work ? [{ icon: 'workLine' as IconName, text: p.work }] : []),
     ...(p.location ? [{ icon: 'pinLine' as IconName, text: p.location }] : []),
     ...(p.intention ? [{ icon: 'heartLine' as IconName, text: p.intention }] : []),
     ...(ID_CHECK && p.verified ? [{ icon: 'shieldLine' as IconName, text: 'ID verified' }] : []),

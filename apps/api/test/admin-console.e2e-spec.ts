@@ -400,6 +400,7 @@ describe('Admin dashboard API (ADR 0062)', () => {
         createdAt: listed.createdAt.toISOString(),
         memberCount: 2,
         coordinatorId: owner!.id,
+        coordinatorName: null, // names are for super admins
         sisterCircleActive: true,
         openJoinRequests: 1, // a quiet "Not now" isn't open
         activePasses: 1,
@@ -419,7 +420,17 @@ describe('Admin dashboard API (ADR 0062)', () => {
       expect(opsDetail).toMatchObject({ coordinatorFirstName: 'Coordinator', visibility: 'PUBLIC', members: null });
       const safetyDetail = (await safety.a.get(`/admin/circles/${listed.id}`).expect(200)).body;
       expect(safetyDetail.members.map((x: { userId: string }) => x.userId).sort()).toEqual([a!.id, b!.id].sort());
-      expect(Object.keys(safetyDetail.members[0]).sort()).toEqual(['joinedAt', 'userId']);
+      expect(Object.keys(safetyDetail.members[0]).sort()).toEqual(['joinedAt', 'name', 'userId']);
+      expect(safetyDetail.members.every((x: { name: string | null }) => x.name === null)).toBe(true);
+      expect(safetyDetail.coordinatorName).toBeNull();
+
+      // Super admins can open every account, so they read names instead of ids.
+      const boss = await staff('SUPER_ADMIN');
+      const named = (await boss.a.get('/admin/circles').expect(200)).body;
+      expect(named.items.every((x: { coordinatorName: string }) => x.coordinatorName === 'Coordinator Kemi')).toBe(true);
+      const bossDetail = (await boss.a.get(`/admin/circles/${listed.id}`).expect(200)).body;
+      expect(bossDetail.members.map((x: { name: string }) => x.name).sort()).toEqual(['Ada', 'Bola']);
+      expect(JSON.stringify(bossDetail)).not.toContain('Visitor'); // never who holds a pass
       await ops.a.get('/admin/circles/6f1c2b9e-0000-4000-8000-000000000000').expect(404);
 
       const audit = await ctx.prisma.auditLog.findMany({ where: { action: 'admin.circle_viewed', targetId: listed.id } });
@@ -427,6 +438,7 @@ describe('Admin dashboard API (ADR 0062)', () => {
         expect.arrayContaining([
           [ops.id, { membersListed: false }],
           [safety.id, { membersListed: true }],
+          [boss.id, { membersListed: true, named: true }],
         ]),
       );
     });
@@ -468,7 +480,7 @@ describe('Admin dashboard API (ADR 0062)', () => {
       await ctx.prisma.circlePass.create({ data: { circleId: circle.id, seekerId: friend.id, expiresAt: new Date(now + DAY), revokedAt: new Date() } });
       const passes = (await ops.a.get('/admin/passes').expect(200)).body;
       expect(passes.items.map((p: { state: string }) => p.state).sort()).toEqual(['ACTIVE', 'EXPIRED', 'REVOKED']);
-      expect(Object.keys(passes.items[0]).sort()).toEqual(['circleId', 'endsAt', 'id', 'startsAt', 'state']);
+      expect(Object.keys(passes.items[0]).sort()).toEqual(['circleId', 'circleName', 'endsAt', 'id', 'startsAt', 'state']);
       expect(JSON.stringify(passes)).not.toContain(friend.id);
       expect((await ops.a.get('/admin/passes?state=ACTIVE').expect(200)).body.items).toHaveLength(1);
 
@@ -508,6 +520,15 @@ describe('Admin dashboard API (ADR 0062)', () => {
       expect(t.firstRecordDay).toBe(day(7));
       expect(t.points[t.points.length - 1].bucketStart).toBe(day(0));
 
+      // A super admin can open every account, so nothing is hidden from them.
+      const boss = await staff('SUPER_ADMIN');
+      const full = (await boss.a.get('/admin/analytics/trends?metric=invitations_sent&range=30d&bucket=day').expect(200)).body;
+      expect(full.minCellSize).toBe(1);
+      expect(full.points.reduce((n: number, p: { value: number }) => n + p.value, 0)).toBe(17);
+      expect(full.points.some((p: { suppressed: boolean }) => p.suppressed)).toBe(false);
+      const all = (await boss.a.get('/admin/analytics').expect(200)).body;
+      expect(all.participation.byAgeBand.suppressed).toBe(false);
+
       const w = (await analyst.a.get('/admin/analytics/trends?metric=invitations_sent&range=90d&bucket=week').expect(200)).body;
       for (const p of w.points) expect(new Date(`${p.bucketStart}T00:00:00Z`).getUTCDay()).toBe(1); // Mondays
       expect(w.points.reduce((n: number, p: { value: number | null }) => n + (p.value ?? 0), 0)).toBeLessThanOrEqual(17);
@@ -519,6 +540,25 @@ describe('Admin dashboard API (ADR 0062)', () => {
       await analyst.a.get('/admin/analytics/trends?metric=messages').expect(400);
       await analyst.a.get('/admin/analytics/trends?metric=signups&range=1y').expect(400);
       expect(await ctx.prisma.auditLog.count({ where: { action: 'analytics.trends_viewed', actorUserId: analyst.id } })).toBe(3);
+    });
+
+    it('lists for super admins exactly the people the sign-ups number counts', async () => {
+      const boss = await staff('SUPER_ADMIN');
+      const ops = await staff('OPERATIONS_ADMIN');
+      await bareUser('Ada');
+      await bareUser('Bola', { createdAt: new Date(Date.now() - 20 * DAY) });
+      await bareUser('Early', { createdAt: new Date(Date.now() - 60 * DAY) });
+      await bareUser('Guesty', { guestAt: new Date() });
+      await bareUser('Hosted', { hostedAt: new Date() });
+      await bareUser('Demo', { reviewDemo: true });
+
+      const t = (await boss.a.get('/admin/analytics/trends?metric=signups&range=30d').expect(200)).body;
+      const path = `/admin/users/list?signedUpFrom=${encodeURIComponent(t.from)}`;
+      const people = (await boss.a.get(path).expect(200)).body.items;
+      expect(people.map((p: { firstName: string }) => p.firstName)).toEqual(['Ada', 'Bola']);
+      expect(t.points.reduce((n: number, p: { value: number }) => n + p.value, 0)).toBe(people.length);
+      await ops.a.get(path).expect(403);
+      await boss.a.get('/admin/users/list?signedUpFrom=yesterday').expect(400);
     });
 
     it('gives a weekday Ã— hour grid in Lagos time with each small cell suppressed', async () => {

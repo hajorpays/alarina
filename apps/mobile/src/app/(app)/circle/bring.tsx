@@ -7,9 +7,9 @@ import Animated, {
   useReducedMotion,
 } from 'react-native-reanimated';
 import {
-  VOUCH_LABELS,
   type BringInCandidate,
   type CircleVouch,
+  type VouchConfirm,
   type FriendView,
   type MyCircleView,
 } from '@alarina/shared';
@@ -19,17 +19,13 @@ import { RefreshScroll } from '@/ui/refresh-scroll';
 import { useLoad } from '@/lib/use-load';
 import { radius, rounded, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
-import { Icon, type IconName } from '@/ui/icon';
+import { VouchSheet } from '@/features/vouch-confirms';
+import { Icon } from '@/ui/icon';
 import { PersonPhoto } from '@/ui/kit';
 import { Banner, haptic, Loading, Text, ErrorState } from '@/ui/primitives';
 import { matches, NoResults, SearchExpand } from '@/ui/search-field';
 import { AvatarStack } from '@/ui/avatar-stack';
 import { rowIn } from '@/ui/motion';
-
-const VOUCHES: { key: CircleVouch; icon: IconName }[] = [
-  { key: 'KNOWN_PERSONALLY', icon: 'hand' },
-  { key: 'THROUGH_FRIEND', icon: 'link' },
-];
 
 /**
  * Add a friend to a Singles Circle (ADR 0032, 0056). Friends first: this lists only your friends.
@@ -63,13 +59,13 @@ export default function BringIn() {
   );
   const [busy, setBusy] = useState<string>();
   const [q, setQ] = useState('');
-  const [open, setOpen] = useState<string>();
+  const [open, setOpen] = useState<BringInCandidate>();
   const addFriend = () => {
     haptic.tap();
     router.push('/friends/add');
   };
 
-  async function send(who: BringInCandidate, vouch?: CircleVouch) {
+  async function send(who: BringInCandidate, vouch?: CircleVouch, confirms?: VouchConfirm[]) {
     setBusy(who.userId);
     setError(undefined);
     try {
@@ -78,11 +74,12 @@ export default function BringIn() {
           method: 'POST',
           body: { userId: who.userId },
         });
-      else await api(minePath('/members'), { method: 'POST', body: { userId: who.userId, vouch } });
+      else await api(minePath('/members'), { method: 'POST', body: { userId: who.userId, vouch, confirms } });
       haptic.success();
       setOpen(undefined);
       setData((d) => d?.map((x) => (x.userId === who.userId ? { ...x, status: 'ASKED' } : x)));
     } catch (e) {
+      setOpen(undefined);
       setError(errorMessage(e));
       haptic.warning();
     } finally {
@@ -107,6 +104,7 @@ export default function BringIn() {
       contentContainerStyle={{ padding: space.lg, paddingBottom: 80, gap: space.lg }}
     >
       <Stack.Screen options={{ title: coordinator ? 'Add to Circle' : 'Suggest a Friend' }} />
+      <VouchSheet name={open?.name ?? null} askHow busy={!!busy} onClose={() => setOpen(undefined)} onVouch={(confirms, how) => open && void send(open, how, confirms)} />
 
       <View style={{ gap: space.xs, paddingHorizontal: space.xs }}>
         <Text weight="800" style={{ fontSize: 32, lineHeight: 37, letterSpacing: -0.8, fontFamily: rounded }}>
@@ -178,15 +176,13 @@ export default function BringIn() {
               x={x}
               index={i}
               coordinator={coordinator}
-              expanded={open === x.userId}
               busy={busy === x.userId}
               disabled={!!busy}
               onPress={() => {
                 haptic.tap();
-                if (coordinator) setOpen((o) => (o === x.userId ? undefined : x.userId));
+                if (coordinator) setOpen(x);
                 else void send(x);
               }}
-              onVouch={(v) => void send(x, v)}
             />
           ))}
         </View>
@@ -222,25 +218,21 @@ function AlreadyIn({ people }: { people: BringInCandidate[] }) {
   );
 }
 
-/** One friend, as a row. As coordinator, tapping opens the two ways to vouch right under it. */
+/** One friend, as a row. As coordinator, tapping asks what you can vouch for. */
 function FriendRow({
   x,
   index,
   coordinator,
-  expanded,
   busy,
   disabled,
   onPress,
-  onVouch,
 }: {
   x: BringInCandidate;
   index: number;
   coordinator: boolean;
-  expanded: boolean;
   busy: boolean;
   disabled: boolean;
   onPress: () => void;
-  onVouch: (v: CircleVouch) => void;
 }) {
   const c = useColors();
   const reduce = useReducedMotion();
@@ -250,7 +242,6 @@ function FriendRow({
     <Animated.View
       entering={rowIn(index, reduce)}
       layout={reduce ? undefined : LinearTransition.duration(180)}
-      style={{ backgroundColor: expanded ? c.fill : 'transparent' }}
     >
       <View style={{ position: 'absolute', top: 0, right: 0, left: space.lg + 46 + space.md, height: StyleSheet.hairlineWidth, backgroundColor: c.separator }} />
       <Pressable
@@ -277,39 +268,13 @@ function FriendRow({
             </Text>
           </Animated.View>
         ) : (
-          <View style={{ height: 32, minWidth: 84, paddingHorizontal: 14, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: expanded ? c.separator : c.tint, backgroundColor: expanded ? 'transparent' : c.tint }}>
-            <Text variant="subheadline" weight="700" style={{ color: expanded ? c.secondaryLabel : c.onTint }}>
-              {busy ? '…' : expanded ? 'Cancel' : verb}
+          <View style={{ height: 32, minWidth: 84, paddingHorizontal: 14, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: c.tint, backgroundColor: c.tint }}>
+            <Text variant="subheadline" weight="700" style={{ color: c.onTint }}>
+              {busy ? '…' : verb}
             </Text>
           </View>
         )}
       </Pressable>
-      {expanded ? (
-        <Animated.View entering={reduce ? undefined : FadeIn.duration(200)} style={{ paddingBottom: space.md, paddingRight: space.lg, paddingLeft: space.lg + 46 + space.md, gap: space.sm }}>
-          <Text variant="footnote" weight="600" color="secondaryLabel">
-            {`How do you know ${x.name}? Members see this.`}
-          </Text>
-          <View style={{ flexDirection: 'row', gap: space.sm }}>
-            {VOUCHES.map((v) => (
-              <Pressable
-                key={v.key}
-                onPress={() => {
-                  haptic.impact();
-                  onVouch(v.key);
-                }}
-                disabled={busy}
-                accessibilityRole="button"
-                style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.md, paddingHorizontal: space.md, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 1.5, borderColor: c.tint, backgroundColor: c.surface, transform: [{ scale: pressed ? 0.97 : 1 }] })}
-              >
-                <Icon name={v.icon} size={18} color={c.tint} />
-                <Text variant="subheadline" weight="700" style={{ flex: 1 }}>
-                  {VOUCH_LABELS[v.key]}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </Animated.View>
-      ) : null}
     </Animated.View>
   );
 }

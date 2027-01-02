@@ -4,7 +4,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { Image } from 'expo-image';
-import { CIRCLE_COVER_KEYS, CIRCLE_COVERS, ENTRY_REQUIREMENTS, NIGERIAN_STATES, REQUIREMENT_LABELS, VISITOR_MODE_LABELS, VISIBILITY_LABELS, VOUCH_LABELS, type CircleVisibility, type EntryRequirement, type FriendView, type MyCircleView, type MyRecommenderStatus, type OwnerMemberView, type VisitorPassMode } from '@alarina/shared';
+import { CIRCLE_COVER_KEYS, CIRCLE_COVERS, ENTRY_REQUIREMENTS, NIGERIAN_STATES, REQUIREMENT_LABELS, VISITOR_MODE_LABELS, VISIBILITY_LABELS, VOUCH_LABELS, type VouchConfirm, type CircleVisibility, type EntryRequirement, type FriendView, type MyCircleView, type MyRecommenderStatus, type OwnerMemberView, type VisitorPassMode } from '@alarina/shared';
+import { VouchSheet } from '@/features/vouch-confirms';
 import { api, errorMessage } from '@/lib/api';
 import { FriendAvatar } from '@/features/friend-ui';
 import { BecomeRecommender, canVouch, recommenderPath } from '@/features/become-recommender';
@@ -483,7 +484,7 @@ function CreateCircle({
   error?: string;
   onRefresh: () => void;
   refreshing: boolean;
-  onCreate: (body: { name: string | null; bio: string | null; visibility: CircleVisibility; cover: (typeof CIRCLE_COVER_KEYS)[number] | null; state: 'LAGOS'; members: { userId: string; vouch: 'KNOWN_PERSONALLY' }[] }) => void;
+  onCreate: (body: { name: string | null; bio: string | null; visibility: CircleVisibility; cover: (typeof CIRCLE_COVER_KEYS)[number] | null; state: 'LAGOS'; members: { userId: string; vouch: 'KNOWN_PERSONALLY'; confirms?: VouchConfirm[] }[] }) => void;
 }) {
   const c = useColors();
   const reduce = useReducedMotion();
@@ -494,9 +495,13 @@ function CreateCircle({
   const { data: friends } = useLoad(() => api<FriendView[]>('/circles/friends'));
   const [picked, setPicked] = useState<string[]>([]);
   const [q, setQ] = useState('');
-  const toggle = (id: string) => {
+  // Picking someone is vouching for them (ADR 0084): what you know is asked as you tap.
+  const [said, setSaid] = useState<Record<string, VouchConfirm[]>>({});
+  const [vouching, setVouching] = useState<FriendView | null>(null);
+  const toggle = (f: FriendView) => {
     haptic.tap();
-    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+    if (picked.includes(f.userId)) setPicked((p) => p.filter((x) => x !== f.userId));
+    else setVouching(f);
   };
   const trimmed = name.trim();
   const enough = picked.length >= MIN_FRIENDS;
@@ -504,6 +509,16 @@ function CreateCircle({
   return (
     <Screen onRefresh={onRefresh} refreshing={refreshing}>
       <Stack.Screen options={{ title: fresh ? 'New Circle' : 'Your Circle', headerShown: true }} />
+      <VouchSheet
+        name={vouching?.name ?? null}
+        onClose={() => setVouching(null)}
+        onVouch={(confirms) => {
+          const id = vouching!.userId;
+          setSaid((s) => ({ ...s, [id]: confirms }));
+          setPicked((p) => [...p.filter((x) => x !== id), id]);
+          setVouching(null);
+        }}
+      />
       {held ? <HeldNote /> : null}
 
       {/* Live preview: what people will see. */}
@@ -602,7 +617,7 @@ function CreateCircle({
                 return (
                   <Pressable
                     key={f.userId}
-                    onPress={() => toggle(f.userId)}
+                    onPress={() => toggle(f)}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: on }}
                     accessibilityLabel={f.name}
@@ -637,7 +652,7 @@ function CreateCircle({
         <Pressable
           onPress={() => {
             haptic.impact();
-            onCreate({ name: trimmed || null, bio: bio.trim() || null, visibility, cover, state: 'LAGOS', members: picked.map((userId) => ({ userId, vouch: 'KNOWN_PERSONALLY' as const })) });
+            onCreate({ name: trimmed || null, bio: bio.trim() || null, visibility, cover, state: 'LAGOS', members: picked.map((userId) => ({ userId, vouch: 'KNOWN_PERSONALLY' as const, confirms: said[userId] })) });
           }}
           disabled={!ok || busy}
           accessibilityRole="button"

@@ -2,6 +2,7 @@ import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text as RNText, View } from 'react-native';
 import { NOMINEE_RELATIONSHIPS, type ParticipantView, type ReceivedRecommendation } from '@alarina/shared';
+import { ConfirmedLines } from '@/features/vouch-confirms';
 import { PhotoPage } from '@/features/vouch-ui';
 import { api, errorMessage } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
@@ -113,6 +114,7 @@ export default function Vouch() {
                   </Text>
                 </View>
               </View>
+              {r.confirms.length ? <ConfirmedLines items={r.confirms} as="you" /> : null}
               {r.note ? (
                 <View style={{ flexDirection: 'row', gap: space.sm }}>
                   <RNText style={{ fontSize: 44, lineHeight: 44, fontWeight: '800', color: c.tint, fontFamily: rounded, marginTop: -4 }}>“</RNText>
@@ -120,6 +122,11 @@ export default function Vouch() {
                     {r.note}
                   </Text>
                 </View>
+              ) : null}
+              {r.confirms.length ? (
+                <Text variant="footnote" color="secondaryLabel">
+                  Accept, and the ticks show on your profile, never who said it.
+                </Text>
               ) : null}
               <ContinueButton title="Accept" arrow={false} busy={busy === r.id} onPress={() => void answer(r, true)} />
               <Button title="Not now" kind="plain" disabled={busy === r.id} onPress={() => void answer(r, false)} />

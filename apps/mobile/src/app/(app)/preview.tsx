@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
-import { INTENTION_SHORT, INTERESTS, locationLabel, type Interest, type ParticipantView } from '@alarina/shared';
+import { INTENTION_SHORT, INTERESTS, locationLabel, workLine, type Interest, type ParticipantView } from '@alarina/shared';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useLoad } from '@/lib/use-load';
 import { space } from '@/theme/tokens';
 import { Button, Loading, Text, ErrorState } from '@/ui/primitives';
+import { ConfirmedLines } from '@/features/vouch-confirms';
 import { Chips, Detail, ImmersiveProfile } from '@/features/immersive-profile';
 
 /** Your own profile, the way people in your circles see it: your Discover photos, full screen. */
@@ -15,7 +16,7 @@ export default function Preview() {
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading kind="profile" />;
   const shown = data.photos.filter((p) => p.discover).map((p) => p.position);
   // Before setup is finished there's often nothing under the photo yet: say so, with a way on.
-  const empty = !data.bio && !data.intention && !data.preferences.interests.length;
+  const empty = !data.work && !data.bio && !data.intention && !data.preferences.interests.length;
   return (
     <ImmersiveProfile
       own
@@ -23,10 +24,16 @@ export default function Preview() {
       version={data.photos[0]?.updatedAt}
       name={(me?.preferredName ?? 'You').split(' ')[0]}
       age={data.age}
+      work={data.work ? workLine(data.work) : null}
       location={data.state ? locationLabel(data.state, data.area) : null}
       badge="Preview · how your circles see you"
       onClose={() => router.back()}
     >
+      {data.vouchConfirms.length ? (
+        <Detail title="Someone who knows you">
+          <ConfirmedLines items={data.vouchConfirms} />
+        </Detail>
+      ) : null}
       {data.bio ? (
         <Detail title="About">
           <Text variant="body" style={{ fontSize: 18, lineHeight: 26 }}>

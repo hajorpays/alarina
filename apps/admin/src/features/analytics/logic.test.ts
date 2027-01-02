@@ -279,7 +279,7 @@ describe('csv', () => {
     expect(hidden).toMatchObject({ value: null, suppressed: 'yes', status: 'SUPPRESSED' });
     const zero = rows.find((r) => r.metric === 'by_age_band' && r.key === '36-40')!;
     expect(zero).toMatchObject({ value: 0, suppressed: 'no' });
-    expect(rows.find((r) => r.metric === 'marketing_spend')).toMatchObject({ status: 'NOT_TRACKED', value: null });
+    expect(rows.some((r) => r.metric === 'marketing_spend')).toBe(false); // never collected, so never listed
     expect(rows.find((r) => r.metric === 'referral_acceptance')).toMatchObject({ status: 'NO_DATA', rate: null });
     expect(rows.find((r) => r.metric === 'invitation_acceptance')).toMatchObject({ rate: 0.4, hypothesis_min: 0.35, hypothesis_max: 0.45 });
     expect(rows[0]).toMatchObject({ window_from: '2026-11-13', window_to: '2026-12-12' });
@@ -297,6 +297,13 @@ describe('csv', () => {
     expect(rows[0]).toMatchObject({ window_from: '2026-12-01', window_to: '2026-12-03' });
   });
 
+  it('hides small counts in a file even when the person saving it sees them', () => {
+    const full: TrendSeries = {
+      metric: 'signups', range: '7d', bucket: 'day', from: '2026-12-01T00:00:00.000Z', to: '2026-12-05T00:00:00.000Z', status: 'OK', firstRecordDay: '2026-12-01', minCellSize: 1,
+      points: [9, 2, 6, 0].map((value, i) => ({ bucketStart: `2026-12-0${i + 1}`, value, suppressed: false })),
+    };
+    expect(trendCsvRows([full]).map((r) => r.value)).toEqual([9, null, null, 0]);
+  });
   it('exports every heatmap cell', () => {
     const cells = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0 as number | null));
     cells[2]![14] = null;

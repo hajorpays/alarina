@@ -3,6 +3,11 @@
 
 /** Breakdown cells below this are suppressed so that nobody can be singled out. */
 export const MIN_CELL_SIZE = 5;
+/**
+ * The smallest group someone may see. Super admins can open every account, so hiding a small count
+ * from them protects nobody; everyone else keeps MIN_CELL_SIZE. Files they export still hide it.
+ */
+export const smallestCell = (roles: readonly string[]): number => (roles.includes('SUPER_ADMIN') ? 1 : MIN_CELL_SIZE);
 /** Longest reporting window, in days. */
 export const MAX_ANALYTICS_DAYS = 366;
 

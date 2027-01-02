@@ -175,8 +175,6 @@ export class SystemViewService {
     add('photos', 'Photo checks', c.safety.photoScreening && c.safety.faceCheck ? 'on' : c.safety.photoScreening || c.safety.faceCheck ? 'test' : 'off',
       [c.safety.photoScreening && 'Screening', c.safety.faceCheck && 'Face check'].filter(Boolean).join(' + ') || 'Off');
     add('sentry', 'Crash reports (Sentry)', process.env.SENTRY_DSN ? 'on' : 'off', process.env.SENTRY_DSN ? 'API reporting' : 'Add SENTRY_DSN');
-    add('sentry-read', 'Sentry issues on this page', c.monitoring.sentry ? 'on' : 'off', c.monitoring.sentry ? `${c.monitoring.sentry.projects.length} projects` : 'Add SENTRY_API_TOKEN and SENTRY_ORG');
-    add('posthog', 'Usage funnel (PostHog)', c.monitoring.posthog ? 'on' : 'off', c.monitoring.posthog ? 'Reading events' : 'Add POSTHOG_PERSONAL_API_KEY and POSTHOG_PROJECT_ID');
     return out;
   }
 }

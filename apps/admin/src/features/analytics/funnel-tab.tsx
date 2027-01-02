@@ -1,16 +1,15 @@
 'use client';
 
-import { ArrowRight, Clock4, Compass, Filter, Network, Sparkles } from 'lucide-react';
+import { ArrowRight, Clock4, Compass, Filter, Network } from 'lucide-react';
 import type { AnalyticsReport } from '@alarina/shared';
 import { Tile, TileHead } from '@/components/ui/tile';
 import { Chip } from '@/components/ui/controls';
-import { CountUp, Ring } from '@/components/ui/data';
+import { CountUp, Empty, Ring } from '@/components/ui/data';
 import { Stagger } from '@/motion/stagger';
 import type { AnalyticsData } from './data';
 import {
   buildFunnel,
   COMPARISON_TEXT,
-  countState,
   GROUP_LABEL,
   hypothesisLabel,
   pct,
@@ -19,7 +18,7 @@ import {
   type FunnelStep,
   type IntroGroup,
 } from './logic';
-import { Bar, Footnote, LoadError, RoleNote, SkeletonTile, Value } from './parts';
+import { Bar, LoadError, RoleNote, SkeletonTile, Value } from './parts';
 
 const STEP_COLORS = ['var(--hue-sky)', 'var(--hue-mint)', 'var(--hue-sand)', 'var(--accent)'];
 const GROUP_COLOR: Record<IntroGroup, string> = { platform: 'var(--hue-sky)', friends: 'var(--hue-mint)', referral: 'var(--hue-sand)' };
@@ -68,7 +67,7 @@ function Funnel({ report }: { report: AnalyticsReport }) {
             right={
               <span className="inline-flex items-center gap-2 text-[11.5px] text-fg-faint">
                 <span className="inline-block h-2.5 w-5 rounded-sm border-x-2 border-dashed border-fg/45 bg-fg/10" />
-                hypothesis
+                aim
               </span>
             }
           />
@@ -116,10 +115,6 @@ function Funnel({ report }: { report: AnalyticsReport }) {
         </Tile>
       </Stagger>
 
-      <Footnote>
-        Funnel rates aren’t suppressed (ADR 0018): their counts aren’t about a sensitive trait. The hypotheses come from the pilot plan; they’re
-        hypotheses to test, not benchmarks.
-      </Footnote>
     </div>
   );
 }
@@ -144,7 +139,7 @@ function StepRow({ step, index, color, big }: { step: FunnelStep; index: number;
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {goal && <span className="text-[11.5px] text-fg-faint">hypothesis {goal}</span>}
+          {goal && <span className="text-[11.5px] text-fg-faint">aim {goal}</span>}
           <span className={big ? 'font-display text-[24px] font-bold tabular-nums' : 'text-[16px] font-bold tabular-nums'}>
             {step.rate == null ? '—' : <CountUp value={Math.round(step.rate * 100)} format={(n) => `${n}%`} />}
           </span>
@@ -165,11 +160,10 @@ function StepRow({ step, index, color, big }: { step: FunnelStep; index: number;
 }
 
 function IntroPaths({ report }: { report: AnalyticsReport }) {
-  const rows = typeRows(report);
+  // Only the ways that have happened: a list of zeros says nothing.
+  const rows = typeRows(report).filter((r) => r.offered !== 0);
   const max = Math.max(0, ...rows.map((r) => r.offered ?? 0));
   const groups = (['platform', 'friends', 'referral'] as IntroGroup[]).filter((g) => rows.some((r) => r.group === g));
-  const cand = countState(report.introductions.platformCandidatesGenerated);
-  const across = countState(report.introductions.platformCandidatesAcrossNetworks);
   return (
     <Tile className="lg:col-span-2">
       <TileHead
@@ -180,19 +174,7 @@ function IntroPaths({ report }: { report: AnalyticsReport }) {
           </span>
         }
       />
-      <div className="mb-4 grid grid-cols-2 gap-3">
-        <div className="rounded-card bg-[var(--glass)] p-3">
-          <div className="flex items-center gap-1.5 text-[12px] text-fg-soft">
-            <Sparkles className="size-3.5" />
-            Platform candidates found
-          </div>
-          <Value state={cand.state} value={cand.value} className="mt-1 block font-display text-[26px] font-bold" />
-        </div>
-        <div className="rounded-card bg-[var(--glass)] p-3">
-          <div className="text-[12px] text-fg-soft">…across unrelated networks</div>
-          <Value state={across.state} value={across.value} className="mt-1 block font-display text-[26px] font-bold" />
-        </div>
-      </div>
+      {!groups.length && <Empty title="The first introductions land here">Circle matches, friends’ introductions and open matches each get a line.</Empty>}
       <div className="flex flex-col gap-4">
         {groups.map((g) => (
           <div key={g}>

@@ -84,8 +84,8 @@ export function Sheet({
                   phone
                     ? 'inset-x-0 bottom-0 max-h-[94dvh] rounded-t-[14px] !border-0 bg-[var(--ios-bar)] backdrop-blur-2xl backdrop-saturate-150'
                     : side === 'right'
-                      ? 'inset-2 rounded-tile sm:inset-y-3 sm:left-auto sm:right-3 sm:w-[min(560px,calc(100vw-24px))]'
-                      : 'left-1/2 top-1/2 max-h-[calc(100dvh-24px)] w-[min(460px,calc(100vw-24px))] -translate-x-1/2 -translate-y-1/2 rounded-tile',
+                      ? 'inset-2 rounded-tile !bg-bg sm:inset-y-3 sm:left-auto sm:right-3 sm:w-[min(560px,calc(100vw-24px))]'
+                      : 'left-1/2 top-1/2 max-h-[calc(100dvh-24px)] w-[min(460px,calc(100vw-24px))] -translate-x-1/2 -translate-y-1/2 rounded-tile !bg-bg',
                 )}
               >
                 {phone ? (

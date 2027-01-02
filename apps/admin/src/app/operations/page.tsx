@@ -27,6 +27,8 @@ function Operations() {
   const [tab, setTab] = useState<Tab>('switches');
   const pauses = useApi<PauseView[]>('/admin/pauses', { refetchInterval: 30_000 });
   const summary = pauseSummary(pauses.data);
+  // The API only lists this switch while the engine suggests pairs (ADR 0034); without it, a run does nothing.
+  const matching = pauses.data?.some((p) => p.surface === 'MATCHING_ENGINE') ?? false;
 
   return (
     <Page
@@ -38,7 +40,7 @@ function Operations() {
       }
     >
       {tab === 'switches' && <Switches pauses={pauses.data} loading={pauses.isLoading} error={pauses.error} onRetry={() => void pauses.refetch()} />}
-      {tab === 'matching' && <MatchingRun pauses={pauses.data} />}
+      {tab === 'matching' && matching && <MatchingRun pauses={pauses.data} />}
       {tab === 'introductions' && <IntroductionsAndReferrals />}
       {tab === 'lists' && <InvitationsSetupsPasses />}
 
@@ -48,7 +50,7 @@ function Operations() {
         onChange={setTab}
         options={[
           { value: 'switches', label: 'Switches', icon: <ToggleRight className="size-4" />, count: pauses.data?.filter((p) => p.paused).length || undefined },
-          { value: 'matching', label: 'Matching', icon: <Radio className="size-4" /> },
+          ...(matching ? [{ value: 'matching' as const, label: 'Matching', icon: <Radio className="size-4" /> }] : []),
           { value: 'introductions', label: 'Introductions & referrals', icon: <GitBranch className="size-4" /> },
           { value: 'lists', label: 'Invitations, set-ups & passes', icon: <Mailbox className="size-4" /> },
         ]}

@@ -633,6 +633,9 @@ model ParticipantProfile {
   seekingGenderEncrypted String?           @map("seeking_gender_encrypted")
   /// A short "about me" (ADR 0031). Shown on circle cards and to matches only.
   bio                    String?           @db.VarChar(300)
+  /// What they do (ADR 0084), shown like the bio. Never an employer's name or what they earn.
+  workStatus             WorkStatus?       @map("work_status")
+  workTitle              String?           @map("work_title") @db.VarChar(60)
   startedAt              DateTime          @default(now()) @map("started_at") @db.Timestamptz(3)
   activatedAt            DateTime?         @map("activated_at") @db.Timestamptz(3)
   withdrawnAt            DateTime?         @map("withdrawn_at") @db.Timestamptz(3)
@@ -649,6 +652,15 @@ model ParticipantProfile {
 
   @@index([status])
   @@map("participant_profiles")
+}
+
+/// What someone does (ADR 0084): their own answer.
+enum WorkStatus {
+  EMPLOYED
+  BUSINESS_OWNER
+  SELF_EMPLOYED
+  STUDENT
+  BETWEEN_JOBS
 }
 
 enum IntentionType {
@@ -957,6 +969,14 @@ enum RecommendationStatus {
   REVOKED
 }
 
+/// What a vouch says (ADR 0084): things the recommender personally knows. Never a guarantee.
+enum VouchConfirm {
+  SINGLE
+  SERIOUS
+  KNOWS_WORK
+  WOULD_INTRODUCE
+}
+
 /// A friend's personal recommendation (CLAUDE.md §6.5 B, invariant 4). Separate from verification.
 /// Attached to the participant's record only once they accept it.
 model Recommendation {
@@ -967,6 +987,8 @@ model Recommendation {
   acquaintance         AcquaintanceDuration?
   /// AES-256-GCM. Deleted when the recommendation is declined or withdrawn.
   noteEncrypted        String?               @map("note_encrypted")
+  /// What the recommender says they personally know (ADR 0084). Emptied when declined or withdrawn.
+  confirms             VouchConfirm[]        @default([])
   /// The participant's choice to show the note after mutual approval (never the author's name).
   shareNote            Boolean               @default(false) @map("share_note")
   /// The recommender chose not to be named to the person they recommended. Staff still see them.
@@ -1909,6 +1931,8 @@ model CircleMember {
   userId         String              @map("user_id") @db.Uuid
   status         CircleMemberStatus  @default(REQUESTED)
   vouch          CircleVouch?
+  /// What the coordinator confirms (ADR 0084): in the invite, and on the card once they say yes.
+  confirms       VouchConfirm[]      @default([])
   showInCircle   Boolean             @default(false) @map("show_in_circle")
   spotlightOptIn Boolean             @default(false) @map("spotlight_opt_in")
   /// The join request's short note to the coordinator, in their own words: AES-256-GCM ciphertext
