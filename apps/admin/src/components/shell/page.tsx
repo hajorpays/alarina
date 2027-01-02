@@ -8,18 +8,16 @@ import { allowed, NAV, type NavItem } from '@/lib/nav';
 import { Empty } from '@/components/ui/data';
 
 /**
- * A section page: big title, a line under it, a row of summary chips, actions on the right.
- * Wrap every section in this so headers look and animate the same.
+ * A section page: big title, a row of summary chips, actions on the right. No line under the
+ * title, on purpose (owner, 2027-01-02): headings say enough. Wrap every section in this so headers look and animate the same.
  */
 export function Page({
   title,
-  sub,
   chips,
   actions,
   children,
 }: {
   title: ReactNode;
-  sub?: ReactNode;
   chips?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
@@ -35,7 +33,6 @@ export function Page({
       >
         <div className="min-w-0">
           <h1 className="font-display text-[34px] font-bold leading-[41px] tracking-[0.011em] md:text-[32px] md:leading-tight md:tracking-[-0.02em]">{title}</h1>
-          {sub && <p className="mt-1 text-[15px] leading-[20px] text-fg-soft md:text-[14px] md:leading-normal">{sub}</p>}
           {chips && <div className="mt-3 flex flex-wrap gap-2">{chips}</div>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

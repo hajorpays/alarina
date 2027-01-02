@@ -31,7 +31,7 @@ export function ProfileTiles({ id, p }: { id: string; p: AdminMemberProfile }) {
   return (
     <>
       <Tile className="xl:col-span-4">
-        <TileHead title="Contact" sub="Super admin view" right={<Contact className="size-4 opacity-60" />} />
+        <TileHead title="Contact" right={<Contact className="size-4 opacity-60" />} />
         <Line label="Full name">{p.fullName ?? '—'}</Line>
         <Line label="Email">
           <span className="break-all">{p.email ?? '—'}</span>
@@ -41,7 +41,7 @@ export function ProfileTiles({ id, p }: { id: string; p: AdminMemberProfile }) {
       </Tile>
 
       <Tile className="xl:col-span-4">
-        <TileHead title="Profile" sub={p.profileStatus ? `Matchmaking profile: ${plain(p.profileStatus)}` : 'No matchmaking profile yet'} right={<MapPin className="size-4 opacity-60" />} />
+        <TileHead title="Profile" sub={p.profileStatus ? plain(p.profileStatus) : undefined} right={<MapPin className="size-4 opacity-60" />} />
         <Line label="Gender">{plain(p.gender)}</Line>
         <Line label="Looking for">{plain(p.seekingGender)}</Line>
         <Line label="Age">{p.age ?? '—'}</Line>
@@ -52,7 +52,7 @@ export function ProfileTiles({ id, p }: { id: string; p: AdminMemberProfile }) {
       </Tile>
 
       <Tile className="xl:col-span-4">
-        <TileHead title="Intentions" sub="In their own words" right={<Heart className="size-4 opacity-60" />} />
+        <TileHead title="Intentions" right={<Heart className="size-4 opacity-60" />} />
         <Line label="Looking for">{plain(p.intention)}</Line>
         <Line label="Marriage timeline">{p.marriageTimeline ? (TIMELINE[p.marriageTimeline] ?? plain(p.marriageTimeline)) : '—'}</Line>
         <Line label="Available to meet">{p.availableToMeet == null ? '—' : p.availableToMeet ? 'Yes' : 'Not right now'}</Line>
@@ -62,7 +62,7 @@ export function ProfileTiles({ id, p }: { id: string; p: AdminMemberProfile }) {
 
       {p.photoPositions.length > 0 && (
         <Tile className="xl:col-span-12">
-          <TileHead title="Photos" sub="Each photo you open is recorded in the audit log" right={<Camera className="size-4 opacity-60" />} />
+          <TileHead title="Photos" right={<Camera className="size-4 opacity-60" />} />
           <div className="flex gap-3 overflow-x-auto pb-1">
             {p.photoPositions.map((pos) => (
               <a
@@ -88,13 +88,13 @@ export function ProfileTiles({ id, p }: { id: string; p: AdminMemberProfile }) {
 
       {p.bio && (
         <Tile className="xl:col-span-6">
-          <TileHead title="About them" sub="Their profile bio" />
+          <TileHead title="About them" />
           <p className="whitespace-pre-wrap text-[14px] leading-relaxed text-fg">{p.bio}</p>
         </Tile>
       )}
 
       <Tile className={p.bio ? 'xl:col-span-6' : 'xl:col-span-12'}>
-        <TileHead title="Circles" sub="Run or joined" right={<UsersRound className="size-4 opacity-60" />} />
+        <TileHead title="Circles" right={<UsersRound className="size-4 opacity-60" />} />
         {p.circles.length ? (
           <div className="flex flex-wrap gap-1.5">
             {p.circles.map((c) => (

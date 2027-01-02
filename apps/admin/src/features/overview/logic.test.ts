@@ -11,7 +11,6 @@ import {
   pauseSummary,
   queueSize,
   rateValue,
-  summaryChips,
   visibleTotal,
 } from './logic';
 
@@ -139,30 +138,6 @@ describe('mergeTrends', () => {
       },
     ]);
     expect(rows.map((r) => r.s)).toEqual([null, 6]);
-  });
-});
-
-describe('summaryChips', () => {
-  it('puts urgent queues first and says all clear when empty', () => {
-    const chips = summaryChips({
-      reports: { value: 3, capped: false },
-      verifications: { value: 0, capped: false },
-      help: { value: 1, capped: false },
-      pauses: pauseSummary([pause(false), pause(false)]),
-    });
-    expect(chips.map((c) => c.text)).toEqual([
-      '3 reports open',
-      '1 person asking for help',
-      'Verification: all caught up',
-      'Pause switches: all running',
-    ]);
-  });
-  it('shows 100+ for a capped queue and skips figures still loading', () => {
-    const chips = summaryChips({ reports: { value: 100, capped: true }, help: { value: null, capped: false } });
-    expect(chips).toEqual([{ key: 'reports', tone: 'bad', text: '100+ reports open' }]);
-  });
-  it('names paused switches', () => {
-    expect(summaryChips({ pauses: pauseSummary([pause(true), pause(false)]) })[0]?.text).toBe('1 of 2 paused');
   });
 });
 

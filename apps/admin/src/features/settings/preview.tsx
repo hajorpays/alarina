@@ -46,7 +46,6 @@ export function Preview({ theme }: { theme: ThemeChoice }) {
             Reports
           </div>
           <CountUp value={3} className="mt-3 block font-display text-[38px] font-bold leading-none" />
-          <div className="mt-1 text-[11.5px] opacity-75">open or in review</div>
         </Tile>
 
         <Tile className="!p-4">
@@ -61,7 +60,6 @@ export function Preview({ theme }: { theme: ThemeChoice }) {
             <Sparkles className="size-4" />
             All clear
           </div>
-          <div className="mt-3 text-[11.5px] opacity-75">A solid tile turns mint when a queue is empty.</div>
         </Tile>
 
         <Tile tone="sky" className="!p-4">

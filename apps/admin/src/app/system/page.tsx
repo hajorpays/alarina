@@ -4,7 +4,7 @@ import type { PostHogView, SentryView, SystemView } from '@alarina/shared';
 import { Page, RequireSection } from '@/components/shell/page';
 import { Chip } from '@/components/ui/controls';
 import { ErrorNote, Skeleton } from '@/components/ui/data';
-import { ago, day } from '@/lib/format';
+import { ago} from '@/lib/format';
 import { useApi } from '@/lib/query';
 import { overall } from '@/features/system/logic';
 import { ComponentTile, FailuresTile, IncidentsTile, PostHogTile, ProvidersTile, QueuesTile, SentryTile } from '@/features/system/parts';
@@ -27,7 +27,6 @@ function System() {
   return (
     <Page
       title="System"
-      sub={view.data?.trackedSince ? `Uptime, failures and crash reports · watched since ${day(view.data.trackedSince)}` : 'Uptime, failures and crash reports.'}
       chips={
         <>
           <Chip tone={status.tone} dot>

@@ -171,7 +171,7 @@ export function Confirm({
         </>
       }
     >
-      {children ?? <p className="text-[13px] text-fg-soft">This is recorded in the audit log.</p>}
+      {children}
     </Sheet>
   );
 }

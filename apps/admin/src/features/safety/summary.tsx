@@ -22,7 +22,7 @@ function CountTile({
   icon: ReactNode;
   label: string;
   value: number | undefined;
-  hint: ReactNode;
+  hint?: ReactNode;
   onClick: () => void;
 }) {
   return (
@@ -33,7 +33,7 @@ function CountTile({
       tabIndex={0}
       onClick={onClick}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onClick())}
-      className="flex min-h-[156px] flex-col"
+      className="flex min-h-[124px] flex-col sm:min-h-[156px]"
     >
       <div className="flex items-center justify-between">
         <span className="inline-flex items-center gap-2 text-[13px] font-semibold opacity-85">
@@ -47,7 +47,7 @@ function CountTile({
           <CountUp value={value} className="font-display text-[46px] font-bold leading-none tracking-tight" />
           {value !== undefined && value >= QUEUE_CAP && <span className="text-[22px] font-bold">+</span>}
         </div>
-        <div className="mt-1.5 text-[12px] opacity-75">{hint}</div>
+        {hint ? <div className="mt-1.5 text-[12px] opacity-75">{hint}</div> : null}
       </div>
     </Tile>
   );
@@ -73,14 +73,14 @@ export function SafetySummary({
   const max = Math.max(1, ...cats.map((c) => c.count));
 
   return (
-    <Stagger className="grid gap-4 sm:grid-cols-2 xl:grid-cols-12">
+    <Stagger className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-12">
       <div className="xl:col-span-3">
         <CountTile
           tone={reports?.length ? 'coral' : 'glass'}
           icon={<Flag className="size-4" />}
           label="Open reports"
           value={reports?.length}
-          hint={inReview ? `${inReview} in review` : 'Oldest first below'}
+          hint={inReview ? `${inReview} in review` : undefined}
           onClick={() => go('reports')}
         />
       </div>
@@ -90,7 +90,6 @@ export function SafetySummary({
           icon={<ImageOff className="size-4" />}
           label="Photo flags"
           value={flags}
-          hint="Repeat senders of flagged photos"
           onClick={() => go('flags')}
         />
       </div>
@@ -100,11 +99,10 @@ export function SafetySummary({
           icon={<Scale className="size-4" />}
           label="Appeals waiting"
           value={appeals}
-          hint="A second look at suspensions"
           onClick={() => go('appeals')}
         />
       </div>
-      <Tile className="flex min-h-[156px] items-center gap-4 xl:col-span-3">
+      <Tile className="flex min-h-[124px] flex-col justify-center gap-2 text-center sm:min-h-[156px] sm:flex-row sm:gap-4 sm:text-left xl:col-span-3">
         {fresh === undefined ? (
           <Skeleton className="size-[104px] rounded-full" />
         ) : (
@@ -119,12 +117,11 @@ export function SafetySummary({
         )}
         <div className="min-w-0">
           <div className="text-[14px] font-semibold">Under a day old</div>
-          <p className="mt-1 text-[12px] leading-snug text-fg-soft">Share of waiting reports that arrived in the last 24 hours.</p>
         </div>
       </Tile>
       {cats.length > 0 && (
-        <Tile className="sm:col-span-2 xl:col-span-12">
-          <TileHead title="What people are reporting" sub="Waiting reports by category" />
+        <Tile className="col-span-2 xl:col-span-12">
+          <TileHead title="What people are reporting" />
           <div className="grid gap-x-8 gap-y-2.5 md:grid-cols-2">
             {cats.map((c, i) => (
               <div key={c.key} className="flex items-center gap-3 text-[12.5px]">

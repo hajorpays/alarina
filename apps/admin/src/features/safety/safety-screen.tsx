@@ -14,7 +14,7 @@ import { APPEALS, FLAGS, REPORTS } from './api';
 import { AppealsPanel } from './appeals';
 import { CaseSheet } from './case-sheet';
 import { FlagsPanel, type SafetyFlag } from './flags';
-import { countLabel, oldestFirst, oldestWaiting, waitLabel } from './logic';
+import { oldestFirst, oldestWaiting, waitLabel } from './logic';
 import { ReportsPanel, type ReportView } from './reports';
 import { SafetySummary } from './summary';
 
@@ -63,14 +63,8 @@ export function SafetyScreen() {
   return (
     <Page
       title="Safety"
-      sub="Reports, flagged photos and appeals. Every case you open is recorded."
       chips={
         <>
-          <Chip tone={openItems.length ? 'bad' : 'ok'} dot>
-            {open.data ? countLabel(openItems.length) : '—'} open {openItems.length === 1 ? 'report' : 'reports'}
-          </Chip>
-          <Chip tone={flagItems.length ? 'warn' : 'neutral'}>{flags.data ? countLabel(flagItems.length) : '—'} photo flags</Chip>
-          <Chip tone={appealItems.length ? 'accent' : 'neutral'}>{appeals.data ? countLabel(appealItems.length) : '—'} appeals waiting</Chip>
           {oldest && <Chip>Oldest waiting {waitLabel(oldest, now)}</Chip>}
         </>
       }

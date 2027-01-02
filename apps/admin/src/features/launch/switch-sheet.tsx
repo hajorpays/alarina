@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, Heart, MessagesSquare, Plus, UserRound, UsersRound, X } from 'lucide-react';
+import { ArrowRight, Check, Heart, MessagesSquare, Plus, UserRound, UsersRound, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Dialog } from 'radix-ui';
 import { useEffect, useState } from 'react';
@@ -17,9 +17,16 @@ const SEE_NOW_MS = 1100;
  * Starting Founding Circles, or opening to everyone (ADR 0083). Instead of explaining it, a small
  * phone shows Discover as it is now and then as it will be; one line, one button.
  */
-export function SwitchSheet({ open, opening, met, total, busy, error, onClose, onConfirm }: { open: boolean; /** True when this opens the pool, false when it starts Founding Circles. */ opening: boolean; met: number; total: number; busy: boolean; error: unknown; onClose: () => void; onConfirm: () => void }) {
+export function SwitchSheet({ open, opening, done, met, total, busy, error, onClose, onConfirm }: { open: boolean; /** True when this opens the pool, false when it starts Founding Circles. */ opening: boolean; /** It went through: says so, and waits for Done. */ done: boolean; met: number; total: number; busy: boolean; error: unknown; onClose: () => void; onConfirm: () => void }) {
   const calm = useCalm();
   const phone = usePhone();
+  // Done takes the same spot as Start, so an impatient extra tap must not close the good news.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!done) return setSettled(false);
+    const t = setTimeout(() => setSettled(true), 700);
+    return () => clearTimeout(t);
+  }, [done]);
   const from = phone ? { y: '100%' } : { opacity: 0, y: 24, scale: 0.97 };
   return (
     <Dialog.Root open={open} onOpenChange={(v) => !v && !busy && onClose()}>
@@ -43,12 +50,26 @@ export function SwitchSheet({ open, opening, met, total, busy, error, onClose, o
                   </div>
 
                   <div className="flex flex-col p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:p-10">
-                    <div className="flex flex-1 flex-col justify-center">
-                      <Dialog.Title className="font-display text-[36px] font-extrabold leading-[1] tracking-tighter md:text-[48px]">{opening ? 'Open to everyone?' : 'Start Founding Circles?'}</Dialog.Title>
+                    <motion.div
+                      key={done ? 'done' : 'ask'}
+                      role={done ? 'status' : undefined}
+                      className="flex flex-1 flex-col justify-center"
+                      initial={calm || !done ? false : { opacity: 0, y: 14 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: calm ? 0 : 0.32, ease: OUT }}
+                    >
+                      {done ? <Tick calm={calm} /> : null}
+                      <Dialog.Title className="font-display text-[36px] font-extrabold leading-[1] tracking-tighter md:text-[48px]">{done ? (opening ? 'You’re open' : 'It’s on') : opening ? 'Open to everyone?' : 'Start Founding Circles?'}</Dialog.Title>
                       <Dialog.Description id="launch-what" className="mt-4 text-balance text-[17px] leading-snug text-fg-soft">
-                        {opening ? 'Singles who said yes start seeing each other.' : 'Singles meet only through circles, until you open.'}
+                        {done
+                          ? opening
+                            ? 'Singles who said yes can see each other now.'
+                            : 'Discover now says “Opening soon”.'
+                          : opening
+                            ? 'Singles who said yes start seeing each other.'
+                            : 'Singles meet only through circles, until you open.'}
                       </Dialog.Description>
-                      {opening ? (
+                      {opening && !done ? (
                         <div className="mt-7 flex items-center gap-3">
                           <div className="flex gap-1.5" aria-hidden>
                             {Array.from({ length: total }, (_, i) => (
@@ -58,22 +79,22 @@ export function SwitchSheet({ open, opening, met, total, busy, error, onClose, o
                           <span className="text-[14px] font-semibold">{`${met} of ${total} goals met`}</span>
                         </div>
                       ) : null}
-                    </div>
+                    </motion.div>
                     {error ? <div className="mt-5"><ActionError error={error} /></div> : null}
                     <button
-                      onClick={onConfirm}
+                      onClick={done ? () => settled && onClose() : onConfirm}
                       disabled={busy}
                       aria-busy={busy}
-                      className="group relative mt-8 flex h-16 w-full items-center justify-between overflow-hidden rounded-full bg-accent pl-7 pr-2.5 text-[18px] font-bold text-accent-fg transition-transform active:scale-[0.98]"
+                      className={cn(done ? 'bg-fg text-bg' : 'bg-accent text-accent-fg', 'group relative mt-8 flex h-16 w-full items-center justify-between overflow-hidden rounded-full pl-7 pr-2.5 text-[18px] font-bold transition-[transform,background-color] active:scale-[0.98]')}
                     >
                       {/* Busy: the button is the progress bar (docs/motion.md). */}
                       {busy ? <motion.span aria-hidden className="absolute inset-y-0 left-0 bg-black/15" initial={{ width: 0 }} animate={{ width: '92%' }} transition={{ duration: calm ? 0 : 2.4, ease: 'easeOut' }} /> : null}
-                      <span className="relative">{busy ? (opening ? 'Opening…' : 'Starting…') : opening ? 'Open now' : 'Start now'}</span>
+                      <span className="relative">{done ? 'Done' : busy ? (opening ? 'Opening…' : 'Starting…') : opening ? 'Open now' : 'Start now'}</span>
                       <span className="relative grid size-11 place-items-center rounded-full bg-white text-[#111114] transition-transform group-hover:translate-x-0.5">
-                        <ArrowRight className="size-5" />
+                        {done ? <Check className="size-5" strokeWidth={3} /> : <ArrowRight className="size-5" />}
                       </span>
                     </button>
-                    <p className="mt-4 text-center text-[13.5px] text-fg-soft">You can switch back any time.</p>
+                    <p className="mt-4 text-center text-[13.5px] text-fg-soft">{done ? 'Reaches everyone within 10 seconds.' : 'You can switch back any time.'}</p>
                   </div>
 
                   <Dialog.Close disabled={busy} aria-label="Close" className="absolute right-4 top-4 grid size-11 place-items-center rounded-full text-white transition-transform active:scale-90 md:right-5 md:top-5 md:text-fg">
@@ -86,6 +107,15 @@ export function SwitchSheet({ open, opening, met, total, busy, error, onClose, o
         )}
       </AnimatePresence>
     </Dialog.Root>
+  );
+}
+
+/** A tick that draws itself: the change went through. */
+function Tick({ calm }: { calm: boolean }) {
+  return (
+    <svg viewBox="0 0 52 40" className="mb-5 h-12 w-16 fill-none stroke-accent" aria-hidden>
+      <motion.path d="M4 21 L19 35 L48 5" strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" initial={calm ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: calm ? 0 : 0.42, ease: OUT }} />
+    </svg>
   );
 }
 

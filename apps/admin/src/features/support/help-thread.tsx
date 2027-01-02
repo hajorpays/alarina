@@ -201,7 +201,7 @@ function Composer({ t, path }: { t: HelpAdminThread; path: string }) {
       </div>
       {reply.error ? <ErrorNote error={new Error(staffMessage(reply.error))} /> : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11.5px] text-fg-faint">Ctrl + Enter to send · every view and reply is logged</span>
+        <span className="text-[11.5px] text-fg-faint"><span className="max-md:hidden">Ctrl + Enter to send</span></span>
         {closed ? (
           <Button size="sm" variant="ghost" busy={reopen.isPending} onClick={() => setStatus('reopen')} icon={<RotateCcw className="size-3.5" />}>
             Reopen

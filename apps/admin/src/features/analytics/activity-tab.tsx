@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarClock, CalendarDays, Clock3, LineChart } from 'lucide-react';
+import { CalendarClock, CalendarDays, LineChart } from 'lucide-react';
 import { motion } from 'motion/react';
 import { TREND_METRICS, type ActivityMetric, type TrendBucket, type TrendMetric } from '@alarina/shared';
 import { Tile, TileHead } from '@/components/ui/tile';
@@ -56,7 +56,7 @@ export function ActivityTab({
           <MiniTrend key={m} data={data} metric={m} />
         ))}
       </Stagger>
-      <Footnote>The rhythm uses Lagos time; trends use UTC days or weeks from Monday.</Footnote>
+      <Footnote />
     </div>
   );
 }
@@ -78,7 +78,6 @@ function Rhythm({ data, metric, onMetric }: { data: AnalyticsData; metric: Activ
               Weekly rhythm
             </span>
           }
-          sub="By weekday and hour, Lagos time"
           right={
             <Segmented
               label="Rhythm metric"
@@ -146,10 +145,6 @@ function Rhythm({ data, metric, onMetric }: { data: AnalyticsData; metric: Activ
                 </span>
               </div>
             ))}
-            <p className="mt-1 flex items-center gap-1.5 text-[11.5px] text-fg-faint">
-              <Clock3 className="size-3.5" />
-              Totals leave hidden hours out.
-            </p>
           </div>
         )}
       </Tile>

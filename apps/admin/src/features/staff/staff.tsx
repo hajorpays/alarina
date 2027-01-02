@@ -1,7 +1,7 @@
 'use client';
 
 import { useQueries } from '@tanstack/react-query';
-import { Check, KeyRound, Plus, Search, ShieldCheck, UserRound } from 'lucide-react';
+import { Check, KeyRound, Plus, Search, UserRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { ADMIN_ROLES, type AdminMemberRow, type AdminPage, type AdminRole, type Role } from '@alarina/shared';
@@ -34,25 +34,20 @@ export function Staff() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Stagger className="grid gap-4 sm:grid-cols-3">
+      <Stagger className="grid grid-cols-2 gap-4">
         <Tile tone="sky">
           <div className="text-[12.5px] font-medium opacity-75">Staff</div>
           <CountUp value={loading ? null : roster.length} className="mt-1 block font-display text-[40px] font-bold leading-none tracking-tight" />
-          <div className="mt-1.5 text-[12px] opacity-70">Accounts with any staff role</div>
         </Tile>
         <Tile tone={supers > 3 ? 'sand' : 'glass'}>
           <div className="text-[12.5px] font-medium opacity-75">Super admins</div>
           <CountUp value={loading ? null : supers} className="mt-1 block font-display text-[40px] font-bold leading-none tracking-tight" />
-          <div className="mt-1.5 text-[12px] opacity-70">{supers > 3 ? 'Worth trimming to the few who need it' : 'Kept to the few who need it'}</div>
-        </Tile>
-        <Tile className="flex flex-col justify-between gap-2">
-          <ShieldCheck className="size-6 text-accent" />
-          <p className="text-[13px] text-fg-soft">Give each person only the role their work needs. Staff accounts can’t use the member app.</p>
+          {supers > 3 ? <div className="mt-1.5 text-[12px] opacity-70">Worth trimming</div> : null}
         </Tile>
       </Stagger>
 
       <Tile>
-        <TileHead title="Team" sub="Tap someone to manage their roles" />
+        <TileHead title="Team" />
         {error ? (
           <ErrorNote error={error} onRetry={() => lists.forEach((l) => void l.refetch())} />
         ) : loading ? (
@@ -118,7 +113,7 @@ function Lookup({ onOpen }: { onOpen: (r: AdminMemberRow) => void }) {
 
   return (
     <Tile>
-      <TileHead title="Add someone" sub="Find their account by whole email address or account id" />
+      <TileHead title="Add someone" />
       <form onSubmit={submit} className="flex flex-wrap gap-2">
         <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="name@company.com or a1b2c3d4…" aria-label="Email or account id" maxLength={254} className="h-10 max-w-md flex-1" />
         <Button type="submit" variant="primary" icon={<Search className="size-4" />} busy={q.isFetching}>
@@ -146,7 +141,6 @@ function Lookup({ onOpen }: { onOpen: (r: AdminMemberRow) => void }) {
             </span>
           </button>
         ))}
-        <p className="text-[12px] text-fg-faint">Tip: account ids appear in the audit log and member lookup.</p>
       </div>
     </Tile>
   );
@@ -218,7 +212,6 @@ function PersonSheet({ row, onClose, onChanged }: { row: AdminMemberRow | null; 
                           {ROLE_ACCESS[role].title}
                         </div>
                         <p className="mt-1 text-[12.5px] text-fg-soft">{ROLE_ACCESS[role].can}</p>
-                        <p className="mt-0.5 text-[12px] text-fg-faint">{ROLE_ACCESS[role].never}</p>
                         {blocked && <p className="mt-1 text-[12px] text-warn">{blocked}</p>}
                       </div>
                       <Button
@@ -246,7 +239,7 @@ function PersonSheet({ row, onClose, onChanged }: { row: AdminMemberRow | null; 
                     <KeyRound className="size-4 text-fg-soft" />
                     Authenticator app
                   </div>
-                  <p className="mt-1 text-[12.5px] text-fg-soft">{self ? 'Another super admin has to reset yours.' : 'Lost their phone? Reset it so they can set up a new one.'}</p>
+                  <p className="mt-1 text-[12.5px] text-fg-soft">{self ? 'Another super admin has to reset yours.' : 'Reset it if they lost their phone.'}</p>
                 </div>
                 <Button
                   size="sm"
@@ -276,21 +269,20 @@ function PersonSheet({ row, onClose, onChanged }: { row: AdminMemberRow | null; 
         error={roleAction.error}
         onConfirm={confirmChange}
       >
-        <p className="text-[12.5px] text-fg-faint">Needs a recent sign-in. Recorded in the audit log.</p>
       </ConfirmSheet>
 
       <ConfirmSheet
         open={resetting}
         onOpenChange={(v) => !reset.isPending && setResetting(v)}
         title="Reset their authenticator?"
-        effect={`${name}’s authenticator app is removed and every session they have ends now. They set up a new one when they next sign in.`}
+        effect={`${name}’s authenticator is removed and they’re signed out everywhere.`}
         confirmLabel="Reset authenticator"
         tone="danger"
         busy={reset.isPending}
         error={reset.error}
         onConfirm={confirmReset}
       >
-        <p className="text-[12.5px] text-fg-faint">Only do this once you’re sure it’s really them asking. Recorded in the audit log.</p>
+        <p className="text-[12.5px] text-fg-faint">Only once you’re sure it’s really them asking.</p>
       </ConfirmSheet>
     </>
   );

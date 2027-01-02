@@ -41,11 +41,10 @@ export function RecommendersScreen() {
   return (
     <Page
       title="Recommenders"
-      sub="You approve recommenders. They vouch for the singles they bring in, so every member traces back to someone you trust."
     >
       <div className={cn('grid gap-4', wide && 'grid-cols-[minmax(320px,420px)_minmax(0,1fr)]')}>
         <Tile className="flex max-h-[calc(100dvh-240px)] min-h-[420px] flex-col">
-          <TileHead title="Applications and recommenders" sub="Oldest waiting first" right={<ShieldCheck className="size-5 text-fg-faint" />} />
+          <TileHead title="Applications" right={<ShieldCheck className="size-5 text-fg-faint" />} />
           <Segmented
             label="Recommender status"
             size="sm"
@@ -105,7 +104,7 @@ export function RecommendersScreen() {
             )}
           </Tile>
         ) : (
-          <Sheet open={!!selected} onOpenChange={(o) => !o && setSelected(null)} title="Recommender" description="Their application and track record.">
+          <Sheet open={!!selected} onOpenChange={(o) => !o && setSelected(null)} title="Recommender">
             {selected && <Detail key={selected} userId={selected} />}
           </Sheet>
         )}
@@ -186,7 +185,6 @@ function Detail({ userId }: { userId: string }) {
           <div className="rounded-card bg-[var(--glass)] p-3">
             <p className="text-[12px] font-semibold uppercase tracking-wide text-fg-faint">How they’re doing</p>
             <p className={cn('mt-1 text-[15px] font-semibold', health.tone === 'bad' && 'text-bad', health.tone === 'warn' && 'text-warn')}>{health.text}</p>
-            <p className="mt-1 text-[12.5px] text-fg-faint">Counts only. Open a member from Members or Safety for detail.</p>
           </div>
         </section>
       )}
@@ -198,8 +196,8 @@ function Detail({ userId }: { userId: string }) {
           <h3 className="text-[14px] font-semibold">{asking === 'DECLINE' ? 'Why not this time?' : 'Why pause them?'}</h3>
           <p className="text-[12.5px] text-fg-soft">
             {asking === 'DECLINE'
-              ? 'They aren’t told the reason. They can apply again after 30 days.'
-              : 'They can’t bring anyone new in or recommend anyone. People they already vouched for keep their place.'}
+              ? 'They aren’t told why. They can apply again in 30 days.'
+              : 'They can’t bring in anyone new. People they vouched for stay.'}
           </p>
           <div className="flex flex-wrap gap-2">
             {Object.entries(reasons).map(([key, label]) => (

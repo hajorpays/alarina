@@ -140,7 +140,7 @@ function Setups() {
   const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <Tile>
-      <TileHead title="Friend set-ups" sub="Profiles a coordinator set up for a friend. No names, emails or photos." />
+      <TileHead title="Friend set-ups" />
       {q.error ? (
         <ErrorNote error={q.error} onRetry={() => void q.refetch()} />
       ) : (
@@ -167,7 +167,6 @@ function Passes() {
     <Tile>
       <TileHead
         title="Circle passes"
-        sub="Never who holds one"
         right={
           <Segmented
             size="sm"

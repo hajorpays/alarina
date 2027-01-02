@@ -17,16 +17,16 @@ const STATE_COLOR: Record<AdminCircleState, string> = {
   LISTED: 'var(--accent)',
 };
 
-function Big({ tone, icon, label, value, hint }: { tone: TileTone; icon: ReactNode; label: string; value: number; hint: ReactNode }) {
+function Big({ tone, icon, label, value, hint, className }: { tone: TileTone; icon: ReactNode; label: string; value: number; hint?: ReactNode; className?: string }) {
   return (
-    <Tile tone={tone} className="flex min-h-[150px] flex-col xl:col-span-4">
+    <Tile tone={tone} className={cn('flex min-h-[120px] flex-col sm:min-h-[150px] xl:col-span-4', className)}>
       <span className="inline-flex items-center gap-2 text-[13px] font-semibold opacity-85">
         {icon}
         {label}
       </span>
       <div className="mt-auto">
         <CountUp value={value} className="font-display text-[46px] font-bold leading-none tracking-tight" />
-        <div className="mt-1.5 text-[12px] opacity-75">{hint}</div>
+        {hint ? <div className="mt-1.5 text-[12px] opacity-75">{hint}</div> : null}
       </div>
     </Tile>
   );
@@ -50,9 +50,9 @@ export function CirclesSummary({
   const calm = useCalm();
   if (loading) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-12">
-        <Skeleton className="h-[190px] rounded-tile xl:col-span-6" />
-        <Skeleton className="h-[190px] rounded-tile xl:col-span-6" />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-12">
+        <Skeleton className="h-[190px] rounded-tile max-sm:col-span-2 xl:col-span-6" />
+        <Skeleton className="h-[190px] rounded-tile max-sm:col-span-2 xl:col-span-6" />
         {[0, 1, 2].map((i) => (
           <Skeleton key={i} className="h-[150px] rounded-tile xl:col-span-4" />
         ))}
@@ -62,8 +62,8 @@ export function CirclesSummary({
   const soFar = more ? ' so far' : '';
 
   return (
-    <Stagger className="grid gap-4 sm:grid-cols-2 xl:grid-cols-12">
-      <Tile tone="ink" className="flex min-h-[190px] flex-col xl:col-span-6">
+    <Stagger className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-12">
+      <Tile tone="ink" className="flex min-h-[190px] flex-col max-sm:col-span-2 xl:col-span-6">
         <span className="inline-flex items-center gap-2 text-[13px] font-semibold opacity-85">
           <UsersRound className="size-4" />
           Circles in view{soFar}
@@ -100,7 +100,7 @@ export function CirclesSummary({
         </div>
       </Tile>
 
-      <div className="grid grid-cols-3 gap-4 sm:col-span-2 xl:col-span-6" data-stagger>
+      <div className="col-span-2 grid grid-cols-3 gap-3 sm:gap-4 xl:col-span-6" data-stagger>
         {ADMIN_CIRCLE_STATES.map((st) => {
           const on = filter === st;
           const pick = () => onFilter(on ? 'ALL' : st);
@@ -118,7 +118,6 @@ export function CirclesSummary({
               <Ring value={share(s, st)} size={88} stroke={8} color={STATE_COLOR[st]} label={<CountUp value={s.byState[st]} />} />
               <div>
                 <div className="text-[13.5px] font-semibold">{CIRCLE_STATE[st].label}</div>
-                <div className="text-[11.5px] text-fg-soft">{on ? 'Showing only these' : CIRCLE_STATE[st].hint}</div>
               </div>
             </Tile>
           );
@@ -130,21 +129,20 @@ export function CirclesSummary({
         icon={<DoorOpen className="size-4" />}
         label="Open join requests"
         value={s.openJoinRequests}
-        hint={s.waiting ? `Waiting in ${s.waiting} ${s.waiting === 1 ? 'circle' : 'circles'}` : 'Coordinators are all caught up'}
+        hint={s.waiting ? `In ${s.waiting} ${s.waiting === 1 ? 'circle' : 'circles'}` : undefined}
       />
       <Big
         tone={s.sisterActive ? 'sky' : 'glass'}
         icon={<Link2 className="size-4" />}
         label="Sister circles running"
         value={s.sisterActive}
-        hint="Circles paired for 7 days"
       />
       <Big
         tone={s.activePasses ? 'mint' : 'glass'}
         icon={<Ticket className="size-4" />}
         label="Active passes"
         value={s.activePasses}
-        hint="Friends browsing a circle right now"
+        className="max-xl:col-span-2"
       />
     </Stagger>
   );

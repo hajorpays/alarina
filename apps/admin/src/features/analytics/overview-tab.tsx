@@ -73,7 +73,7 @@ export function OverviewTab({ data, range, bucket, onBucket }: { data: Analytics
         </div>
         <CountsTile data={data} />
       </Stagger>
-      <Footnote>Trends are UTC days or weeks from Monday.</Footnote>
+      <Footnote />
     </div>
   );
 }
@@ -141,7 +141,6 @@ function ChartTile({ data, range, bucket, onBucket }: { data: AnalyticsData; ran
   const loading = qs.some((x) => x.q.isLoading && !x.q.data);
   const error = qs.find((x) => x.q.error)?.q.error;
   const rows = mergeTrends(qs.map((x) => ({ key: x.key, data: x.q.data })));
-  const anyHidden = qs.some((x) => x.q.data?.points.some((p) => p.suppressed));
   const quiet = !loading && qs.every((x) => x.q.data?.status === 'NO_DATA');
   const days = range === '7d' ? 7 : range === '30d' ? 30 : 90;
 
@@ -199,9 +198,6 @@ function ChartTile({ data, range, bucket, onBucket }: { data: AnalyticsData; ran
             })}
           </div>
           <StackedBars key={`${group}-${bucket}-${range}`} data={rows} xKey="label" series={series} height={260} />
-          <p className="mt-2 text-[11.5px] text-fg-faint">
-            {anyHidden ? 'Gaps are hidden small numbers or days before we had data, never zero.' : 'Gaps are days before we had data, never zero.'}
-          </p>
         </>
       )}
     </Tile>
@@ -245,7 +241,6 @@ function RatesTile({ data }: { data: AnalyticsData }) {
             Both said yes
           </span>
         }
-        sub="Introductions decided in the window"
       />
       <div className="grid place-items-center py-2">
         <Ring value={v ?? 0} size={152} stroke={13} label={pct(v)} sub={goal ? `hypothesis ${goal}` : undefined} />
@@ -293,14 +288,6 @@ function WhereTile({ data }: { data: AnalyticsData }) {
         ]
       : []),
   ];
-  const sub: Record<Where, string> = {
-    activity: 'Everything counted in the window, by kind',
-    age: 'Active, eligible people by age band',
-    area: 'Active, eligible people by state',
-    intention: 'Active, eligible people by intention',
-    reports: 'Reports in the window, by category',
-    feedback: 'Ratings in the window, 1 to 5',
-  };
   if (!options.length) return null;
   return (
     <Tile className="h-full">
@@ -311,7 +298,6 @@ function WhereTile({ data }: { data: AnalyticsData }) {
             Where it went
           </span>
         }
-        sub={sub[view]}
       />
       {options.length > 1 && <Segmented label="Breakdown" size="sm" className="mb-4 flex-wrap" value={view} onChange={setView} options={options} />}
       {view === 'activity' ? (
@@ -417,7 +403,6 @@ function CountsTile({ data }: { data: AnalyticsData }) {
             Pilot counts
           </span>
         }
-        sub="In the window"
       />
       <dl className="flex flex-col divide-y divide-edge text-[13px]">
         {items.map((it) => {

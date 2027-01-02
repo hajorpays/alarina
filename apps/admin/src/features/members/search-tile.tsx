@@ -77,7 +77,6 @@ export function SearchTile({
       {!compact && (
         <div className="mb-4">
           <h2 className="font-display text-[22px] font-bold tracking-tight">Look up an account</h2>
-          <p className="mt-0.5 text-[13px] text-fg-soft">By full email or member ID. Only the person a ticket is about.</p>
         </div>
       )}
       <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -102,7 +101,7 @@ export function SearchTile({
               setText(e.target.value);
               if (message) setMessage(null);
             }}
-            placeholder={open ? 'A name, an email or a member ID' : 'name@example.com or a member ID'}
+            placeholder={open ? 'Name, email or ID' : 'Full email or member ID'}
             aria-label="Full email address or member ID"
             aria-invalid={!!message}
             autoComplete="off"
@@ -171,7 +170,6 @@ export function SearchTile({
                   onChange={(r) => submitIfReady({ ...filters, role: r === 'ANY' ? null : r })}
                   options={[{ value: 'ANY', label: 'Any' }, ...ADMIN_ROLES.map((r) => ({ value: r, label: roleLabel(r) }))]}
                 />
-                <p className="mt-2 text-[11.5px] text-fg-faint">With an empty box, a role lists staff with it. Members are never listed.</p>
               </div>
             </div>
           </motion.div>

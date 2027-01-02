@@ -6,7 +6,7 @@ import { Staff } from '@/features/staff/staff';
 export default function Section() {
   return (
     <RequireSection href="/staff">
-      <Page title="Staff" sub="The right access for each person, and nothing more.">
+      <Page title="Staff">
         <Staff />
       </Page>
     </RequireSection>

@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'motion/react';
-import { ArrowLeft, Mail, ShieldCheck, Smartphone } from 'lucide-react';
+import { ArrowLeft, Mail, ShieldCheck} from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { emailProblem, type OtpRequestResponse } from '@alarina/shared';
 import { api, ApiError } from '@/lib/api';
@@ -115,9 +115,9 @@ function SignIn() {
         title={step === 'email' ? 'Welcome back' : step === 'code' ? 'Check your inbox' : 'One quick thing'}
         sub={
           step === 'email' ? (
-            'Sign in with your staff email. We’ll send you a 6-digit code.'
+            null
           ) : step === 'consent' ? (
-            'Your first sign-in. Please confirm this before we open the dashboard.'
+            'Your first sign-in.'
           ) : (
             <>
               We sent a code to <span className="font-semibold text-fg">{email.trim()}</span>.
@@ -265,18 +265,14 @@ function TwoFactor({ enrolled }: { enrolled: boolean }) {
         title={needsSetup ? 'One more lock' : setup ? 'Add MyAlárinà to your app' : 'Authenticator code'}
         sub={
           needsSetup
-            ? 'Staff tools need a code from an authenticator app once each session.'
+            ? 'Use an authenticator app: Google, Microsoft, Authy or 1Password.'
             : setup
-              ? 'Add this key in your authenticator app, then enter the 6-digit code it shows.'
-              : 'Open your authenticator app and enter the 6-digit code for MyAlárinà.'
+              ? 'Add this key, then enter the code it shows.'
+              : 'The 6-digit code from your app.'
         }
       >
         {needsSetup ? (
           <div className="flex flex-col gap-4">
-            <div className="flex items-start gap-3 rounded-card bg-accent-soft p-4 text-[13.5px] leading-relaxed">
-              <Smartphone className="mt-0.5 size-5 shrink-0 text-accent" />
-              <span>Google Authenticator, Microsoft Authenticator, Authy or 1Password all work. It takes about a minute.</span>
-            </div>
             {error ? <ErrorNote error={error} /> : null}
             <Button variant="primary" busy={busy} onClick={() => void start()} className="!h-12" icon={<ShieldCheck className="size-4" />}>
               Set up my authenticator
@@ -325,7 +321,7 @@ function NotStaff() {
   const { signOut } = useSession();
   return (
     <AuthShell>
-      <AuthCard stepKey="not-staff" title="This one’s for the team" sub="This account doesn’t have access to the admin dashboard. Members use the MyAlárinà app.">
+      <AuthCard stepKey="not-staff" title="This one’s for the team" sub="Members use the MyAlárinà app.">
         <Button variant="primary" className="!h-12 w-full" onClick={() => void signOut()}>
           Sign out
         </Button>

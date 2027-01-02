@@ -63,12 +63,12 @@ export function SignOutMember() {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
       <Tile>
-        <TileHead title="Sign a member out everywhere" sub="For a lost phone or a suspected takeover." right={<LogOut className="size-5 text-fg-faint" />} />
+        <TileHead title="Sign a member out everywhere" right={<LogOut className="size-5 text-fg-faint" />} />
         <form onSubmit={submit} noValidate className="flex flex-col gap-5">
           <Field
             label="Their mobile number or email"
             htmlFor="signout-contact"
-            hint={touched && !contactOk ? 'Enter a Nigerian mobile number or an email address.' : 'Used once for this request; it isn’t logged.'}
+            hint={touched && !contactOk ? 'Enter a Nigerian mobile number or an email address.' : undefined}
           >
             <Input
               id="signout-contact"
@@ -173,7 +173,7 @@ export function SignOutMember() {
         open={asking}
         onOpenChange={(o) => !o && !action.isPending && setAsking(false)}
         title="Sign out everywhere?"
-        description="If an account uses this, it is signed out on every device right away."
+        description="Signs them out on every device."
         footer={
           <>
             <Button size="sm" variant="ghost" onClick={() => setAsking(false)} disabled={action.isPending}>

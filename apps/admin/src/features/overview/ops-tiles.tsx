@@ -17,7 +17,7 @@ export function PeopleTile({ data, canOpenMembers }: { data: OpsOverview; canOpe
     <MorphTile
       id="people"
       title="People"
-      description={`Totals only, never anyone in particular · checked ${ago(data.checkedAt)}`}
+      description={`Checked ${ago(data.checkedAt)}`}
       className="min-h-[248px]"
       footer={
         canOpenMembers ? (
@@ -128,7 +128,7 @@ export function PausesTile({ data, href }: { data: OpsOverview; href: string | n
         <Ring value={s.share} size={104} stroke={10} color="var(--tile-fg)" label={`${s.running}/${s.total}`} sub="running" />
         <div className="min-w-0 text-[12.5px]">
           {s.allRunning ? (
-            <p className="font-medium">Everything is running smoothly.</p>
+            <p className="font-medium">All running</p>
           ) : (
             <ul className="space-y-1">
               {paused.map((p) => (

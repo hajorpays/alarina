@@ -3,11 +3,10 @@
 import type { AdminAccountStatus, AdminMemberListRow } from '@alarina/shared';
 import { Users } from 'lucide-react';
 import { useMemo } from 'react';
-import { Button, Chip } from '@/components/ui/controls';
+import { Button } from '@/components/ui/controls';
 import { ErrorNote, Skeleton } from '@/components/ui/data';
 import { Tile } from '@/components/ui/tile';
 import { Stagger } from '@/motion/stagger';
-import { AuditNote } from './bits';
 import { ACCOUNT_STATUS } from './logic';
 import { useQuietPages } from './quiet';
 import { Row } from './results';
@@ -38,10 +37,8 @@ export function AllMembers({ status, onOpen }: { status: AdminAccountStatus | nu
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <span className="flex items-center gap-2 text-[13px] font-semibold text-fg-soft">
           <Users className="size-4" />
-          All members{status ? ` · ${ACCOUNT_STATUS[status].label}` : ''} · newest first
-          <Chip tone="accent">Super admin only</Chip>
+          All members{status ? ` · ${ACCOUNT_STATUS[status].label}` : ''}
         </span>
-        <AuditNote>Each page you load is recorded in the audit log.</AuditNote>
       </div>
 
       {items.length === 0 ? (

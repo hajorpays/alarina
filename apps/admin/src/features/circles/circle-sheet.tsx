@@ -9,7 +9,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { allowed, NAV } from '@/lib/nav';
 import { day } from '@/lib/format';
 import { useStaff } from '@/lib/session';
-import { AuditNote, CopyId, Line, SectionLabel } from '../members/bits';
+import { CopyId, Line, SectionLabel } from '../members/bits';
 import { useQuietApi } from '../members/quiet';
 import { CIRCLE_STATE, circleName, openingLabel, openingProgress, VISIBILITY } from './logic';
 
@@ -110,12 +110,10 @@ export function CircleSheet({ row, open, onOpenChange }: { row: AdminCircleRow |
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-[12px] text-fg-faint">Ids and join dates only, for safety work.</p>
             </div>
           )}
           {d && d.members === null && <p className="text-[12.5px] text-fg-soft">Who’s in a circle stays private for your role.</p>}
 
-          <AuditNote>Opening a circle is recorded in the audit log.</AuditNote>
         </div>
       )}
     </Sheet>

@@ -6,7 +6,6 @@ import { Button, Chip } from '@/components/ui/controls';
 import { ErrorNote, Skeleton } from '@/components/ui/data';
 import { Tile } from '@/components/ui/tile';
 import { day, shortId } from '@/lib/format';
-import { AuditNote } from './bits';
 import { ACCOUNT_STATUS, MATCHMAKING_STATUS, roleChips, VERIFICATION } from './logic';
 
 export function Row({ m, onOpen }: { m: AdminMemberRow; onOpen: (m: AdminMemberRow) => void }) {
@@ -35,8 +34,8 @@ export function Row({ m, onOpen }: { m: AdminMemberRow; onOpen: (m: AdminMemberR
         <Chip tone={status.tone} dot>
           {status.label}
         </Chip>
-        <Chip tone={v.tone}>{v.label}</Chip>
-        <Chip tone={mm.tone}>{mm.label}</Chip>
+        {v.label !== 'Not started' && <Chip tone={v.tone}>{v.label}</Chip>}
+        {mm.label !== 'Not started' && <Chip tone={mm.tone}>{mm.label}</Chip>}
         {roleChips(m.roles).map((r) => (
           <Chip key={r.role} tone={r.staff ? 'accent' : 'neutral'}>
             {r.label}
@@ -87,7 +86,6 @@ export function Results({
             ? 'Try a different role or status.'
             : 'Check the spelling of the email, or use the member ID from the ticket.'}
         </p>
-        <AuditNote className="mt-3">The search itself is recorded, without what you typed.</AuditNote>
       </Tile>
     );
   }
@@ -97,7 +95,6 @@ export function Results({
         <span className="text-[13px] font-semibold text-fg-soft">
           {items.length} {items.length === 1 ? 'account' : 'accounts'} found
         </span>
-        <AuditNote>This search is recorded in the audit log, without what you typed.</AuditNote>
       </div>
       {items.map((m) => (
         <Row key={m.id} m={m} onOpen={onOpen} />

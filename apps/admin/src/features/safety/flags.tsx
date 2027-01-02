@@ -60,10 +60,6 @@ export function FlagsPanel({
 
   return (
     <div>
-      <p className="mb-3 text-[12.5px] text-fg-soft">
-        Raised when one person sends several chat photos our check thinks may be sexual. The photos stay blurred in the chats; you
-        see counts only. Marking a flag reviewed doesn’t change the account — to act, decide a report about them.
-      </p>
       {items.length === 0 ? (
         <Tile>
           <Empty title="All clear">The photo check hasn’t raised anything that needs you.</Empty>

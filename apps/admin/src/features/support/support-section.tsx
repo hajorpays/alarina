@@ -9,7 +9,6 @@ import { useCalm } from '@/lib/appearance';
 import { useStaff } from '@/lib/session';
 import { ago, day } from '@/lib/format';
 import { Page } from '@/components/shell/page';
-import { Chip } from '@/components/ui/controls';
 import { CountUp, useNow } from '@/components/ui/data';
 import { PillTabs, type TabOption } from '@/components/ui/tabs';
 import { Tile, type TileTone } from '@/components/ui/tile';
@@ -36,7 +35,6 @@ export function SupportSection() {
 
   const waitingCount = waiting.data?.length ?? null;
   const repliedCount = replied.data?.length ?? null;
-  const openThreads = waitingCount != null && repliedCount != null ? waitingCount + repliedCount : null;
   const privacyOpen = privacy.data ? privacy.data.filter(isOpenRequest).length : null;
   const nextDue = soonestDue(privacy.data, now);
   // The API lists oldest waiting first.
@@ -57,27 +55,6 @@ export function SupportSection() {
   return (
     <Page
       title="Support"
-      sub="Help from members, data requests and account sign-outs."
-      chips={
-        <>
-          {canHelp && (
-            <Chip tone="neutral">
-              <CountUp value={openThreads} /> open threads
-            </Chip>
-          )}
-          {canHelp && (
-            <Chip tone={waitingCount ? 'warn' : 'ok'} dot>
-              <CountUp value={waitingCount} /> unanswered
-            </Chip>
-          )}
-          {canAgent && (
-            <Chip tone={nextDue && nextDue.tone !== 'ok' ? 'bad' : privacyOpen ? 'accent' : 'ok'}>
-              <CalendarClock className="size-3" />
-              {privacy.isLoading ? '—' : nextDue ? `Next data request: ${deadlineLabel(nextDue).toLowerCase()}` : 'Data requests on track'}
-            </Chip>
-          )}
-        </>
-      }
     >
       <Stagger className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {canHelp && (
@@ -86,7 +63,7 @@ export function SupportSection() {
             icon={<Timer className="size-5" />}
             label="Waiting on the team"
             value={waitingCount}
-            hint={oldestWaiting ? `Oldest ${ago(oldestWaiting)}` : 'Everyone has an answer'}
+            hint={oldestWaiting ? `Oldest ${ago(oldestWaiting)}` : undefined}
             onClick={() => setTab('help')}
           />
         )}
@@ -96,7 +73,6 @@ export function SupportSection() {
             icon={<MessageCircleReply className="size-5" />}
             label="Replied, with members"
             value={repliedCount}
-            hint="Waiting on their next message"
             onClick={() => setTab('help')}
           />
         )}
@@ -106,7 +82,6 @@ export function SupportSection() {
             icon={<FileText className="size-5" />}
             label="Open data requests"
             value={privacyOpen}
-            hint="Corrections and objections"
             onClick={() => setTab('data')}
           />
         )}
@@ -116,7 +91,7 @@ export function SupportSection() {
             icon={<CalendarClock className="size-5" />}
             label="Next respond-by"
             text={nextDue ? day(nextDue.due) : privacy.isLoading ? '—' : 'All on track'}
-            hint={nextDue ? deadlineLabel(nextDue) : 'Nothing close to its date'}
+            hint={nextDue ? deadlineLabel(nextDue) : undefined}
             onClick={() => setTab('data')}
           />
         )}
@@ -159,7 +134,7 @@ function SummaryTile({
   label: string;
   value?: number | null;
   text?: string;
-  hint: string;
+  hint?: string;
   onClick: () => void;
 }) {
   return (
@@ -187,7 +162,7 @@ function SummaryTile({
         ) : (
           <CountUp value={value} className="block font-display text-[38px] font-bold leading-none tracking-tight" />
         )}
-        <span className="mt-1.5 block text-[12px] opacity-70">{hint}</span>
+        {hint ? <span className="mt-1.5 block text-[12px] opacity-70">{hint}</span> : null}
       </div>
     </Tile>
   );

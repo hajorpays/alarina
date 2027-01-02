@@ -1,7 +1,7 @@
 'use client';
 
 import type { SafetyQueueItem } from '@alarina/shared';
-import { ChevronRight, FileText, Image as ImageIcon, Lock, MessageSquareText, Users, X } from 'lucide-react';
+import { ChevronRight, FileText, Lock, MessageSquareText, Users, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Chip } from '@/components/ui/controls';
 import { Empty, ErrorNote, Skeleton, useNow } from '@/components/ui/data';
@@ -161,9 +161,6 @@ export function ReportsPanel({
           </AnimatePresence>
         </motion.ul>
       )}
-      <p className="mt-4 flex items-center justify-center gap-1.5 text-[11.5px] text-fg-faint">
-        <ImageIcon className="size-3.5" /> Photos and messages appear only inside a case you open.
-      </p>
     </div>
   );
 }

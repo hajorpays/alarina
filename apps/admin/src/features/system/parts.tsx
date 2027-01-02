@@ -68,7 +68,7 @@ export function IncidentsTile({ incidents, labels }: { incidents: SystemIncident
   const now = useNow(30_000);
   return (
     <Tile className="flex flex-col">
-      <TileHead title="Downtime and slow spells" sub="Last 30 days, newest first" />
+      <TileHead title="Downtime and slow spells" />
       {incidents.length === 0 ? (
         <Empty title="Smooth running">Every check has passed. Downtime will show here the moment anything slips.</Empty>
       ) : (
@@ -124,7 +124,7 @@ export function FailuresTile({ failures }: { failures: SystemView['failures'] })
       {failures.top.length === 0 ? (
         <p className="mt-3 flex items-center gap-2 text-[13px] text-fg-soft">
           <CheckCircle2 className="size-4 text-ok" />
-          No failures in the last 24 hours. Lovely.
+          All clear today
         </p>
       ) : (
         <table className="mt-4 w-full text-left text-[12.5px]">
@@ -167,7 +167,7 @@ function Count({ label, value, bad }: { label: string; value: number | null; bad
 export function QueuesTile({ q }: { q: SystemView['queues'] }) {
   return (
     <Tile>
-      <TileHead title="Queues" sub="Background work right now" />
+      <TileHead title="Queues" />
       <div className="grid grid-cols-2 gap-2">
         <Count label="Jobs waiting" value={q.waitingJobs} />
         <Count label="Jobs failed" value={q.failedJobs} bad />
@@ -188,7 +188,7 @@ const SENTRY_ERRORS: Record<string, string> = {
 export function SentryTile({ data, error, loading, onRetry }: { data?: SentryView; error: unknown; loading: boolean; onRetry: () => void }) {
   return (
     <Tile className="flex flex-col">
-      <TileHead title="Sentry" sub="Open crash and error reports" />
+      <TileHead title="Sentry" />
       {loading ? (
         <Skeleton className="h-32 w-full" />
       ) : error ? (
@@ -236,7 +236,6 @@ export function PostHogTile({ data, error, loading, onRetry }: { data?: PostHogV
     <Tile className="flex flex-col">
       <TileHead
         title="PostHog"
-        sub="App usage arriving"
         right={
           data?.link ? (
             <a href={data.link} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-accent">
@@ -272,7 +271,7 @@ const PROVIDER_LABEL = { on: 'Live', test: 'Test', off: 'Off' } as const;
 export function ProvidersTile({ providers }: { providers: ProviderView[] }) {
   return (
     <Tile>
-      <TileHead title="Services we rely on" sub="How each is set up on the API" />
+      <TileHead title="Services we rely on" />
       <ul className="flex flex-col">
         {providers.map((p) => (
           <li key={p.key} className="flex items-center gap-3 border-t border-edge py-2 text-[13px] first:border-t-0">

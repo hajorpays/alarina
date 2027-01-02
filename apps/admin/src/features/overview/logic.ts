@@ -112,51 +112,6 @@ export function visibleTotal(rows: readonly TrendRow[], key: string): number | n
   return total;
 }
 
-export type ChipTone = 'ok' | 'warn' | 'bad' | 'accent' | 'neutral';
-export interface SummaryChip {
-  key: string;
-  tone: ChipTone;
-  text: string;
-}
-
-export interface ChipInput {
-  reports?: { value: number | null; capped: boolean };
-  flags?: { value: number | null; capped: boolean };
-  appeals?: { value: number | null; capped: boolean };
-  verifications?: { value: number | null; capped: boolean };
-  help?: { value: number | null; capped: boolean };
-  privacy?: { value: number | null; capped: boolean };
-  pauses?: PauseSummary;
-}
-
-function n(q: { value: number | null; capped: boolean }): string {
-  return q.capped ? `${QUEUE_CAP}+` : (q.value ?? 0).toLocaleString('en-NG');
-}
-
-/** The summary chips under the title, most urgent first. Only for figures that loaded. */
-export function summaryChips(i: ChipInput): SummaryChip[] {
-  const out: SummaryChip[] = [];
-  const queue = (key: string, q: ChipInput['reports'], busy: (count: string, one: boolean) => string, clear: string, tone: ChipTone) => {
-    if (!q || q.value == null) return;
-    out.push(q.value > 0 ? { key, tone, text: busy(n(q), q.value === 1 && !q.capped) } : { key, tone: 'ok', text: clear });
-  };
-  queue('reports', i.reports, (c, one) => `${c} ${one ? 'report' : 'reports'} open`, 'Reports: all clear', 'bad');
-  queue('flags', i.flags, (c, one) => `${c} ${one ? 'flag' : 'flags'} to check`, 'Flags: all clear', 'bad');
-  queue('appeals', i.appeals, (c, one) => `${c} ${one ? 'appeal' : 'appeals'} waiting`, 'Appeals: all heard', 'warn');
-  queue('verifications', i.verifications, (c) => `${c} to verify`, 'Verification: all caught up', 'warn');
-  queue('help', i.help, (c, one) => `${c} ${one ? 'person' : 'people'} asking for help`, 'Help: all answered', 'accent');
-  queue('privacy', i.privacy, (c, one) => `${c} privacy ${one ? 'request' : 'requests'}`, 'Privacy requests: all done', 'accent');
-  if (i.pauses && i.pauses.total > 0) {
-    out.push(
-      i.pauses.allRunning
-        ? { key: 'pauses', tone: 'ok', text: 'Pause switches: all running' }
-        : { key: 'pauses', tone: 'warn', text: `${i.pauses.paused} of ${i.pauses.total} paused` },
-    );
-  }
-  const rank: Record<ChipTone, number> = { bad: 0, warn: 1, accent: 2, neutral: 3, ok: 4 };
-  return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
-}
-
 /** The earliest timestamp in a queue (who has waited longest), or null for an empty queue. */
 export function oldestOf<T>(list: readonly T[] | undefined, pick: (row: T) => string | null | undefined): string | null {
   let min: string | null = null;

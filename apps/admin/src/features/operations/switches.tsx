@@ -52,13 +52,13 @@ export function Switches({ pauses, loading, error, onRetry }: { pauses?: PauseVi
   return (
     <>
       {loading || !pauses ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
           {Array.from({ length: 5 }, (_, i) => (
             <Skeleton key={i} className="h-[196px] rounded-tile" />
           ))}
         </div>
       ) : (
-        <Stagger className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <Stagger className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
           {pauses.map((p) => (
             <SwitchTile
               key={p.surface}
@@ -74,7 +74,7 @@ export function Switches({ pauses, loading, error, onRetry }: { pauses?: PauseVi
             <div>
               <h3 className="text-[15px] font-semibold">Always on</h3>
               <p className="mt-1 text-[13px] text-fg-soft">
-                Reports, blocking, sign-in and sign-out, data copies and account deletion can never be paused.
+                Reports, blocking, sign-in and account deletion.
               </p>
             </div>
           </Tile>
@@ -92,7 +92,6 @@ export function Switches({ pauses, loading, error, onRetry }: { pauses?: PauseVi
         error={action.error}
         onConfirm={confirm}
       >
-        <p className="text-[12.5px] text-fg-faint">Takes effect everywhere within 10 seconds. Recorded in the audit log.</p>
       </ConfirmSheet>
     </>
   );
@@ -108,7 +107,7 @@ function SwitchTile({ view, onFlip }: { view: PauseView; onFlip: (running: boole
       tone={running ? 'mint' : 'coral'}
       interactive
       onClick={() => onFlip(!running)}
-      className="flex min-h-[196px] flex-col justify-between gap-4 transition-colors duration-500"
+      className="flex min-h-[164px] flex-col sm:min-h-[196px] justify-between gap-4 transition-colors duration-500"
     >
       <div className="flex items-start justify-between gap-3">
         <motion.div
@@ -117,7 +116,7 @@ function SwitchTile({ view, onFlip }: { view: PauseView; onFlip: (running: boole
         >
           <Icon className="size-7" />
         </motion.div>
-        <div className="scale-125 origin-top-right" onClick={(e) => e.stopPropagation()}>
+        <div className="origin-top-right sm:scale-125" onClick={(e) => e.stopPropagation()}>
           <Switch checked={running} onChange={onFlip} label={`${copy.title}: ${running ? 'running' : 'paused'}`} />
         </div>
       </div>
@@ -135,8 +134,7 @@ function SwitchTile({ view, onFlip }: { view: PauseView; onFlip: (running: boole
             </motion.span>
           </AnimatePresence>
         </div>
-        <h3 className="mt-1 font-display text-[20px] font-bold leading-tight tracking-tight">{copy.title}</h3>
-        <p className="mt-1 text-[12.5px] leading-snug opacity-75">{running ? `Pausing: ${copy.stops}` : copy.stops}</p>
+        <h3 className="mt-1 font-display text-[16px] font-bold leading-tight sm:text-[20px] tracking-tight">{copy.title}</h3>
         <p className="mt-2 text-[11.5px] font-medium opacity-60" title={view.updatedAt ? dayTime(view.updatedAt) : undefined}>
           {view.updatedAt ? `${running ? 'Resumed' : 'Paused'} ${ago(view.updatedAt)}` : 'Never paused'}
         </p>

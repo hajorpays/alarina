@@ -48,7 +48,6 @@ export function HelpInbox() {
       <Tile className="flex max-h-[calc(100dvh-260px)] min-h-[420px] flex-col">
         <TileHead
           title="Help inbox"
-          sub="First names only · oldest waiting first"
           right={<MessagesSquare className="size-5 text-fg-faint" />}
         />
         <Segmented
@@ -99,7 +98,7 @@ export function HelpInbox() {
           )}
         </Tile>
       ) : (
-        <Sheet open={!!selected} onOpenChange={(o) => !o && setSelected(null)} title="Conversation" description="Members see replies from “MyAlárinà team”.">
+        <Sheet open={!!selected} onOpenChange={(o) => !o && setSelected(null)} title="Conversation">
           {selected && (
             <div className="flex h-[calc(100dvh-170px)] flex-col">
               <HelpThread key={selected} id={selected} onSeen={markSeen} />

@@ -10,7 +10,6 @@ import { columns, DataTable } from '@/components/ui/table';
 import { Segmented } from '@/components/ui/tabs';
 import { Tile, TileHead } from '@/components/ui/tile';
 import { ago, dayTime, shortId } from '@/lib/format';
-import { AuditNote } from '../members/bits';
 import { useQuietPages } from '../members/quiet';
 import { CircleSheet } from './circle-sheet';
 import { CIRCLE_STATE, circleName, listPath, summarise, type StateFilter } from './logic';
@@ -79,33 +78,10 @@ export function CirclesScreen() {
   const items = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
   const s = useMemo(() => summarise(items), [items]);
   const more = !!list.hasNextPage;
-  const ready = !list.isPending && !list.error;
-  const plus = more ? '+' : '';
 
   return (
     <Page
       title="Circles"
-      sub="How circles are doing, without exposing who’s in them."
-      chips={
-        ready ? (
-          <>
-            <Chip tone="accent" dot>
-              {s.total}
-              {plus} {filter === 'ALL' ? 'circles' : CIRCLE_STATE[filter].label.toLowerCase()}
-            </Chip>
-            {filter === 'ALL' && (
-              <>
-                <Chip tone="ok">{s.byState.OPEN + s.byState.LISTED} open</Chip>
-                <Chip>{s.byState.LISTED} listed</Chip>
-                <Chip tone={s.byState.FORMING ? 'warn' : 'neutral'}>{s.byState.FORMING} forming</Chip>
-              </>
-            )}
-            {s.openJoinRequests > 0 && <Chip tone="warn">{s.openJoinRequests} join requests waiting</Chip>}
-          </>
-        ) : (
-          <Chip>Counting circles…</Chip>
-        )
-      }
       actions={<Segmented label="Circle state" options={FILTERS} value={filter} onChange={setFilter} />}
     >
       {list.error ? (
@@ -117,8 +93,6 @@ export function CirclesScreen() {
       <Tile className="p-4 sm:p-5">
         <TileHead
           title={filter === 'ALL' ? 'Every circle, newest first' : `${CIRCLE_STATE[filter].label} circles`}
-          sub="Open one for its coordinator and counts."
-          right={<AuditNote>Lists and opened circles are recorded.</AuditNote>}
         />
         <DataTable
           columns={COLS}

@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarClock, CheckCircle2, Hourglass, Info, MessageSquareX } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Hourglass, MessageSquareX } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
@@ -19,7 +19,7 @@ import { DataTable, columns } from '@/components/ui/table';
 import { Segmented } from '@/components/ui/tabs';
 import { Sheet } from '@/components/ui/sheet';
 import { Tile, TileHead } from '@/components/ui/tile';
-import { deadlineLabel, deadlineOf, isOpenRequest, RESPONSE_TARGET_DAYS, remaining, staffMessage, type Deadline } from './logic';
+import { deadlineLabel, deadlineOf, isOpenRequest, remaining, staffMessage, type Deadline } from './logic';
 
 type Scope = 'OPEN' | 'CLOSED';
 type Next = 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED';
@@ -109,7 +109,6 @@ export function DataRequests() {
     <Tile>
       <TileHead
         title="Data requests"
-        sub="Corrections and objections. Copies of data and deletions are self-serve, so they don’t queue here."
         right={
           <Segmented
             label="Request scope"
@@ -138,11 +137,6 @@ export function DataRequests() {
           emptyText={scope === 'OPEN' ? 'New corrections and objections appear here, oldest first.' : 'Details are cleared 90 days after completion.'}
         />
       )}
-      <p className="mt-4 flex items-start gap-2 text-[12px] text-fg-faint">
-        <Info className="mt-0.5 size-3.5 shrink-0" />
-        Respond-by dates are our {RESPONSE_TARGET_DAYS}-day working target from when the member asked. You can’t handle your own request, and
-        never ask members to send identity documents here.
-      </p>
       <RequestSheet r={current} scope={scope} onClose={() => setOpenId(null)} />
     </Tile>
   );
@@ -304,9 +298,7 @@ function RequestSheet({ r, scope, onClose }: { r: PrivacyRequestAdminView | null
           </>
         }
       >
-        <p className="text-[13px] text-fg-soft">
-          {reply.trim() ? 'Your reply goes with it. ' : ''}This is logged with your account.
-        </p>
+        {reply.trim() ? <p className="text-[13px] text-fg-soft">Your reply goes with it.</p> : null}
       </Sheet>
     </>
   );

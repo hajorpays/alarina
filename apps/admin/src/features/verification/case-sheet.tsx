@@ -266,7 +266,7 @@ export function CaseSheet(props: CaseSheetProps) {
         }
       >
         <p className="text-[13.5px] text-fg-soft">{DECISION_EFFECT.REJECTED}</p>
-        <p className="mt-3 text-[12.5px] text-fg-faint">This can’t be undone here. The member never sees the reason you chose.</p>
+        <p className="mt-3 text-[12.5px] text-fg-faint">This can’t be undone here.</p>
       </Sheet>
     </>
   );

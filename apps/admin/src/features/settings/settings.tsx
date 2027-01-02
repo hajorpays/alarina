@@ -16,7 +16,7 @@ export function Settings() {
   const [view, setView] = useState<View>('appearance');
   const calm = useCalm();
   return (
-    <Page title="Settings" sub={view === 'appearance' ? 'Make the dashboard feel like yours.' : 'Who’s signed in, and how it’s kept safe.'}>
+    <Page title="Settings">
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={view}

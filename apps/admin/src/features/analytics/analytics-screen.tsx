@@ -1,6 +1,6 @@
 'use client';
 
-import { Activity, Download, EyeOff, Filter, LayoutGrid } from 'lucide-react';
+import { Activity, Download, Filter, LayoutGrid } from 'lucide-react';
 import { useState } from 'react';
 import type { ActivityMetric, TrendBucket, TrendRange } from '@alarina/shared';
 import { Page } from '@/components/shell/page';
@@ -49,15 +49,10 @@ export function AnalyticsScreen() {
   return (
     <Page
       title="Analytics"
-      sub="How the pilot is growing. Small groups stay hidden."
       chips={
         <>
           <Chip tone="neutral">
             {day(`${w.from}T12:00:00Z`)} – {day(`${w.to}T12:00:00Z`)}
-          </Chip>
-          <Chip tone="accent">
-            <EyeOff className="size-3" />
-            Small numbers hidden
           </Chip>
         </>
       }

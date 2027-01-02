@@ -115,15 +115,13 @@ export function MatchingRun({ pauses }: { pauses?: PauseView[] }) {
         open={asking}
         onOpenChange={(v) => !run.isPending && setAsking(v)}
         title="Run matching now?"
-        effect="This closes introductions past their deadline, opens queued ones whose people are ready, and looks for new pairs if discovery is on."
+        effect="Closes overdue introductions and looks for new pairs."
         confirmLabel="Run now"
         busy={run.isPending}
         error={run.error}
         onConfirm={confirm}
       >
-        <p className="text-[12.5px] text-fg-faint">
-          {discoveryPaused ? 'Discovery is paused, so only the tidy-up will run. ' : ''}Recorded in the audit log.
-        </p>
+        {discoveryPaused ? <p className="text-[13px] text-warn">Discovery is paused, so no new pairs this time.</p> : null}
       </ConfirmSheet>
     </Stagger>
   );

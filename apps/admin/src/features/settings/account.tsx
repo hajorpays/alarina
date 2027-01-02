@@ -42,17 +42,12 @@ export function AccountSettings() {
             ))}
           </span>
         </Line>
-        <p className="mt-3 text-[12px] text-fg-faint">A super admin changes names and roles. Each change is recorded.</p>
       </Tile>
 
       <Tile tone="sky" className="lg:col-span-5">
         <KeyRound className="size-6" />
-        <h3 className="mt-4 font-display text-[20px] font-bold tracking-tight">Authenticator, every session</h3>
-        <p className="mt-2 text-[13.5px] leading-relaxed opacity-80">
-          Staff tools ask for a code from your authenticator app once each time you sign in. It keeps member data safe even if
-          someone learns your email.
-        </p>
-        <p className="mt-3 text-[13.5px] leading-relaxed opacity-80">New phone or lost it? A super admin can reset your authenticator, and you’ll set it up again at your next sign-in.</p>
+        <h3 className="mt-4 font-display text-[20px] font-bold tracking-tight">Authenticator</h3>
+        <p className="mt-3 text-[13.5px] leading-relaxed opacity-80">New phone? Ask a super admin to reset it.</p>
       </Tile>
     </div>
   );

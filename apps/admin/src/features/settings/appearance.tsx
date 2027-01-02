@@ -33,8 +33,8 @@ export function AppearanceSettings() {
   return (
     <div className="grid gap-4 xl:grid-cols-12">
       <Tile className="xl:col-span-7">
-        <TileHead title="Appearance" sub="Changes apply at once and stay in this browser." />
-        <Row title="Theme" hint="Dark suits the room; System follows your computer.">
+        <TileHead title="Appearance" />
+        <Row title="Theme">
           <Segmented<ThemeChoice>
             label="Theme"
             value={themeChoice(theme)}
@@ -83,7 +83,7 @@ export function AppearanceSettings() {
           </div>
         </Row>
 
-        <Row title="Glass tint" hint="A cooler or warmer cast on the glass.">
+        <Row title="Glass tint">
           <Segmented<Tint>
             label="Glass tint"
             value={appearance.tint}
@@ -113,11 +113,11 @@ export function AppearanceSettings() {
           </div>
         </Row>
 
-        <Row title="Calm motion" hint="Fewer, gentler animations. Your computer’s reduced-motion setting is always honoured.">
+        <Row title="Calm motion">
           <Switch label="Calm motion" checked={appearance.calm} onChange={(v) => set({ calm: v })} />
         </Row>
 
-        <Row title="Start fresh" hint="Dark theme, MyAlárinà palette, neutral glass." last>
+        <Row title="Start fresh" last>
           <Button
             variant="glass"
             size="sm"

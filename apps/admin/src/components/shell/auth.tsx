@@ -31,7 +31,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
 }
 
 /** The glass card the steps live in; content changes slide and un-blur in place. */
-export function AuthCard({ stepKey, title, sub, steps, children }: { stepKey: string; title: string; sub: ReactNode; steps?: ReactNode; children: ReactNode }) {
+export function AuthCard({ stepKey, title, sub, steps, children }: { stepKey: string; title: string; sub?: ReactNode; steps?: ReactNode; children: ReactNode }) {
   const calm = useCalm();
   return (
     <motion.div
@@ -60,13 +60,14 @@ export function AuthCard({ stepKey, title, sub, steps, children }: { stepKey: st
           className="relative"
         >
           <h1 className="font-display text-[26px] font-bold leading-tight tracking-[-0.02em] sm:text-[28px]">{title}</h1>
-          <p className="mb-6 mt-1.5 text-[14px] leading-relaxed text-fg-soft">{sub}</p>
+          {sub ? <p className="mt-1.5 text-[14px] leading-relaxed text-fg-soft">{sub}</p> : null}
+          <div className="h-6" />
           {children}
         </motion.div>
       </AnimatePresence>
       <p className="mt-6 flex items-center justify-center gap-2 text-center text-[12px] text-fg-faint">
         <LockKeyhole className="size-3.5" />
-        Staff only · every sign-in is recorded
+        Staff only
       </p>
     </motion.div>
   );
@@ -214,7 +215,6 @@ function Showcase() {
           <Mark size={44} />
           <div>
             <div className="font-display text-[20px] font-bold tracking-tight">MyAlárinà Admin</div>
-            <div className="text-[12.5px] text-fg-faint">For the MyAlárinà team</div>
           </div>
         </motion.div>
 
@@ -274,9 +274,6 @@ function Showcase() {
             <br />
             who trust us.
           </h2>
-          <p className="mt-3 max-w-md text-[14.5px] leading-relaxed text-fg-soft">
-            Private by default. Every look is recorded, and only the tools your role needs are shown.
-          </p>
         </motion.div>
       </div>
     </aside>
@@ -336,7 +333,6 @@ function MobileHero() {
           <Mark size={68} />
         </span>
         <div className="mt-4 font-display text-[26px] font-bold tracking-[-0.02em]">MyAlárinà Admin</div>
-        <div className="mt-1 text-[13.5px] text-fg-soft">Look after the people who trust us.</div>
       </motion.div>
     </div>
   );

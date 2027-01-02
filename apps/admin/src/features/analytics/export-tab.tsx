@@ -128,7 +128,6 @@ export function ExportTab({ data }: { data: AnalyticsData }) {
               }
               right={s.rows ? <Chip tone="ok">{s.rows.length} rows</Chip> : undefined}
             />
-            <p className="text-[12.5px] text-fg-soft">{s.sub}</p>
             {!s.rows && <p className="mt-2 text-[12px] text-fg-faint">{s.why}</p>}
             <Button
               variant="primary"

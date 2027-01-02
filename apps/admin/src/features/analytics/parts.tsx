@@ -49,8 +49,7 @@ export function Footnote({ children }: { children?: ReactNode }) {
     <p className="flex items-start gap-2 text-[11.5px] leading-relaxed text-fg-faint">
       <EyeOff className="mt-0.5 size-3.5 shrink-0" />
       <span>
-        Counts from 1 to {MIN_CELL_SIZE - 1} are hidden so nobody can be singled out; if only one is hidden, the next smallest is hidden too.
-        Zero stays zero. “—” means not measured yet, never zero.{children ? <> {children}</> : null}
+        Counts under {MIN_CELL_SIZE} are hidden. “—” is never zero.{children ? <> {children}</> : null}
       </span>
     </p>
   );

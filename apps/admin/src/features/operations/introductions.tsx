@@ -99,7 +99,7 @@ export function IntroductionsAndReferrals() {
             <Summary tone="glass" label="Queued" value={intros.data ? introCounts.QUEUED : null} />
           </Stagger>
           <Tile>
-            <TileHead title="Introductions" sub="Newest first" />
+            <TileHead title="Introductions" />
             {intros.error ? (
               <ErrorNote error={intros.error} onRetry={() => void intros.refetch()} />
             ) : (
@@ -122,7 +122,7 @@ export function IntroductionsAndReferrals() {
             <Summary tone="mint" label="Someone suggested" value={refs.data ? refCounts.SUGGESTED : null} />
           </Stagger>
           <Tile>
-            <TileHead title="Network referrals" sub="Newest first" />
+            <TileHead title="Network referrals" />
             {refs.error ? (
               <ErrorNote error={refs.error} onRetry={() => void refs.refetch()} />
             ) : (
@@ -204,7 +204,7 @@ function IntroDetail({ p }: { p: AdminIntroduction }) {
             </div>
           ))}
         </div>
-        <p className="mt-2 text-[12px] text-fg-faint">Individual answers stay private; nobody learns who said no.</p>
+        <p className="mt-2 text-[12px] text-fg-faint">Individual answers stay private.</p>
       </section>
       <section>
         <h4 className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-fg-faint">Matchmakers</h4>

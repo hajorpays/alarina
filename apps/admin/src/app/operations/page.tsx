@@ -31,7 +31,6 @@ function Operations() {
   return (
     <Page
       title="Operations"
-      sub="Keep things running smoothly."
       chips={
         <Chip tone={summary.tone} dot>
           {summary.label}

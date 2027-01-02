@@ -7,11 +7,10 @@ import type {
   OpsOverview,
   PrivacyRequestAdminView,
   SafetyQueueItem,
-  VerificationCase,
+  VerificationCase
 } from '@alarina/shared';
 import { Page } from '@/components/shell/page';
 import { Tile, TileHead } from '@/components/ui/tile';
-import { Chip } from '@/components/ui/controls';
 import { Stagger } from '@/motion/stagger';
 import { greeting } from '@/lib/format';
 import { allowed, NAV } from '@/lib/nav';
@@ -19,7 +18,7 @@ import { useApi } from '@/lib/query';
 import { useStaff } from '@/lib/session';
 import { cn } from '@/lib/cn';
 import { GrowthTile, PilotSlot, RhythmTile } from './insight-tiles';
-import { oldestOf, pauseSummary, queueSize, summaryChips } from './logic';
+import { oldestOf, queueSize} from './logic';
 import { ActivityTile, PausesTile, PeopleTile } from './ops-tiles';
 import { LagosClock, SkeletonTile, TileError } from './parts';
 import { QueueTile } from './queue-tile';
@@ -36,7 +35,8 @@ interface SafetyFlagRow {
   createdAt: string;
 }
 
-const QUEUE_CELL = 'md:col-span-3 xl:col-span-3';
+// Everything a super admin sees fits one row; smaller roles see fewer, wider tiles.
+const QUEUE_CELL = { all: 'md:col-span-2', some: 'md:col-span-3' } as const;
 
 /**
  * The staff overview: a bento grid that adapts to roles. Each tile calls only endpoints the
@@ -72,33 +72,17 @@ export function Overview() {
   const verificationsSize = isVerifier
     ? queueSize(verifications.data)
     : { value: ops.data?.queues.verificationsToReview ?? null, capped: false };
-  const pauses = ops.data ? pauseSummary(ops.data.pauses) : undefined;
 
-  const chips = summaryChips({
-    reports: isSafety || isOps ? reportsSize : undefined,
-    flags: isSafety ? queueSize(flags.data) : undefined,
-    appeals: isSafety ? queueSize(appeals.data) : undefined,
-    verifications: isVerifier || isOps ? verificationsSize : undefined,
-    help: canHelp ? queueSize(help.data) : undefined,
-    privacy: canPrivacy ? queueSize(privacy.data) : undefined,
-    pauses,
-  });
-  const anyWaiting = chips.some((c) => c.tone !== 'ok');
+  const queueCell = me.roles.includes('SUPER_ADMIN') ? QUEUE_CELL.all : QUEUE_CELL.some;
 
   return (
     <Page
       title={`${greeting()}, ${me.preferredName ?? 'there'}`}
-      sub={chips.length && !anyWaiting ? 'All calm right now. Lovely work.' : 'Here’s what needs you today.'}
-      chips={chips.map((c) => (
-        <Chip key={c.key} tone={c.tone} dot>
-          {c.text}
-        </Chip>
-      ))}
-      actions={<LagosClock />}
+      actions={<div className="max-md:hidden"><LagosClock /></div>}
     >
-      <Stagger className="grid grid-flow-row-dense grid-cols-1 gap-4 md:grid-cols-6 xl:grid-cols-12">
+      <Stagger className="grid grid-flow-row-dense grid-cols-2 gap-3 md:grid-cols-6 md:gap-4 xl:grid-cols-12">
         {(isSafety || isOps) && (
-          <div className={QUEUE_CELL}>
+          <div className={queueCell}>
             <QueueTile
               title="Reports"
               icon={ShieldAlert}
@@ -109,14 +93,12 @@ export function Overview() {
               refetch={() => void (isSafety ? reports.refetch() : ops.refetch())}
               href={hrefFor('/safety')}
               oldest={isSafety ? oldestOf(reports.data, (r) => r.createdAt) : null}
-              caption="open or in review"
               clear="All clear"
-              handledBy="Safety reviewers handle these"
             />
           </div>
         )}
         {isSafety && (
-          <div className={QUEUE_CELL}>
+          <div className={queueCell}>
             <QueueTile
               title="Safety flags"
               icon={Flag}
@@ -127,13 +109,12 @@ export function Overview() {
               refetch={() => void flags.refetch()}
               href={hrefFor('/safety')}
               oldest={oldestOf(flags.data, (f) => f.createdAt)}
-              caption="automatic flags to check"
-              clear="Nothing flagged. Calm seas."
+              clear="All clear"
             />
           </div>
         )}
         {isSafety && (
-          <div className={QUEUE_CELL}>
+          <div className={queueCell}>
             <QueueTile
               title="Appeals"
               icon={Gavel}
@@ -144,13 +125,12 @@ export function Overview() {
               refetch={() => void appeals.refetch()}
               href={hrefFor('/safety')}
               oldest={oldestOf(appeals.data, (a) => a.appealedAt)}
-              caption="waiting for a fresh look"
               clear="Every appeal heard"
             />
           </div>
         )}
         {(isVerifier || isOps) && (
-          <div className={QUEUE_CELL}>
+          <div className={queueCell}>
             <QueueTile
               title="Verification"
               icon={BadgeCheck}
@@ -161,14 +141,12 @@ export function Overview() {
               refetch={() => void (isVerifier ? verifications.refetch() : ops.refetch())}
               href={hrefFor('/verification')}
               oldest={isVerifier ? oldestOf(verifications.data, (v) => v.startedAt) : null}
-              caption="waiting for a reviewer"
               clear="All caught up"
-              handledBy="Verification reviewers handle these"
             />
           </div>
         )}
         {canHelp && (
-          <div className={QUEUE_CELL}>
+          <div className={queueCell}>
             <QueueTile
               title="Help"
               icon={LifeBuoy}
@@ -179,13 +157,12 @@ export function Overview() {
               refetch={() => void help.refetch()}
               href={hrefFor('/support')}
               oldest={oldestOf(help.data, (h) => h.lastMessageAt)}
-              caption="waiting for a reply"
               clear="Everyone answered"
             />
           </div>
         )}
         {canPrivacy && (
-          <div className={QUEUE_CELL}>
+          <div className={queueCell}>
             <QueueTile
               title="Privacy requests"
               icon={ShieldQuestion}
@@ -196,7 +173,6 @@ export function Overview() {
               refetch={() => void privacy.refetch()}
               href={hrefFor('/support')}
               oldest={oldestOf(privacy.data, (r) => r.createdAt)}
-              caption="corrections and objections"
               clear="All done"
             />
           </div>
@@ -205,12 +181,12 @@ export function Overview() {
         {isOps &&
           (ops.isLoading ? (
             <>
-              <SkeletonTile className="md:col-span-6 xl:col-span-5" tall />
-              <SkeletonTile className="md:col-span-3 xl:col-span-4" tall />
-              <SkeletonTile className="md:col-span-3 xl:col-span-3" tall />
+              <SkeletonTile className="max-md:col-span-2 md:col-span-6 xl:col-span-5" tall />
+              <SkeletonTile className="max-md:col-span-2 md:col-span-3 xl:col-span-4" tall />
+              <SkeletonTile className="max-md:col-span-2 md:col-span-3 xl:col-span-3" tall />
             </>
           ) : ops.error || !ops.data ? (
-            <div className="md:col-span-6 xl:col-span-12">
+            <div className="max-md:col-span-2 md:col-span-6 xl:col-span-12">
               <Tile>
                 <TileHead title="Service at a glance" />
                 <TileError error={ops.error} onRetry={() => void ops.refetch()} />
@@ -218,30 +194,30 @@ export function Overview() {
             </div>
           ) : (
             <>
-              <div className="md:col-span-6 xl:col-span-5">
+              <div className="max-md:col-span-2 md:col-span-6 xl:col-span-5">
                 <PeopleTile data={ops.data} canOpenMembers={hrefFor('/members') !== null} />
               </div>
-              <div className="md:col-span-3 xl:col-span-4">
+              <div className="max-md:col-span-2 md:col-span-3 xl:col-span-4">
                 <ActivityTile data={ops.data} />
               </div>
-              <div className="md:col-span-3 xl:col-span-3">
+              <div className="max-md:col-span-2 md:col-span-3 xl:col-span-3">
                 <PausesTile data={ops.data} href={hrefFor('/operations')} />
               </div>
             </>
           ))}
 
         {canAnalytics && (
-          <div className={cn('md:col-span-6', canTrends ? 'xl:col-span-5' : 'xl:col-span-12')}>
+          <div className={cn('max-md:col-span-2 md:col-span-6', canTrends ? 'xl:col-span-5' : 'xl:col-span-12')}>
             <PilotSlot canOpenAnalytics={hrefFor('/analytics') !== null} />
           </div>
         )}
         {canTrends && (
-          <div className={cn('md:col-span-6', canAnalytics ? 'xl:col-span-7' : 'xl:col-span-12')}>
+          <div className={cn('max-md:col-span-2 md:col-span-6', canAnalytics ? 'xl:col-span-7' : 'xl:col-span-12')}>
             <GrowthTile />
           </div>
         )}
         {canTrends && (
-          <div className="md:col-span-6 xl:col-span-12">
+          <div className="max-md:col-span-2 md:col-span-6 xl:col-span-12">
             <RhythmTile />
           </div>
         )}

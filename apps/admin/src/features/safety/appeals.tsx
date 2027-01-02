@@ -67,9 +67,6 @@ export function AppealsPanel({
 
   return (
     <div>
-      <p className="mb-3 text-[12.5px] text-fg-soft">
-        Suspended members can ask for a second look. A different reviewer from the one who decided must answer.
-      </p>
       {items.length === 0 ? (
         <Tile>
           <Empty title="All caught up">Every appeal has an answer.</Empty>

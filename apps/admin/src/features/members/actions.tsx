@@ -73,7 +73,7 @@ function Suspend({ id, name, size }: { id: string; name: string; size: 'sm' | 'm
         open={open}
         onOpenChange={setOpen}
         title={`Suspend ${name}?`}
-        effect="They’re signed out everywhere at once and hidden from everyone. Open introductions close and their chats become unavailable. They can appeal."
+        effect="Signed out and hidden from everyone. Their introductions and chats close. They can appeal."
         confirmLabel="Suspend account"
         tone="danger"
         busy={run.isPending}
@@ -109,7 +109,7 @@ function Suspend({ id, name, size }: { id: string; name: string; size: 'sm' | 'm
             maxLength={ADMIN_SUSPEND_NOTE_MAX}
             onChange={(e) => setNote(e.target.value)}
             rows={3}
-            placeholder="Kept encrypted for the safety team. Never shown back, never in the audit log."
+            placeholder="Only for the safety team"
             className="glass w-full resize-y rounded-ctl px-4 py-3 text-[13.5px] text-fg placeholder:text-fg-faint focus:outline-none focus:ring-2 focus:ring-accent"
           />
           <span className={cn('self-end text-[11.5px]', remaining < 50 ? 'text-warn' : 'text-fg-faint')}>{remaining} left</span>
@@ -142,7 +142,7 @@ function Restore({ id, name, size }: { id: string; name: string; size: 'sm' | 'm
         open={open}
         onOpenChange={setOpen}
         title={`Restore ${name}?`}
-        effect="They can sign in again. Introductions and chats that closed stay closed, and a removal from matching stays in place."
+        effect="They can sign in again. Closed introductions and chats stay closed."
         confirmLabel="Restore account"
         busy={run.isPending}
         error={run.error}

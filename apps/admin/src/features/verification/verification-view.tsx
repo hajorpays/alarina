@@ -2,12 +2,11 @@
 
 import type { ReviewDecisionReason, VerificationCase } from '@alarina/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CheckCheck, Clock3, Hourglass, Inbox, ShieldCheck } from 'lucide-react';
+import { CheckCheck, Clock3, Hourglass, Inbox} from 'lucide-react';
 import { motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Page } from '@/components/shell/page';
-import { Chip } from '@/components/ui/controls';
 import { CountUp, ErrorNote, Ring, Skeleton, useNow } from '@/components/ui/data';
 import { PillTabs } from '@/components/ui/tabs';
 import { Tile, TileHead } from '@/components/ui/tile';
@@ -73,52 +72,29 @@ export function VerificationView() {
     },
   });
 
-  const chips = (
-    <>
-      <Chip tone={queue.length ? 'warn' : 'ok'} dot>
-        {open.data ? `${queue.length}${truncated ? '+' : ''} waiting` : 'Loading…'}
-      </Chip>
-      {oldest != null && <Chip tone={oldest > 86_400_000 ? 'warn' : 'neutral'}>Oldest {formatWait(oldest)}</Chip>}
-      {today != null && <Chip tone="accent">{today} decided today</Chip>}
-    </>
-  );
-
   return (
-    <Page title="Verification" sub="ID checks that need a person’s eye. Evidence stays in the provider’s portal." chips={chips}>
+    <Page title="Verification">
       {open.error ? (
         <ErrorNote error={new Error(errorText(open.error))} onRetry={() => void open.refetch()} />
       ) : (
-        <Stagger className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <Stagger className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           <HeroTile loading={open.isLoading} count={queue.length} share={share} truncated={truncated} />
           <Tile tone="glass">
             <TileHead title="Oldest wait" right={<Hourglass className="size-4 text-fg-soft" />} />
             <div className="font-display text-[34px] font-bold leading-none tracking-tight tabular-nums">{open.isLoading ? '—' : formatWait(oldest)}</div>
-            <p className="mt-2 text-[12px] text-fg-faint">{oldest != null && oldest > 86_400_000 ? 'Worth a look first.' : 'Everyone’s moving along nicely.'}</p>
           </Tile>
           <Tile tone="glass">
             <TileHead title="Decided today" right={<CheckCheck className="size-4 text-fg-soft" />} />
             <CountUp value={today} className="block font-display text-[34px] font-bold leading-none tracking-tight" />
-            <p className="mt-2 text-[12px] text-fg-faint">{recent.length ? `${recent.length} in the last 30 days` : 'Lagos time'}</p>
+            {recent.length ? <p className="mt-2 text-[12px] text-fg-faint">{`${recent.length} in 30 days`}</p> : null}
           </Tile>
           <ReasonTile buckets={byReason} total={queue.length} loading={open.isLoading} />
-          <Tile tone="ink" className="md:col-span-2 xl:col-span-4">
-            <div className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 size-5 shrink-0" />
-              <div>
-                <h3 className="text-[15px] font-semibold">Identity, not character</h3>
-                <p className="mt-1 text-[12.5px] opacity-75">
-                  A verified ID confirms who someone is. It isn’t proof that they’re safe, honest or suitable, so members never see it described that way.
-                </p>
-              </div>
-            </div>
-          </Tile>
         </Stagger>
       )}
 
       <Tile tone="glass" className="p-4 sm:p-5">
         <TileHead
           title={view === 'open' ? 'Waiting, oldest first' : 'Decided in the last 30 days'}
-          sub={view === 'open' ? 'Open a case to review it in the provider’s portal, then decide here.' : 'Read only, newest first.'}
           right={view === 'open' ? <Clock3 className="size-4 text-fg-soft" /> : <Inbox className="size-4 text-fg-soft" />}
         />
         <ListBody view={view} open={open} decided={decided} visible={visible} selectedId={selectedId} now={now} onOpen={setSelectedId} />
@@ -161,7 +137,7 @@ function HeroTile({ loading, count, share, truncated }: { loading: boolean; coun
   const calm = useCalm();
   if (!loading && count === 0) {
     return (
-      <Tile tone="mint" className="md:col-span-2 xl:row-span-2">
+      <Tile tone="mint" className="col-span-2 xl:row-span-2">
         <div className="flex h-full flex-col justify-between gap-6">
           <div className="text-[13px] font-semibold opacity-75">Review queue</div>
           <div>
@@ -173,14 +149,14 @@ function HeroTile({ loading, count, share, truncated }: { loading: boolean; coun
               <CheckCheck className="size-12" />
             </motion.div>
             <div className="mt-3 font-display text-[30px] font-bold leading-tight tracking-tight">All caught up</div>
-            <p className="mt-1 max-w-sm text-[13px] opacity-75">Every check has a decision. New cases will appear here as results come in.</p>
+            <p className="mt-1 max-w-sm text-[13px] opacity-75">Every check has a decision.</p>
           </div>
         </div>
       </Tile>
     );
   }
   return (
-    <Tile tone="sand" className="md:col-span-2 xl:row-span-2">
+    <Tile tone="sand" className="col-span-2 xl:row-span-2">
       <div className="flex h-full flex-col justify-between gap-6">
         <div className="flex items-center justify-between">
           <span className="text-[13px] font-semibold opacity-75">Waiting for a decision</span>
@@ -212,15 +188,15 @@ function HeroTile({ loading, count, share, truncated }: { loading: boolean; coun
 function ReasonTile({ buckets, total, loading }: { buckets: ReturnType<typeof countByReason>; total: number; loading: boolean }) {
   const calm = useCalm();
   return (
-    <Tile tone="glass" className="md:col-span-2 xl:col-span-2">
-      <TileHead title="Why they’re here" sub="Reasons the provider sent for review" />
+    <Tile tone="glass" className="col-span-2">
+      <TileHead title="Why they’re here" />
       {loading ? (
         <div className="flex flex-col gap-2">
           <Skeleton className="h-6" />
           <Skeleton className="h-6" />
         </div>
       ) : buckets.length === 0 ? (
-        <p className="text-[13px] text-fg-soft">Clear skies. Every result came back clean.</p>
+        <p className="text-[13px] text-fg-soft">Every result came back clean.</p>
       ) : (
         <ul className="flex flex-col gap-2.5">
           {buckets.map((b, i) => {
@@ -284,9 +260,6 @@ function ListBody({
         <CheckCheck className="size-6 shrink-0" />
         <div>
           <p className="text-[14px] font-semibold">{view === 'open' ? 'You’re all caught up' : 'Fresh start'}</p>
-          <p className="text-[12.5px] opacity-75">
-            {view === 'open' ? 'Every check has a decision. Enjoy the calm.' : 'Decisions from the last 30 days will gather here.'}
-          </p>
         </div>
       </Tile>
     );

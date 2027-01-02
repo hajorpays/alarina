@@ -156,8 +156,7 @@ function CaseBody({ item, onDecided, close }: { item: SafetyQueueItem; onDecided
           />
           <p className="mt-4 flex items-start gap-2 text-[12.5px] leading-snug text-fg-soft">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-ok" />
-            Opening shows what the reporter shared. It’s recorded in the audit log with your purpose, and a new case moves to
-            “In review”.
+            Recorded with your purpose.
           </p>
           {openCase.error && (
             <div className="mt-3">
@@ -231,7 +230,7 @@ function CaseDetails({
 
       {view.evidenceMedia.length > 0 && (
         <motion.div {...rise(2)}>
-          <SectionLabel right={<span className="text-[11.5px] text-fg-faint">Each look is recorded</span>}>Shared media</SectionLabel>
+          <SectionLabel>Shared media</SectionLabel>
           <EvidenceMediaGrid reportId={view.id} items={view.evidenceMedia} />
         </motion.div>
       )}
@@ -357,7 +356,6 @@ function Reinstate({ subjectRef, suspended }: { subjectRef: string; suspended: b
             onChange={setReason}
             options={REINSTATE_REASONS.map((r) => ({ value: r, label: SAFETY_REASON_CODES[r] }))}
           />
-          <p className="mt-1 text-[12px] text-fg-faint">Recorded in the audit log.</p>
         </div>
       </Confirm>
     </>
@@ -372,7 +370,6 @@ function LegalHold({ view, onChange }: { view: SafetyCaseView; onChange: (v: Saf
       <div className="glass flex items-center justify-between gap-4 rounded-card p-3.5">
         <div className="min-w-0">
           <div className="text-[13.5px] font-semibold">{view.legalHold ? 'Kept past its retention date' : 'Clears at its retention date'}</div>
-          <div className="text-[12px] text-fg-soft">Only for a documented legal reason. Needs a recent sign-in.</div>
         </div>
         <Switch
           label="Legal hold"
@@ -492,8 +489,7 @@ function DecisionForm({ view, onDecided, close }: { view: SafetyCaseView; onDeci
         onConfirm={submit}
       >
         <p className="text-[13px] text-fg-soft">
-          Reason: <span className="font-semibold text-fg">{reason ? SAFETY_REASON_CODES[reason] : '—'}</span>. Recorded in the audit
-          log; nobody learns who reported them.
+          Reason: <span className="font-semibold text-fg">{reason ? SAFETY_REASON_CODES[reason] : '—'}</span>
         </p>
       </Confirm>
     </>

@@ -12,7 +12,6 @@ import { useCalm } from '@/lib/appearance';
 import { useStaff } from '@/lib/session';
 import { AllMembers } from './all-members';
 import { MemberDetail } from './detail';
-import { IdleExplainer } from './idle';
 import { isUuid, parseStaffRole, parseStatus, searchPath, type LookupFilters } from './logic';
 import { useQuietPages } from './quiet';
 import { Results } from './results';
@@ -75,11 +74,8 @@ export function MembersScreen() {
   return (
     <Page
       title="Members"
-      sub={canList ? 'Look someone up, or page through every member. Every look is recorded.' : 'Find the one account a ticket is about. Every look is recorded.'}
       chips={
         <>
-          <Chip tone="accent">{canList ? 'Lookup or list' : 'Exact lookup only'}</Chip>
-          <Chip>{canList ? 'Super admin: full view' : 'Names never searchable'}</Chip>
           {showing === 'results' && !search.isPending && !search.error && (
             <Chip tone={items.length ? 'ok' : 'neutral'} dot>
               {items.length} {items.length === 1 ? 'match' : 'matches'}
@@ -127,7 +123,7 @@ export function MembersScreen() {
           )}
           {showing === 'idle' && (
             <motion.div key="idle" {...fade}>
-              {canList ? <AllMembers status={filters.status} onOpen={(mid) => router.push(href({ id: mid }), { scroll: false })} /> : <IdleExplainer />}
+              {canList ? <AllMembers status={filters.status} onOpen={(mid) => router.push(href({ id: mid }), { scroll: false })} /> : null}
             </motion.div>
           )}
         </AnimatePresence>

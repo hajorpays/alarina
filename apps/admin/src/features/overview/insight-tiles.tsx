@@ -57,7 +57,7 @@ export function GrowthTile() {
             Growth
           </span>
         }
-        sub={range === '30d' ? 'Last 30 days, by day' : 'Last 90 days, by week'}
+        
         right={
           <Segmented
             label="Growth range"
@@ -113,7 +113,6 @@ export function RhythmTile() {
             Weekly rhythm
           </span>
         }
-        sub="Last 30 days, by hour in Lagos"
         right={
           <Segmented
             label="Rhythm metric"
@@ -169,7 +168,7 @@ export function PilotTile({ report, canOpenAnalytics }: { report: AnalyticsRepor
     <MorphTile
       id="pilot"
       title="Pilot health"
-      description={`${day(report.window.from)} – ${day(report.window.to)} · small groups are hidden`}
+      description={`${day(report.window.from)} – ${day(report.window.to)}`}
       className="min-h-[248px]"
       footer={
         canOpenAnalytics ? (
@@ -202,7 +201,7 @@ export function PilotTile({ report, canOpenAnalytics }: { report: AnalyticsRepor
               hint={t.status === 'OK' ? `median of ${t.sample}` : undefined}
             />
           </div>
-          <p className="text-[12px] text-fg-faint">The aims are pilot hypotheses, not benchmarks. “—” means not measured yet, never zero.</p>
+          <p className="text-[12px] text-fg-faint">“—” means not measured yet.</p>
         </div>
       }
     >

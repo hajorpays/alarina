@@ -141,7 +141,7 @@ function Body({ m }: { m: AdminMemberDetail }) {
 
       {/* Account */}
       <Tile className="xl:col-span-4">
-        <TileHead title="Account" sub="How they sign in" right={<UserRound className="size-4 opacity-60" />} />
+        <TileHead title="Account" right={<UserRound className="size-4 opacity-60" />} />
         <Line label="Joined">{day(m.createdAt)}</Line>
         <Line label="Last active">
           {m.lastActiveDay ? (
@@ -169,7 +169,7 @@ function Body({ m }: { m: AdminMemberDetail }) {
 
       {/* Verification */}
       <Tile className="xl:col-span-4">
-        <TileHead title="ID verification" sub={m.verification.provider ? `Checked with ${m.verification.provider}` : 'Result only, never evidence'} right={<BadgeCheck className="size-4 opacity-60" />} />
+        <TileHead title="ID verification" right={<BadgeCheck className="size-4 opacity-60" />} />
         <div className="flex items-center gap-5">
           <Ring
             value={v.progress}
@@ -190,7 +190,7 @@ function Body({ m }: { m: AdminMemberDetail }) {
 
       {/* Matchmaking */}
       <Tile tone={m.matchmakingStatus === 'PARTICIPATING' ? 'mint' : 'glass'} className="flex flex-col xl:col-span-4">
-        <TileHead title="Matchmaking" sub="Their own choice, never ours" />
+        <TileHead title="Matchmaking" />
         <div className="mt-auto">
           <div className="font-display text-[30px] font-bold leading-tight tracking-tight">{mm.label}</div>
           {m.suspension.matchingRestricted !== null && (
@@ -203,7 +203,7 @@ function Body({ m }: { m: AdminMemberDetail }) {
 
       {/* Who vouched for them (ADR 0064) */}
       <Tile className="xl:col-span-12">
-        <TileHead title="Vouched for by" sub="The recommenders who brought them in" right={<ShieldCheck className="size-4 opacity-60" />} />
+        <TileHead title="Vouched for by" right={<ShieldCheck className="size-4 opacity-60" />} />
         {m.vouchedBy.length ? (
           <ul className="flex flex-col gap-2">
             {m.vouchedBy.map((v) => (
@@ -218,7 +218,7 @@ function Body({ m }: { m: AdminMemberDetail }) {
             ))}
           </ul>
         ) : (
-          <p className="text-[13.5px] text-fg-soft">Waiting for a recommender to vouch for them. Until then they aren’t shown to anyone.</p>
+          <p className="text-[13.5px] text-fg-soft">Waiting for a vouch. Not shown to anyone yet.</p>
         )}
       </Tile>
 
@@ -236,7 +236,6 @@ function Body({ m }: { m: AdminMemberDetail }) {
       <Tile tone={suspended ? 'coral' : 'glass'} className="xl:col-span-5">
         <TileHead
           title={suspended ? 'Suspended' : 'In good standing'}
-          sub={suspended ? 'Signed out and hidden until restored' : 'Safety decisions, newest first'}
           right={suspended ? <ShieldAlert className="size-4" /> : <ShieldCheck className="size-4 opacity-60" />}
         />
         <Timeline events={m.suspension.history} />
@@ -249,7 +248,7 @@ function Body({ m }: { m: AdminMemberDetail }) {
 
       {/* Consents */}
       <Tile className="xl:col-span-7">
-        <TileHead title="Consents" sub="What they agreed to, and when" right={<Chip>{m.consents.filter((c) => c.status === 'GRANTED').length} given</Chip>} />
+        <TileHead title="Consents" right={<Chip>{m.consents.filter((c) => c.status === 'GRANTED').length} given</Chip>} />
         <DataTable columns={CONSENT_COLS} data={m.consents} emptyTitle="Consents appear as they’re given" />
       </Tile>
     </Stagger>
@@ -259,7 +258,7 @@ function Body({ m }: { m: AdminMemberDetail }) {
 function Timeline({ events }: { events: AdminMemberDetail['suspension']['history'] }) {
   const calm = useCalm();
   if (!events.length) {
-    return <p className="text-[13px] opacity-75">A clean record. Decisions about the account will show here.</p>;
+    return <p className="text-[13px] opacity-75">A clean record.</p>;
   }
   return (
     <ol className="relative ml-1.5 border-l border-current/20 pl-5">

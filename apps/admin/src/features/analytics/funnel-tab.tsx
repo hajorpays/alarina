@@ -65,7 +65,6 @@ function Funnel({ report }: { report: AnalyticsReport }) {
                 Pilot funnel
               </span>
             }
-            sub="Each step, against its pilot hypothesis"
             right={
               <span className="inline-flex items-center gap-2 text-[11.5px] text-fg-faint">
                 <span className="inline-block h-2.5 w-5 rounded-sm border-x-2 border-dashed border-fg/45 bg-fg/10" />
@@ -78,10 +77,6 @@ function Funnel({ report }: { report: AnalyticsReport }) {
               <StepRow key={s.key} step={s} index={i} color={STEP_COLORS[i] ?? 'var(--accent)'} big />
             ))}
           </ol>
-          <p className="mt-5 text-[11.5px] text-fg-faint">
-            Each step counts its own group in the window, so the steps aren’t one group followed through. Pending invitations and open
-            introductions aren’t counted until they’re decided.
-          </p>
         </Tile>
 
         <Tile tone="sky" className="flex flex-col">
@@ -99,11 +94,6 @@ function Funnel({ report }: { report: AnalyticsReport }) {
               sub={ttf.status === 'OK' ? 'median days' : 'not measured yet'}
             />
           </div>
-          <p className="text-[12px] opacity-75">
-            {ttf.status === 'OK'
-              ? `From activating to the first introduction, for ${ttf.sample} ${ttf.sample === 1 ? 'person' : 'people'} who activated in the window. The ring fills over 30 days.`
-              : 'Shows once people who activated in the window are offered an introduction.'}
-          </p>
         </Tile>
       </Stagger>
 
@@ -117,7 +107,6 @@ function Funnel({ report }: { report: AnalyticsReport }) {
                 More rates
               </span>
             }
-            sub="Matchmakers, referrals and trust"
           />
           <ol className="flex flex-col gap-4">
             {supportingSteps(report).map((s, i) => (
@@ -190,7 +179,6 @@ function IntroPaths({ report }: { report: AnalyticsReport }) {
             How introductions came about
           </span>
         }
-        sub="Offered in the window, and how often both said yes, by path"
       />
       <div className="mb-4 grid grid-cols-2 gap-3">
         <div className="rounded-card bg-[var(--glass)] p-3">
@@ -230,7 +218,6 @@ function IntroPaths({ report }: { report: AnalyticsReport }) {
           </div>
         ))}
       </div>
-      <p className="mt-4 text-[11.5px] text-fg-faint">“yes” is the share of decided introductions where both approved. “—” means none decided yet.</p>
     </Tile>
   );
 }

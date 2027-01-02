@@ -118,18 +118,16 @@ export function AuditLog() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Stagger className="grid gap-4 sm:grid-cols-3">
+      <Stagger className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
         <Tile tone="sky">
           <div className="text-[12.5px] font-medium opacity-75">Entries loaded</div>
           <CountUp value={q.data ? rows.length : null} className="mt-1 block font-display text-[36px] font-bold leading-none tracking-tight" />
-          <div className="mt-1.5 text-[12px] opacity-70">{q.hasNextPage ? 'More below' : q.data ? 'That’s everything' : ' '}</div>
         </Tile>
         <Tile>
           <div className="text-[12.5px] font-medium opacity-75">By staff</div>
           <CountUp value={q.data ? staffActions : null} className="mt-1 block font-display text-[36px] font-bold leading-none tracking-tight" />
-          <div className="mt-1.5 text-[12px] opacity-70">Of the entries loaded</div>
         </Tile>
-        <Tile>
+        <Tile className="max-sm:col-span-2">
           <div className="text-[12.5px] font-medium opacity-75">Latest</div>
           <div className="mt-1 font-display text-[24px] font-bold leading-tight tracking-tight">{rows[0] ? <When iso={rows[0].createdAt} /> : '—'}</div>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -146,7 +144,6 @@ export function AuditLog() {
       <Tile>
         <TileHead
           title="Entries"
-          sub="Newest first. Recorded once, never changed."
           right={
             action ? (
               <Chip tone="accent">
@@ -164,7 +161,7 @@ export function AuditLog() {
             list="audit-actions"
             value={draft}
             onChange={(e) => setFilter((f) => ({ ...f, draft: e.target.value }))}
-            placeholder="Action, e.g. admin.role_granted"
+            placeholder="Exact action name"
             aria-label="Filter by action (exact name)"
             maxLength={80}
             className="h-10 max-w-sm flex-1"
@@ -182,7 +179,6 @@ export function AuditLog() {
               Show all
             </Button>
           )}
-          <span className="w-full text-[12px] text-fg-faint">Matches the exact action name. Tip: click an action chip to filter by it.</span>
         </form>
         {q.error ? (
           <ErrorNote error={q.error} onRetry={() => void q.refetch()} />
