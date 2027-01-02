@@ -10,7 +10,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import Animated, { cancelAnimation, FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  normalizeEmail,
+  emailProblem,
   type AppleSignInResponse,
   type ContactChannels,
   type MeResponse,
@@ -149,8 +149,9 @@ export default function SignIn() {
 
   async function requestCode() {
     setError(undefined);
-    if (!normalizeEmail(email)) {
-      setError('Enter a valid email address, like tolu@example.com.');
+    const problem = emailProblem(email);
+    if (problem) {
+      setError(problem);
       haptic.warning();
       return;
     }

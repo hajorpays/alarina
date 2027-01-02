@@ -5,7 +5,7 @@ import {
   ACQUAINTANCE_DURATIONS,
   ANONYMOUS_SENDER,
   NOMINEE_RELATIONSHIPS,
-  normalizeEmail,
+  emailProblem,
   type AcquaintanceDuration,
   type CreateNominationResponse,
   type NomineeRelationship,
@@ -37,12 +37,13 @@ export default function Nominate() {
   const [byEmail, setByEmail] = useState(false);
   const [link, setLink] = useState<{ name: string; share: ShareDetails }>();
 
-  const valid = NAME.test(name.trim()) && (!byEmail || !!normalizeEmail(email)) && !!relationship;
+  const valid = NAME.test(name.trim()) && (!byEmail || !emailProblem(email)) && !!relationship;
 
   async function send() {
     setError(undefined);
     if (!NAME.test(name.trim())) return fail("Enter your friend's first name (letters only).");
-    if (byEmail && !normalizeEmail(email)) return fail('Enter a valid email address, like tolu@example.com.');
+    const problem = byEmail ? emailProblem(email) : null;
+    if (problem) return fail(problem);
     if (!relationship) return fail('Choose how you know them.');
     setBusy(true);
     try {

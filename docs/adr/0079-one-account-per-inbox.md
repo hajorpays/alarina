@@ -25,6 +25,12 @@ code limit, and come back after a block or a suspension with a "new" address.
    and counted as `shared`. A person decides; nothing is merged automatically.
 4. A staff account needs its own inbox. A "+admin" alias of a member's Gmail no longer works for
    it, because that alias now signs in to the member account (staff-only accounts, 0040).
+5. (Owner, 2027-01-02) An address someone types can't carry a "+" at all, at any provider: sign-in,
+   invitations and guest forms refuse it and say to use the address without it. Only letters,
+   numbers, dot, dash and underscore are accepted, with no dot at either end or two in a row.
+   Rare but legal characters (an apostrophe, say) are refused too. Addresses Google or Apple vouch
+   for may still carry a "+", and stored ones are untouched, so a "+" account at another domain
+   can only come in through Google or Apple.
 
 ## Consequences
 

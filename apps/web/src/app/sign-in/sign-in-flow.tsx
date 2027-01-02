@@ -7,7 +7,7 @@ import {
   APPEAL_STATUS_LABELS,
   MAX_APPEAL_DETAILS,
   MIN_APPEAL_DETAILS,
-  normalizeEmail,
+  emailProblem,
   normalizeNigerianPhone,
   type AppealStatus,
   type OtpRequestResponse,
@@ -83,9 +83,8 @@ export function SignInFlow({
 
   async function requestCode() {
     setError(undefined);
-    if (method === 'EMAIL' && !normalizeEmail(email)) {
-      return setError('Enter a valid email address.');
-    }
+    const problem = method === 'EMAIL' ? emailProblem(email) : null;
+    if (problem) return setError(problem);
     if (method === 'PHONE' && !normalizeNigerianPhone(phone)) {
       return setError('Enter a valid Nigerian mobile number, e.g. 0803 123 4567.');
     }

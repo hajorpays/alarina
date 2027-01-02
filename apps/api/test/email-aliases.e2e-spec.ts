@@ -25,23 +25,31 @@ describe('Email aliases', () => {
 
   it('signs every alias of one inbox in to the same account', async () => {
     const first = await me(ctx, await signInByEmail(ctx, 'kunle.bello@gmail.com'));
-    for (const alias of ['kunlebello+admin@gmail.com', 'K.U.N.L.E.Bello+2@googlemail.com', 'KunleBello@Gmail.com']) {
+    for (const alias of ['k.unlebello@gmail.com', 'K.U.N.L.E.Bello@googlemail.com', 'KunleBello@Gmail.com']) {
       expect((await me(ctx, await signInByEmail(ctx, alias))).id).toBe(first.id);
     }
     expect(await ctx.prisma.user.count()).toBe(1);
     // The code went to the inbox's one address, not to the alias.
     expect(ctx.email.latestFor('kunlebello@gmail.com')).toBeDefined();
-    expect(ctx.email.latestFor('kunlebello+admin@gmail.com')).toBeUndefined();
+    expect(ctx.email.latestFor('kunle.bello@gmail.com')).toBeUndefined();
   });
 
-  it('keeps "+" addresses at other domains apart (they can be different mailboxes)', async () => {
-    const a = await me(ctx, await signInByEmail(ctx, 'ops@kunlebello.ng'));
-    const b = await me(ctx, await signInByEmail(ctx, 'ops+lagos@kunlebello.ng'));
-    expect(a.id).not.toBe(b.id);
+  it('refuses a typed "+" or odd characters, to ask for a code and to use one, and sends nothing', async () => {
+    await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ email: 'kunlebello@gmail.com' }).expect(202);
+    const code = /\d{6}/.exec(ctx.email.latestFor('kunlebello@gmail.com')!.subject)![0];
+    ctx.email.clear();
+    for (const email of ['kunlebello+admin@gmail.com', 'ops+lagos@kunlebello.ng', 'kunle!bello@gmail.com', "kunle'bello@gmail.com", 'kunle..bello@kunlebello.ng', 'kúnlebello@gmail.com']) {
+      const asked = await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ email }).expect(400);
+      expect(asked.body.code).toBe('INVALID_EMAIL');
+      const used = await ctx.http().post('/api/v1/auth/otp/verify').set(H).send({ email, code, acceptTerms: true, confirmAdult: true }).expect(400);
+      expect(used.body.code).toBe('INVALID_EMAIL');
+    }
+    expect(ctx.email.latestFor('kunlebello@gmail.com')).toBeUndefined();
+    expect(await ctx.prisma.user.count()).toBe(0);
   });
 
   it('codes sent to aliases all count against the one inbox', async () => {
-    for (const alias of ['bisi.ade+1@gmail.com', 'bisiade+2@gmail.com', 'b.isiade@gmail.com']) {
+    for (const alias of ['bisi.ade@gmail.com', 'bisiade@googlemail.com', 'b.isiade@gmail.com']) {
       await ctx.http().post('/api/v1/auth/otp/request').set(H).send({ email: alias }).expect(202);
     }
     // The daily limit (OTP_MAX_PER_DAY) is kept per contact hash: all three are the same one.

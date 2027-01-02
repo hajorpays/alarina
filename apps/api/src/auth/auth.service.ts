@@ -220,7 +220,7 @@ export class AuthService {
     deviceLabel: string | undefined,
     requestId?: string,
   ): Promise<GoogleOutcome> {
-    const email = identity.email ? resolveContact({ email: identity.email }).value : null;
+    const email = identity.email ? resolveContact({ email: identity.email }, { verified: true }).value : null;
     const subHash = this.socialSubHash(provider, identity.sub);
     const emailHash = email ? this.crypto.lookupHash(email) : null;
 

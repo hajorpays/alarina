@@ -3,7 +3,7 @@
 import { motion } from 'motion/react';
 import { ArrowLeft, Mail, ShieldCheck, Smartphone } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import type { OtpRequestResponse } from '@alarina/shared';
+import { emailProblem, type OtpRequestResponse } from '@alarina/shared';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { Button, Field, Input } from '@/components/ui/controls';
@@ -61,6 +61,8 @@ function SignIn() {
   }, [wait]);
 
   async function send() {
+    const problem = emailProblem(email);
+    if (problem) return setError(new Error(problem));
     setBusy(true);
     setError(undefined);
     try {

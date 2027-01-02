@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import { normalizeEmail, normalizeNigerianPhone } from '@alarina/shared';
+import { emailProblem, normalizeEmail, normalizeNigerianPhone } from '@alarina/shared';
 import { AppError } from '../common/app-error';
 
 /**
@@ -10,16 +10,16 @@ export type SignInContact =
   | { kind: 'EMAIL'; value: string } // lower-cased address
   | { kind: 'PHONE'; value: string }; // E.164
 
-/** Exactly one of `email` or `phone` must be given; email wins if both are. */
-export function resolveContact(input: { email?: string; phone?: string }): SignInContact {
+/**
+ * Exactly one of `email` or `phone` must be given; email wins if both are. A typed address can't
+ * carry a "+" (ADR 0079); `verified` is for one Google or Apple already proved.
+ */
+export function resolveContact(input: { email?: string; phone?: string }, opts: { verified?: boolean } = {}): SignInContact {
   if (input.email !== undefined) {
     const email = normalizeEmail(input.email);
-    if (!email) {
-      throw new AppError(
-        HttpStatus.BAD_REQUEST,
-        'INVALID_EMAIL',
-        'Enter a valid email address, e.g. tolu@example.com.',
-      );
+    const problem = opts.verified ? null : emailProblem(input.email);
+    if (!email || problem) {
+      throw new AppError(HttpStatus.BAD_REQUEST, 'INVALID_EMAIL', problem ?? 'Enter a valid email address, like tolu@example.com.');
     }
     return { kind: 'EMAIL', value: email };
   }

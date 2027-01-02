@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
+import { toast } from 'sonner';
 import type { MeResponse, Role } from '@alarina/shared';
 import { api, ApiError } from './api';
 
@@ -49,10 +50,21 @@ export function useSession() {
   }, [qc]);
 
   const signOut = useCallback(async () => {
-    await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
-    // Drop every cached staff response, then show sign-in.
-    qc.clear();
+    try {
+      await api('/auth/logout', { method: 'POST' });
+    } catch (e) {
+      // Already signed out is fine. Anything else means the session is still open: say so.
+      if (!(e instanceof ApiError && e.status === 401)) {
+        toast.error(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+        return;
+      }
+    }
+    await qc.cancelQueries();
+    // Show sign-in, then drop every cached staff response. The session entry itself must stay:
+    // the gate is watching it, and removing it (qc.clear()) left the old screen up.
     qc.setQueryData<StaffSession>(KEY, { state: 'signed-out' });
+    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== KEY[0] });
+    qc.getMutationCache().clear();
   }, [qc]);
 
   return { session, refresh, signOut };

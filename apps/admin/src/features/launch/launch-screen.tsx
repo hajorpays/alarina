@@ -8,7 +8,6 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { CIRCLE_GOAL, type AdminLaunchView, type Breakdown, type LaunchGoal } from '@alarina/shared';
 import { Page } from '@/components/shell/page';
-import { ConfirmSheet } from '@/components/ui/confirm';
 import { Chip } from '@/components/ui/controls';
 import { CountUp, ErrorNote, Skeleton } from '@/components/ui/data';
 import { useCalm } from '@/lib/appearance';
@@ -17,6 +16,7 @@ import { ago } from '@/lib/format';
 import { useApi, useApiRequest } from '@/lib/query';
 import { Stagger } from '@/motion/stagger';
 import { goalProgress, readiness, toGo } from './logic';
+import { SwitchSheet } from './switch-sheet';
 
 const PATH = '/admin/launch';
 
@@ -77,23 +77,7 @@ export function LaunchScreen() {
         </Stagger>
       )}
 
-      <ConfirmSheet
-        open={asking}
-        onOpenChange={(v) => !v && !flip.isPending && setAsking(false)}
-        title={on ? 'Open to everyone?' : 'Start Founding Circles?'}
-        effect={
-          on
-            ? 'Singles who chose to be seen by everyone who fits start seeing each other straight away.'
-            : 'Discover shows “Opening soon” and singles outside each other’s circles stop seeing each other. Circles, chats and matches carry on.'
-        }
-        confirmLabel={on ? 'Open now' : 'Start now'}
-        busy={flip.isPending}
-        error={flip.error}
-        onConfirm={confirm}
-      >
-        {on && r && !r.ready ? <p className="text-[13px] font-medium text-warn">{r.line} You can still open.</p> : null}
-        <p className="text-[12.5px] text-fg-faint">Takes effect everywhere within 10 seconds. You can change it back. Recorded in the audit log.</p>
-      </ConfirmSheet>
+      <SwitchSheet open={asking} opening={on} met={r?.met ?? 0} total={r?.total ?? 3} busy={flip.isPending} error={flip.error} onClose={() => setAsking(false)} onConfirm={confirm} />
     </Page>
   );
 }

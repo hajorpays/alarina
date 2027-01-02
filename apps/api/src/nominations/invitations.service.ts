@@ -2,6 +2,7 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Invitation, Nomination } from '@prisma/client';
 import {
   maskEmail,
+  emailProblem,
   normalizeEmail,
   maskPhone,
   type AcceptCodeSent,
@@ -76,7 +77,8 @@ export class InvitationsService {
     // A shared link (ADR 0045) has no contact: whoever holds it signs up with their own email.
     if (inv.channel === 'LINK') {
       const value = normalizeEmail(email ?? '');
-      if (!value) throw new AppError(HttpStatus.BAD_REQUEST, 'INVALID_EMAIL', 'Enter your email address, e.g. tolu@example.com.');
+      const problem = emailProblem(email ?? '');
+      if (!value || problem) throw new AppError(HttpStatus.BAD_REQUEST, 'INVALID_EMAIL', problem ?? 'Enter your email address, like tolu@example.com.');
       return { kind: 'EMAIL', value };
     }
     // Any other invitation: the code always goes to the invited contact, never one the visitor picks.

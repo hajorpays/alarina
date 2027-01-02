@@ -11,7 +11,7 @@ import Animated, {
   useReducedMotion,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { OwnedCircleSummary, ProfileDraftStatus, ProfileDraftView } from '@alarina/shared';
+import { emailProblem, type OwnedCircleSummary, type ProfileDraftStatus, type ProfileDraftView } from '@alarina/shared';
 import { api, errorMessage, uploadJpeg } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 import { minePath, getActiveCircle } from '@/features/active-circle';
@@ -23,7 +23,6 @@ import { Icon, type IconName } from '@/ui/icon';
 import { RefreshScroll } from '@/ui/refresh-scroll';
 import { Banner, Button, haptic, Text } from '@/ui/primitives';
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const STATUS: Record<ProfileDraftStatus, { label: string; icon: IconName }> = {
   WAITING: { label: 'Waiting', icon: 'hourglass' },
@@ -74,7 +73,7 @@ function SetUpFriend() {
   const noteRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const first = name.trim().split(/\s+/)[0] ?? '';
-  const ready = !!photo && first.length > 0 && EMAIL.test(email.trim());
+  const ready = !!photo && first.length > 0 && !emailProblem(email);
 
   async function pick(source: 'library' | 'camera') {
     setError(undefined);

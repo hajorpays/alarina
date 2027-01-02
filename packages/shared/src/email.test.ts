@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { invitationEmail } from './nominations';
-import { isEmailContact, maskEmail, normalizeEmail } from './email';
+import { emailProblem, isEmailContact, maskEmail, normalizeEmail } from './email';
 
 describe('normalizeEmail', () => {
   it('maps every alias of one inbox to the same address', () => {
@@ -31,6 +31,31 @@ describe('normalizeEmail', () => {
       'a@b..com',
     ])
       expect(normalizeEmail(v)).toBeNull();
+  });
+});
+
+describe('characters that do not belong in an address', () => {
+  it('refuses symbols, quotes, accents, look-alike letters and misplaced dots', () => {
+    for (const v of [
+      'to!lu@gmail.com', 'to#lu@gmail.com', 'to$lu@gmail.com', 'tolu%40x@gmail.com', "to'lu@gmail.com", '"tolu"@gmail.com',
+      'to<b>lu@gmail.com', 'tolu,ade@gmail.com', 'tolu;ade@gmail.com', 'to/lu@gmail.com', 'to=lu@gmail.com', 'tòlu@gmail.com',
+      'tоlu@gmail.com' /* a Cyrillic о */, 'to😀lu@gmail.com', 'to\u200blu@gmail.com', 'tolu@gmail.com\nbcc:x@y.com',
+      '.tolu@aysynclabs.com', 'tolu.@aysynclabs.com', 'to..lu@aysynclabs.com', 'tolu@@gmail.com', 'tolu@-gmail.com', 'tolu@gmail-.com',
+      'tolu@gma_il.com', 'tolu@gmail.c', 'tolu@gmail.123', `${'a'.repeat(65)}@aysynclabs.com`,
+    ]) expect(normalizeEmail(v), v).toBeNull();
+  });
+  it('keeps ordinary addresses working', () => {
+    for (const v of ['tolu_ade@yahoo.com', 'tolu-ade99@my-company.com.ng', '_tolu@outlook.com', 't@x.ng', 'Tolu.Ade@unilag.edu.ng']) expect(emailProblem(v), v).toBeNull();
+  });
+  it('refuses a typed "+", at every provider, and says what to do', () => {
+    for (const v of ['tolu+admin@gmail.com', 'tolu+1@outlook.com', 'ops+lagos@aysynclabs.com']) expect(emailProblem(v)).toBe('Use the email without the “+” part.');
+    expect(emailProblem('to!lu+x@gmail.com')).toMatch(/valid email/);
+  });
+  it('stays quick on hostile input', () => {
+    const t = Date.now();
+    normalizeEmail(`${'a.'.repeat(120)}!@x.com`);
+    normalizeEmail(`a@${'a-'.repeat(120)}`);
+    expect(Date.now() - t).toBeLessThan(50);
   });
 });
 

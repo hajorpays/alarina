@@ -2,6 +2,7 @@ import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   ANONYMOUS_CHANNELS,
   invitationLink,
+  emailProblem,
   normalizeEmail,
   normalizeNigerianPhone,
   type InvitationChannel,
@@ -66,14 +67,16 @@ export class NominationsService {
     const contact = byLink
       ? `link:${this.crypto.randomToken(16)}`
       : byEmail
-        ? normalizeEmail(dto.email ?? '')
+        ? emailProblem(dto.email ?? '')
+          ? null
+          : normalizeEmail(dto.email ?? '')
         : normalizeNigerianPhone(dto.phone ?? '');
     if (!contact) {
       throw byEmail
         ? new AppError(
             HttpStatus.BAD_REQUEST,
             'INVALID_EMAIL',
-            "Enter your friend's email address, e.g. tolu@example.com.",
+            emailProblem(dto.email ?? '') ?? "Enter your friend's email address, like tolu@example.com.",
           )
         : new AppError(
             HttpStatus.BAD_REQUEST,
