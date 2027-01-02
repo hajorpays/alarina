@@ -1,19 +1,17 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, Text as RNText, View } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { RECOMMENDER_ABOUT_MAX, RECOMMENDER_ABOUT_MIN, RECOMMENDER_HEARD_FROM_MAX, type MyRecommenderStatus } from '@alarina/shared';
 import { api, errorMessage } from '@/lib/api';
-import { useScreen } from '@/lib/screen';
 import { useLoad } from '@/lib/use-load';
 import { radius, rounded, space } from '@/theme/tokens';
 import { useColors } from '@/theme/use-theme';
 import { Icon, type IconName } from '@/ui/icon';
-import { ContinueButton, OnboardFrame, PhotoCollage, RoundIconButton } from '@/ui/onboard';
+import { ContinueButton, OnboardFrame } from '@/ui/onboard';
 import { Button, cardShadow, ErrorState, haptic, Loading, Text } from '@/ui/primitives';
-import { Display, Em, type PhotoName } from '@/ui/vibe';
+import { Em, type PhotoName } from '@/ui/vibe';
+import { CircleStory } from './circle-story';
 import { BigInput, PhotoPage, Pick } from './vouch-ui';
 
 export const recommenderPath = '/recommenders/me';
@@ -109,7 +107,7 @@ function ApplyFlow({ again, forCircle, onSent }: { again: boolean; forCircle?: b
     }
   }
 
-  if (step === 0) return <Intro again={again} forCircle={forCircle} onStart={() => setStep(1)} />;
+  if (step === 0) return <CircleStory kicker={again ? 'Apply again' : forCircle ? 'Start a circle' : 'Become a recommender'} onStart={() => setStep(1)} />;
 
   if (step === 1) {
     const n = about.trim().length;
@@ -120,13 +118,13 @@ function ApplyFlow({ again, forCircle, onSent }: { again: boolean; forCircle?: b
         onBack={() => setStep(0)}
         title={
           <>
-            Who would you <Em>bring in</Em>?
+            Describe <Em>your circle</Em>
           </>
         }
-        intro="A line about you and the singles you know."
+        intro="How do you know each other, and what are they like? No names needed."
         footer={<ContinueButton disabled={n < RECOMMENDER_ABOUT_MIN} onPress={() => setStep(2)} />}
       >
-        <BigInput value={about} onChange={setAbout} max={RECOMMENDER_ABOUT_MAX} placeholder="I host a book club in Lekki, and half of it is single…" multiline label="About you" />
+        <BigInput value={about} onChange={setAbout} max={RECOMMENDER_ABOUT_MAX} placeholder="My book club in Lekki. Mostly late 20s, working, and ready to settle down…" multiline label="Describe your circle" />
         <View style={{ marginHorizontal: space.xl, marginTop: space.md, flexDirection: 'row', alignItems: 'center', gap: space.md }}>
           <Meter value={n / RECOMMENDER_ABOUT_MIN} />
           <Text variant="footnote" weight="700" color={n >= RECOMMENDER_ABOUT_MIN ? 'green' : 'tertiaryLabel'} style={{ fontFamily: rounded }}>
@@ -190,82 +188,6 @@ function ApplyFlow({ again, forCircle, onSent }: { again: boolean; forCircle?: b
         </View>
       </View>
     </OnboardFrame>
-  );
-}
-
-/** The first screen: floating photos, a big promise, one button. */
-function Intro({ again, forCircle, onStart }: { again: boolean; forCircle?: boolean; onStart: () => void }) {
-  const c = useColors();
-  const insets = useSafeAreaInsets();
-  const reduce = useReducedMotion();
-  const { height } = useScreen();
-  return (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + space.sm, paddingBottom: space.huge * 2 }} showsVerticalScrollIndicator={false}>
-        <View style={{ paddingHorizontal: space.lg, minHeight: 44, justifyContent: 'center' }}>
-          {router.canGoBack() ? <RoundIconButton icon="back" label="Back" onPress={() => router.back()} /> : null}
-        </View>
-        <Animated.View entering={reduce ? undefined : FadeIn.duration(500)}>
-          <PhotoCollage
-            height={Math.min(400, height * (forCircle ? 0.36 : 0.44))}
-            main="friendsGreen"
-            side="womanLocs"
-            tags={[
-              { label: 'Approved by our team', icon: 'shield', color: c.tint },
-              { label: 'You vouch for friends', icon: 'heart', color: c.tint },
-              { label: 'They say yes first', icon: 'checkCircle', color: c.green },
-            ]}
-          />
-        </Animated.View>
-        <Animated.View entering={reduce ? undefined : FadeInDown.delay(120).duration(400)} style={{ paddingHorizontal: space.xl, marginTop: space.xl, gap: space.md }}>
-          <Text variant="caption1" weight="800" color="tint" style={{ textTransform: 'uppercase', letterSpacing: 1.4 }}>
-            {again ? 'Apply again' : forCircle ? 'Start a circle' : 'Become a recommender'}
-          </Text>
-          <Display variant="hero">
-            Bring your <Em>friends</Em> in.
-          </Display>
-          {forCircle ? (
-            <Road />
-          ) : (
-            <Text variant="body" color="secondaryLabel" style={{ maxWidth: 320 }}>
-              Every single here is vouched for by someone our team trusts. That could be you.
-            </Text>
-          )}
-        </Animated.View>
-      </ScrollView>
-      <View style={{ paddingHorizontal: space.lg, paddingTop: space.xl, paddingBottom: insets.bottom + space.md, marginTop: -space.xxl }}>
-        <LinearGradient colors={[`${c.background}00`, c.background, c.background]} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
-        <ContinueButton title={forCircle ? 'Tell us about you' : 'Apply · takes a minute'} onPress={onStart} />
-      </View>
-    </View>
-  );
-}
-
-/** How starting a circle goes, start to finish. */
-function Road() {
-  const c = useColors();
-  return (
-    <View style={{ gap: space.md, marginTop: space.xs }}>
-      {[
-        ['Tell us about you', 'A minute. Our team approves it.'],
-        ['Pick friends, name your circle', 'You can do this while you wait.'],
-        ['They say yes', 'Your circle opens with two friends in.'],
-      ].map(([title, sub], i) => (
-        <View key={title} style={{ flexDirection: 'row', gap: space.lg }}>
-          <Text weight="800" style={{ width: 20, fontSize: 24, lineHeight: 28, color: i ? c.tertiaryLabel : c.tint, fontFamily: rounded }}>
-            {i + 1}
-          </Text>
-          <View style={{ flex: 1, gap: 1 }}>
-            <Text variant="headline" weight="700">
-              {title}
-            </Text>
-            <Text variant="footnote" color="secondaryLabel">
-              {sub}
-            </Text>
-          </View>
-        </View>
-      ))}
-    </View>
   );
 }
 
